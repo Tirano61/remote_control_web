@@ -33,6 +33,7 @@ import '../features/remote_session/presentation/bloc/remote_session/remote_sessi
 import '../features/remote_session/presentation/bloc/remote_transmission/remote_transmission_cubit.dart';
 import '../features/remote_session_history/data/datasources/remote_session_history_remote_data_source.dart';
 import '../features/remote_session_history/data/repositories/remote_session_history_repository_impl.dart';
+import '../features/remote_session_history/domain/entities/remote_session_history_filters.dart';
 import '../features/remote_session_history/domain/repositories/remote_session_history_repository.dart';
 import '../features/remote_session_history/domain/time/local_calendar.dart';
 import '../features/remote_session_history/domain/usecases/load_remote_session_history.dart';
@@ -57,6 +58,7 @@ import '../features/webrtc/domain/entities/webrtc_ice_configuration.dart';
 import '../features/webrtc/presentation/bloc/webrtc_session/webrtc_session_bloc.dart';
 import '../features/webrtc/presentation/remote_screen/remote_video_renderer.dart';
 import 'console/device_board/device_board_cubit.dart';
+import 'console/device_detail/device_detail_cubit.dart';
 import 'console/technician_console_coordinator.dart';
 
 /// Composition root.
@@ -328,6 +330,37 @@ class AppDependencies {
     calendar: localCalendar,
     canFilterByTechnician: canFilterByTechnician,
     invalidations: ownSessionChanges(remoteSessionBloc.stream),
+  );
+
+  /// Which device the detail shows. Derived from [deviceBoardCubit] only; it
+  /// makes no request of its own.
+  DeviceDetailCubit createDeviceDetailCubit({
+    required DeviceBoardCubit deviceBoardCubit,
+  }) => DeviceDetailCubit(deviceBoardCubit: deviceBoardCubit);
+
+  /// History of one device, for its detail.
+  ///
+  /// The same BLoC as the general history, scoped from the start to
+  /// [device] — `deviceId`, its internal UUID — so its first and every later
+  /// request carry that filter and paging stays the backend's. One is created
+  /// each time a device detail opens and closed when it closes, so a late
+  /// answer for a previous device goes nowhere.
+  ///
+  /// [remoteSessionBloc] is followed from its *current* state, so a detail
+  /// opened during an assistance does not take that assistance for a change.
+  RemoteSessionHistoryBloc createDeviceHistoryBloc({
+    required HistoryDeviceFilter device,
+    required RemoteSessionBloc remoteSessionBloc,
+    required bool canFilterByTechnician,
+  }) => RemoteSessionHistoryBloc(
+    loadHistory: loadRemoteSessionHistory,
+    calendar: localCalendar,
+    canFilterByTechnician: canFilterByTechnician,
+    initialFilters: RemoteSessionHistoryFilters(device: device),
+    invalidations: ownSessionChanges(
+      remoteSessionBloc.stream,
+      initial: remoteSessionBloc.state,
+    ),
   );
 
   /// Rules that only exist at the level of the whole console.
