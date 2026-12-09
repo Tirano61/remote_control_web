@@ -19,9 +19,22 @@ sealed class Failure extends Equatable {
 }
 
 /// The server could not be reached: no connection, DNS failure, timeout.
-final class NetworkFailure extends Failure {
+///
+/// `base` rather than `final` so that [TimeoutFailure] can refine it: every
+/// `NetworkFailure()` pattern and `is NetworkFailure` check keeps treating a
+/// timeout as the transient transport problem it is.
+base class NetworkFailure extends Failure {
   const NetworkFailure([
     super.message = 'No se pudo conectar con el servidor.',
+  ]);
+}
+
+/// A [NetworkFailure] caused by the server not answering in time.
+///
+/// Like any network failure it never ends the session.
+final class TimeoutFailure extends NetworkFailure {
+  const TimeoutFailure([
+    super.message = 'El servidor tardó demasiado en responder.',
   ]);
 }
 

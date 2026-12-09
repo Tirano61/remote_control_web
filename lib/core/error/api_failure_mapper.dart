@@ -14,6 +14,8 @@ Failure failureFromApiException(
   ApiException exception, {
   Failure? Function(int statusCode)? overrides,
 }) => switch (exception) {
+  // Before its supertype: a timeout is a network failure that says *slow*.
+  TimeoutApiException() => const TimeoutFailure(),
   NetworkApiException() => const NetworkFailure(),
   MalformedResponseApiException() => const UnexpectedFailure(
     'La respuesta del servidor no pudo interpretarse.',
