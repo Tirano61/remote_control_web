@@ -22,6 +22,7 @@ import '../../../webrtc/presentation/remote_screen/remote_video_renderer.dart';
 import '../../../webrtc/presentation/widgets/remote_screen_view.dart';
 import '../../domain/entities/remote_session.dart';
 import '../../domain/entities/remote_session_device.dart';
+import '../../domain/entities/remote_session_ended_by.dart';
 import '../bloc/remote_session/remote_session_bloc.dart';
 import '../bloc/remote_transmission/remote_transmission_cubit.dart';
 import '../presence/session_device_presence.dart';
@@ -89,8 +90,13 @@ class ActiveAssistanceSection extends StatelessWidget {
         ),
         RemoteSessionIdle(:final failure) when failure != null =>
           _AssistanceProblem(message: failure.message),
-        RemoteSessionIdle(:final notice) when notice != null =>
-          _AssistanceFinished(message: notice),
+        RemoteSessionIdle(:final notice, :final endedBy, :final endedAt)
+            when notice != null =>
+          _AssistanceFinished(
+            message: notice,
+            endedBy: endedBy,
+            endedAt: endedAt,
+          ),
         // No live session: the dashboard looks the way it normally does.
         _ => const SizedBox.shrink(),
       },
@@ -1317,6 +1323,12 @@ const String kControlPausedBySocketNotice =
     'Sin conexión con el servidor. El control remoto está en pausa hasta '
     'confirmar que la asistencia sigue activa.';
 
+/// The server closed the connection on purpose — what a revoked access looks
+/// like, though not a proof of it. The session is being checked.
+const String kControlPausedServerClosedNotice =
+    'El servidor cerró la conexión. El control remoto está en pausa mientras '
+    'se verifica la sesión.';
+
 const String kControlPausedUnverifiedNotice =
     'No se pudo confirmar que la asistencia sigue activa. El control remoto '
     'está en pausa.';
@@ -1336,9 +1348,13 @@ class _ControlPauseNotice extends StatelessWidget {
 
     return BlocBuilder<TechnicianRealtimeBloc, TechnicianRealtimeStatus>(
       buildWhen: (previous, current) =>
-          previous.isConnected != current.isConnected,
+          previous.isConnected != current.isConnected ||
+          (previous is TechnicianRealtimeServerDisconnected) !=
+              (current is TechnicianRealtimeServerDisconnected),
       builder: (context, status) {
-        final message = !status.isConnected
+        final message = status is TechnicianRealtimeServerDisconnected
+            ? kControlPausedServerClosedNotice
+            : !status.isConnected
             ? kControlPausedBySocketNotice
             : !state.isVerified
             ? kControlPausedUnverifiedNotice
@@ -1643,23 +1659,50 @@ class _EndingAssistance extends StatelessWidget {
   }
 }
 
-/// "Asistencia finalizada.", once the backend confirmed the close.
+/// How the last assistance ended: "Asistencia finalizada." once the backend
+/// confirmed the close FINALIZAR asked for, or who else closed it — the
+/// server, the tablet. Under it, how the backend recorded it, when known.
 class _AssistanceFinished extends StatelessWidget {
-  const _AssistanceFinished({required this.message});
+  const _AssistanceFinished({
+    required this.message,
+    this.endedBy,
+    this.endedAt,
+  });
 
   final String message;
+  final RemoteSessionEndedBy? endedBy;
+  final DateTime? endedAt;
 
   @override
   Widget build(BuildContext context) {
+    final details = [
+      if (endedBy != null) endedBy!.label,
+      if (endedAt != null) 'a las ${timeOfDayWithSeconds(endedAt!)}',
+    ].join(' ');
+
     return Padding(
       padding: const EdgeInsets.only(bottom: 20),
-      child: ConsoleBanner(
-        key: const Key('remote_session_finished_notice'),
-        message: message,
-        isError: false,
-        onDismiss: () => context.read<RemoteSessionBloc>().add(
-          const RemoteSessionNoticeDismissed(),
-        ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          ConsoleBanner(
+            key: const Key('remote_session_finished_notice'),
+            message: message,
+            isError: false,
+            onDismiss: () => context.read<RemoteSessionBloc>().add(
+              const RemoteSessionNoticeDismissed(),
+            ),
+          ),
+          if (details.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(14, 6, 14, 0),
+              child: Text(
+                key: const Key('remote_session_ended_details'),
+                '$details.',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ),
+        ],
       ),
     );
   }

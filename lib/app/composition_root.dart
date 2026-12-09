@@ -28,6 +28,7 @@ import '../features/remote_session/domain/usecases/activate_remote_session.dart'
 import '../features/remote_session/domain/usecases/close_remote_session.dart';
 import '../features/remote_session/domain/usecases/create_remote_session.dart';
 import '../features/remote_session/domain/usecases/load_current_remote_session.dart';
+import '../features/remote_session/domain/usecases/load_remote_session.dart';
 import '../features/remote_session/presentation/bloc/remote_session/remote_session_bloc.dart';
 import '../features/remote_session/presentation/bloc/remote_transmission/remote_transmission_cubit.dart';
 import '../features/signaling/data/technician_signaling_client_impl.dart';
@@ -191,6 +192,9 @@ class AppDependencies {
   late final CloseRemoteSession closeRemoteSession = CloseRemoteSession(
     repository: remoteSessionRepository,
   );
+  late final LoadRemoteSession loadRemoteSession = LoadRemoteSession(
+    repository: remoteSessionRepository,
+  );
 
   /// Global session coordinator, already asked to restore a stored session.
   UserSessionBloc createUserSessionBloc() =>
@@ -230,6 +234,7 @@ class AppDependencies {
     createRemoteSession: createRemoteSession,
     activateRemoteSession: activateRemoteSession,
     closeRemoteSession: closeRemoteSession,
+    loadRemoteSession: loadRemoteSession,
     pendingCloseStore: pendingRemoteSessionCloseStore,
   );
 
