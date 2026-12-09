@@ -49,3 +49,22 @@ final class UserSessionInvalidated extends UserSessionEvent {
 final class UserSessionSignOutRequested extends UserSessionEvent {
   const UserSessionSignOutRequested();
 }
+
+/// The console has evidence that the User JWT may have been revoked: the
+/// backend closed the `/technicians` socket on purpose, which is what a
+/// deactivated technician sees (`docs/backend/REALTIME.md`).
+///
+/// Evidence, not a verdict: `GET /auth/check-status` decides, and only a
+/// `401` — or an account no longer allowed in the console — ends the session.
+/// [noticeIfRevoked] is what the login page says then; the console composes
+/// it, because it knows what happened to the assistance.
+final class UserSessionVerificationRequested extends UserSessionEvent {
+  const UserSessionVerificationRequested({
+    this.noticeIfRevoked = kSessionExpiredNotice,
+  });
+
+  final String noticeIfRevoked;
+
+  @override
+  List<Object?> get props => [noticeIfRevoked];
+}

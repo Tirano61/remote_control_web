@@ -52,14 +52,19 @@ class AuthRepositoryImpl implements AuthRepository {
     try {
       final session = await _remoteDataSource.checkStatus(token: token);
       // check-status answers with a freshly signed token; the stored one is
-      // replaced so the 2h lifetime restarts on every app start.
-      await _tokenStorage.save(session.token);
+      // replaced so the 2h lifetime restarts on every app start — unless the
+      // stored one changed while this request travelled (a new login): that
+      // one is newer than anything this answer is about.
+      if (await _tokenStorage.read() == token) {
+        await _tokenStorage.save(session.token);
+      }
       return Success(session);
     } on ApiException catch (exception) {
       final failure = _mapCheckStatusException(exception);
-      // A rejected token is useless: drop it. A network failure says nothing
-      // about the token, so it is kept and the user can retry.
-      if (failure is AuthFailure) {
+      // A rejected token is useless: drop it — the very token that was
+      // rejected, never one stored after the request left. A network failure
+      // says nothing about the token, so it is kept and the user can retry.
+      if (failure is AuthFailure && await _tokenStorage.read() == token) {
         await _tokenStorage.clear();
       }
       return Failed(failure);

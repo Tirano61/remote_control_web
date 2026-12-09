@@ -11,6 +11,7 @@ import '../features/auth/domain/storage/user_token_storage.dart';
 import '../features/auth/domain/usecases/log_in.dart';
 import '../features/auth/domain/usecases/log_out.dart';
 import '../features/auth/domain/usecases/restore_session.dart';
+import '../features/auth/domain/usecases/verify_session.dart';
 import '../features/auth/presentation/bloc/login/login_cubit.dart';
 import '../features/auth/presentation/bloc/user_session/user_session_bloc.dart';
 import '../features/devices/data/datasources/devices_remote_data_source.dart';
@@ -166,6 +167,9 @@ class AppDependencies {
     repository: authRepository,
   );
   late final LogOut logOut = LogOut(repository: authRepository);
+  late final VerifySession verifySession = VerifySession(
+    repository: authRepository,
+  );
 
   late final LoadDevices loadDevices = LoadDevices(
     repository: deviceRepository,
@@ -190,7 +194,11 @@ class AppDependencies {
 
   /// Global session coordinator, already asked to restore a stored session.
   UserSessionBloc createUserSessionBloc() =>
-      UserSessionBloc(restoreSession: restoreSession, logOut: logOut)
+      UserSessionBloc(
+          restoreSession: restoreSession,
+          logOut: logOut,
+          verifySession: verifySession,
+        )
         ..add(const UserSessionStarted());
 
   LoginCubit createLoginCubit({

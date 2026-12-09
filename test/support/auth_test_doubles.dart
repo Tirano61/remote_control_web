@@ -47,6 +47,9 @@ class FakeAuthRemoteDataSource implements AuthRemoteDataSource {
   final List<({String email, String password})> loginCalls = [];
   final List<String> checkStatusTokens = [];
 
+  /// Keeps `GET /auth/check-status` in flight until the test completes it.
+  Future<void>? checkStatusGate;
+
   @override
   Future<UserSession> logIn({
     required String email,
@@ -61,6 +64,8 @@ class FakeAuthRemoteDataSource implements AuthRemoteDataSource {
   @override
   Future<UserSession> checkStatus({required String token}) async {
     checkStatusTokens.add(token);
+    final gate = checkStatusGate;
+    if (gate != null) await gate;
     final error = checkStatusError;
     if (error != null) {
       if (checkStatusResponseAfterFirstCall != null) {
@@ -75,6 +80,8 @@ class FakeAuthRemoteDataSource implements AuthRemoteDataSource {
 
 const ApiException unauthorized = HttpApiException(401);
 const ApiException serverError = HttpApiException(500);
+const ApiException serviceUnavailable = HttpApiException(503);
+const ApiException forbidden = HttpApiException(403);
 const ApiException networkDown = NetworkApiException();
 
 AuthenticatedUser buildUser({

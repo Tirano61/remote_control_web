@@ -5,6 +5,7 @@ import 'package:remote_control_web/app/console/technician_console_coordinator.da
 import 'package:remote_control_web/core/error/failure.dart';
 import 'package:remote_control_web/features/auth/domain/usecases/log_out.dart';
 import 'package:remote_control_web/features/auth/domain/usecases/restore_session.dart';
+import 'package:remote_control_web/features/auth/domain/usecases/verify_session.dart';
 import 'package:remote_control_web/features/auth/data/repositories/auth_repository_impl.dart';
 import 'package:remote_control_web/features/auth/presentation/bloc/user_session/user_session_bloc.dart';
 import 'package:remote_control_web/features/devices/domain/entities/device.dart';
@@ -91,6 +92,7 @@ void main() {
     userSessionBloc = UserSessionBloc(
       restoreSession: RestoreSession(repository: authRepository),
       logOut: LogOut(repository: authRepository),
+      verifySession: VerifySession(repository: authRepository),
     );
     remoteSessionBloc = RemoteSessionBloc(
       loadCurrentRemoteSession: LoadCurrentRemoteSession(
