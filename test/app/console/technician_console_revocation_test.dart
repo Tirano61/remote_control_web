@@ -325,6 +325,26 @@ void main() {
       });
     }
 
+    test('a peer that failed meanwhile is offered again once back', () async {
+      await signInWithWorkingAssistance();
+      final offersBefore = offers();
+
+      realtime.emitServerDisconnected();
+      await settle();
+      peers.last.emitPeerState(WebRtcPeerConnectionState.failed);
+      await settle();
+      // No room: nothing can be offered yet.
+      expect(offers(), offersBefore);
+
+      await wait(reconnectDelay * 2);
+      realtime.emitConnected();
+      await settle();
+
+      expect(offers(), offersBefore + 1);
+      expect(peers.sessions, hasLength(2));
+      expect(userSessionBloc.state, isA<UserSessionAuthenticated>());
+    });
+
     test('REST takes its time: nothing usable meanwhile, then 401 signs out',
         () async {
       await signInWithWorkingAssistance();
