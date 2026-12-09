@@ -51,6 +51,21 @@ final class TechnicianRealtimeReconnecting extends TechnicianRealtimeStatus {
   const TechnicianRealtimeReconnecting();
 }
 
+/// The backend closed the connection on purpose, and nothing reconnects it
+/// on its own.
+///
+/// Socket.IO does not retry after a server side disconnection. The backend
+/// does it when it withdraws the technician's access (`PATCH /auth/users/:id`
+/// with `isActive: false`, or a technician found inactive by its per-message
+/// re-validation) — but the reason carries no code, so this is **evidence to
+/// check, never a revocation**: the console asks `GET /auth/check-status`,
+/// and connects again unless that answer is `401`. The next handshake is
+/// authoritative too: a revoked User JWT is refused with `Unauthorized`.
+final class TechnicianRealtimeServerDisconnected
+    extends TechnicianRealtimeStatus {
+  const TechnicianRealtimeServerDisconnected();
+}
+
 /// The connection could not be established.
 ///
 /// [isAuthenticationError] separates the two cases that must be handled very

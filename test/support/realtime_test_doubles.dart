@@ -308,6 +308,10 @@ class FakeRealtimeSocketGateway implements RealtimeSocketGateway {
   final Map<String, int> eventRegistrations = {};
   void Function(Object? ack)? _pendingAck;
 
+  /// Every acknowledgement callback, in emission order, so a test can answer
+  /// an older emission after a newer one.
+  final List<void Function(Object? ack)> acks = [];
+
   @override
   void onConnect(void Function() handler) => _onConnect = handler;
 
@@ -346,6 +350,7 @@ class FakeRealtimeSocketGateway implements RealtimeSocketGateway {
   ) {
     emitted.add((event: event, payload: payload));
     _pendingAck = onAck;
+    acks.add(onAck);
   }
 
   @override
@@ -377,6 +382,13 @@ class FakeRealtimeSocketGateway implements RealtimeSocketGateway {
 
   /// Answers the acknowledgement of the last emission.
   void answerAck(Object? ack) => _pendingAck?.call(ack);
+
+  /// Answers the acknowledgement of the emission at [index].
+  void answerAckAt(int index, Object? ack) => acks[index](ack);
+
+  /// The backend closed the socket on purpose. Socket.IO destroys it and does
+  /// not reconnect.
+  void closeFromServer() => dropConnection('io server disconnect');
 
   /// The handshake `auth` map the gateway would put on the wire.
   Future<Map<String, dynamic>> currentAuth() => auth();
