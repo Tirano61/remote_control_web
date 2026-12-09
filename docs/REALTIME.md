@@ -44,8 +44,8 @@ presence of one device changed. It does **not** say which way: there is no
 Presence is shown in two places, each with its own source of truth:
 
 ```text
-Dispositivos             DevicesBloc          Device.isOnline
-                                              (GET /devices)
+Dispositivos (tablero)   DevicesBloc          Device.isOnline
++ resumen de actividad   via DeviceBoardCubit (GET /devices)
 
 Solicitudes de           SupportRequestsBloc  SupportRequest.device.isOnline
 asistencia                                    (GET /support-requests)
@@ -55,6 +55,11 @@ Both are re-read on every event, whichever section the technician is looking
 at. `isOnline` is never copied from one BLoC to the other and never toggled
 locally: if it were, a quick `OFFLINE -> ONLINE -> OFFLINE` would leave the
 console guessing which event was the last one, while REST already knows.
+
+`DeviceBoardCubit` (the device board and the activity summary, see
+[TECHNICIAN_DASHBOARD.md](TECHNICIAN_DASHBOARD.md)) does not add a third
+source: it derives its rows from the current state of `DevicesBloc`, so the
+board and the summary always show the presence of the last `GET /devices`.
 
 The `deviceId` is not used to pick rows. Both GETs return every device at once,
 so a reload for device B is also a reload for device A — and A simply keeps
