@@ -1089,6 +1089,200 @@ Wi-Fi on, relay and debug server stopped.
   by mutation (a failed close giving the session back; the session live until
   the POST answers; the header reading the session's copy) the new tests fail.
 
+## Revocation and authoritative closes (Prompt 28)
+
+**Problems found by the audit (WEB Prompt 44 / BACKEND Prompts 37–38).**
+
+1. A technician deactivated by an admin (`PATCH /auth/users/:id`) left the
+   console authenticated. The backend closes every `/technicians` socket with
+   `io server disconnect`, and Socket.IO **never reconnects on its own after a
+   server side close** (`socket_io_client` 3.1.6 destroys the socket and its
+   manager). The console showed *reconectando* forever, kept its token and its
+   screen, and only left on the next REST `401` — which, without an assistance,
+   nothing triggered. Reproduced on the T10A with `main` (2ebe4dd): 30 s after
+   the deactivation the console was still on the dashboard, last log line
+   `socket disconnected`.
+2. A `SYSTEM` close removed the assistance from the screen without a word, and
+   a close found by a read (the event lost while the socket was down) looked
+   like a connection that dropped.
+3. A `remote-session:join` acknowledgement arriving after the session ended was
+   still applied by the realtime client: it put the client back in the room of
+   a closed session, and could overwrite the membership of a later join.
+4. The local ICE queue drain was guarded by a plain `bool`. A drain awaiting a
+   relay the backend did not acknowledge kept it `true` after its negotiation
+   was released; the next negotiation found the queue "already draining" and
+   its candidates were never sent. See [WEBRTC.md](WEBRTC.md#candidate-ordering).
+
+### Temporary disconnection or revocation
+
+A disconnection proves nothing by itself. The console only acts on
+**authoritative evidence**, and keeps everything else as a temporary loss:
+
+| What happened | Evidence | What the console does |
+|---|---|---|
+| Wi-Fi, backend restart, heartbeat, network change (`transport close`, `ping timeout`) | none | control suspended at once; Socket.IO retries; on reconnection: rejoin, authority read, recovery (unchanged) |
+| Server closed the socket (`io server disconnect`) | **a hint** | control suspended and room reset at once; `GET /auth/check-status`; reconnect after 1 / 3 / 10 / 30 s (the schedule is given back after 60 s connected) |
+| `GET /auth/check-status` → `401` | **authoritative** | signed out: stored token dropped, socket disconnected, WebRTC terminated, remote session cleared |
+| `200` without `admin`/`tecnico`, or inactive | **authoritative** | signed out with the "no permissions" notice |
+| check-status: network error, timeout, `5xx`, `403` | none | session kept, nothing concluded; the socket is reconnected anyway |
+| handshake refused `Unauthorized` | **authoritative** | signed out (unchanged) |
+| any REST `401` | **authoritative** | signed out (unchanged) |
+| `403` from a REST call | not a revocation | reported in its section; the session stays |
+| `remote-session:closed` for the held session | **authoritative** for the session | WebRTC, channel, control, room, recovery released at once; session ended; REST read afterwards |
+
+The reconciliation is bounded: one `GET /auth/check-status` per server side
+close (a burst of doubts while one is in flight costs nothing more), and a
+reconnection schedule that cannot become a loop. There is no polling: a socket
+that stays connected is never re-verified, because the backend closes it when it
+revokes.
+
+The peer connection is **not** torn down while a server side close is being
+checked: if it was not a revocation, keeping it saves the tablet a new consent.
+Nothing can use it meanwhile — control was suspended before anything was
+awaited — and if it was a revocation it goes with the sign out, or earlier with
+`remote-session:closed`, which the backend emits before closing the sockets.
+
+### The administrative revocation, step by step
+
+What the backend does (`docs/backend/REALTIME.md`, *Technician deactivation*):
+the live session is closed with `SYSTEM` inside the transaction, then
+`remote-session:closed { endedBy: "SYSTEM" }` reaches every tab, then every
+`/technicians` socket is closed. From then on REST answers `401` and every
+handshake `Unauthorized`.
+
+```text
+remote-session:closed (SYSTEM)  -> control off, peer and channel closed, room
+                                   reset, recovery cancelled, generation bumped,
+                                   session ended ("El servidor finalizó…")
+io server disconnect            -> GET /auth/check-status
+GET /remote-sessions/current    -> 401 (whichever 401 arrives first signs out)
+                                -> login page: why, and what happened to the
+                                   assistance
+```
+
+| Order / condition | Result |
+|---|---|
+| `closed` first, then `disconnect` | the assistance ends on the event; the session ends on the first `401` |
+| `disconnect` first, `closed` lost | control off at once; the `401` of check-status signs out; WebRTC is terminated with the sign out |
+| REST slow | nothing usable meanwhile; the answer decides |
+| backend unreachable | the session is kept; the socket retries; the first answer (REST or handshake) decides |
+| no assistance | signed out by check-status, with no action of the user |
+
+The login notice says what happened to the assistance the sign out takes off
+the screen: *El servidor finalizó la asistencia en curso.*, *La asistencia en
+curso se detuvo en esta consola.*, or — FINALIZAR pending — *No se pudo
+confirmar el cierre de la asistencia finalizada; se confirmará al volver a
+iniciar sesión y no se reanudará.*
+
+**Reactivation** gives nothing back. The old token stays refused; a new login
+starts a console from scratch, the old session stays `CLOSED` (a stale answer
+listing it would be ignored: its id is remembered as closed), and a new
+assistance needs a new request, PERMITIR and a new capture consent.
+
+### SYSTEM close on screen
+
+A close the console did not ask for is said as the backend recorded it, never
+as the technician's action and never as a mere lost connection:
+
+```text
+endedBy SYSTEM      El servidor finalizó la asistencia. El control remoto y la
+                    transmisión se detuvieron.
+endedBy DEVICE      La asistencia fue finalizada desde el dispositivo.
+endedBy TECHNICIAN  La asistencia fue finalizada por el técnico desde otra consola.
+unknown (a read)    La asistencia terminó. El servidor ya no la tiene abierta.
+```
+
+Under it, *Finalizada por el sistema a las HH:MM:SS.*: `endedBy` comes from the
+event (or the close answer), `endedAt` from one best-effort
+`GET /remote-sessions/:id`, which also tells who closed a session found gone by
+a read. That read never shows a session as live: only a `CLOSED` answer about
+the very session on the notice is used. FINALIZAR keeps *Asistencia
+finalizada.*, with the backend's `endedBy` beside it when another actor won the
+race. Dismissing the notice, signing out or starting a new assistance clears it.
+
+### FINALIZAR and a revoked token
+
+The guarantees of Prompts 24 and 25 are unchanged: local close first, the
+pending close in browser storage, bounded retries, idempotent confirmation,
+`endedBy`/`endedAt` as the backend answers, never reactivated. A `401` stops the
+retries (the same request would get the same answer) and signs out, but the
+pending close is **not** dropped: the login page says so, and after signing in
+again the first read either confirms it (the session is gone — a deactivation
+already closed it with `SYSTEM`) or asks for the close again with the new token,
+which the backend answers idempotently. A concurrent `SYSTEM` close confirms a
+pending FINALIZAR; nothing turns it back into a live session.
+
+### Late join acknowledgements
+
+Every `remote-session:join` carries a membership epoch in the realtime client.
+Forgetting the room (end of the assistance, sign out, `NOT_JOINED`), losing the
+connection (any reason) or sending another join advances it; an ACK that comes
+back afterwards resolves as `superseded` and changes no membership — no room, no
+offer, no peer connection, no data channel, no session. `SignalingJoinBloc`
+checks its pending attempt by **identity**, so the answer of an abandoned join
+never answers a new, identical one (a forced rejoin of the same session over the
+same socket).
+
+### Seen on the T10A (2026-12-09)
+
+T10A `LSTT10M2026081504`, Android 16. Isolated environment, nothing shared
+touched: `remote_control_backend` `main` `7eb1c9d` exported with `git archive`,
+its own `node_modules`, on `127.0.0.1:3200` over a **new** disposable embedded
+PostgreSQL (port 5440, deleted afterwards); admin from `bootstrap:admin`, a
+temporary technician from `POST /auth/register`; a second installation
+`com.example.remote_control_device.p28test` ("P28 prueba", `git archive` of
+`remote_control_device` `main` `94f2906`, debug, its own enrolment
+`181-491-863`) reaching the backend through `adb reverse tcp:3210`; this branch
+served by `flutter run -d web-server` on `localhost:5173` in Chrome, through the
+device repository's `half_open_relay.js` on `:3300` (control `:3301`). The shared
+backend, Neon, tunnels and firewall were not touched; the main app was not
+modified. The accessibility toggle, PERMITIR and every capture consent by the
+user; ADB for `input`, `screencap`, `svc wifi`, `reverse`, `reconnect`; no
+mobile-mcp, no UiAutomation, no `am force-stop`. Web logs timestamped by a hook
+in the page; another hook could hold the `43/technicians,…` acknowledgement
+frames (G). Times UTC.
+
+| Run | What | Seen |
+|---|---|---|
+| **A** normal | session `d031809f` | consent; video; Recientes and Atrás confirmed |
+| **B** temporary | relay closed every connection and blocked both directions 8 s | `socket disconnected` 10:47:45.311, control off, **no** check-status; reconnected 53.378, rejoined 53.434, *negotiation already in place* (same peer), transmission back 53.447; Recientes/Atrás confirmed |
+| **C** revocation, ACTIVE | `PATCH isActive:false` → 200 10:48:37.803 | `closed SYSTEM` .805, peer closed .816, `io server disconnect` .818 → check-status; login page: *Tu sesión expiró o dejó de ser válida… El servidor finalizó la asistencia en curso.* (the `401` of `GET /current` won). Tablet: *El servidor cerró la asistencia…*, still connected. Backend: `d031809f` `CLOSED SYSTEM` 10:48:37.792 |
+| **H** reactivation | login while inactive → *Email o contraseña incorrectos.*; reactivated, new login | console back; `GET /current` `null`; `d031809f` still `CLOSED SYSTEM` |
+| **D** revocation, no assistance | `PATCH` → 200 10:49:27.219 | `io server disconnect` .220, `user session revoked (tokenRejected)` .228: login page *El servidor cerró tu sesión: tu acceso fue revocado…*, no action of the user. Same run on `main`: still on the dashboard 30 s later |
+| **I** new assistance | reactivated, new login, new request | PERMITIR, new capture consent; `f8832ad9` joined, offer, connected 4.2 s later, `ACTIVE`; Recientes/Atrás confirmed |
+| **E** SYSTEM | tablet's link to the backend cut (`adb reconnect` after removing the reverse) | backend `DEVICE_ABSENT` 10:56:12; console `closed SYSTEM` .277, peer closed .286; *El servidor finalizó la asistencia…* + *Finalizada por el sistema a las 07:56:12.* (local); still signed in |
+| **F** FINALIZAR during recovery | session `28beb90e`; tablet Wi-Fi off + relay connections closed + join ACK held | socket back 10:58:22.101, join sent, ACK held; ICE failed 36.669, recovery 1/4 read REST and could not offer (not joined); FINALIZAR 53.487 → finalized locally .562, close confirmed `TECHNICIAN` .641; ACK released 56.586 → nothing; no offer, no peer, nothing reactivated |
+| **G** late ACK | session `2f9b8831`, ACK held from INICIAR | join 10:59:52.344, ACK held; FINALIZAR 59.042, confirmed .088; ACK released 11:00:01.053 (8.7 s, within the 10 s timeout) → `late join acknowledgement ignored`; no offer, no peer |
+
+After the runs: `GET /remote-sessions/current` `null`; the four sessions `CLOSED`
+(`SYSTEM`, `SYSTEM`, `TECHNICIAN`, `TECHNICIAN`); the four requests
+`COMPLETED`. The test app was uninstalled, the reverse removed, Wi-Fi left on;
+backend, relay, PostgreSQL and the debug servers stopped and the database
+deleted.
+
+Not reached on the device (covered by tests): a `503`, a timeout or a `403` from
+check-status after a server side close, a revocation while the backend is
+unreachable, the same session revoked with a FINALIZAR still pending.
+
+### Tests (Prompt 28)
+
+`test/app/console/technician_console_revocation_test.dart` (coordinator, real
+BLoCs over fakes), `test/features/auth/session_verification_test.dart`,
+`test/features/technician_realtime/data/technician_realtime_client_revocation_test.dart`,
+`test/features/technician_realtime/presentation/signaling_join_late_ack_test.dart`,
+`test/features/remote_session/presentation/remote_session_ended_by_test.dart`,
+`test/features/remote_session/presentation/revocation_widget_test.dart`,
+`test/features/webrtc/presentation/webrtc_session_bloc_ice_lifecycle_test.dart`.
+They cover the 30 cases of the prompt: normal session, temporary loss,
+legitimate reconnection, unreachable backend, `503`, timeout, `401`, `403`,
+revocation with and without a session, `closed` before and after `disconnect`,
+`closed` lost, `SYSTEM`, FINALIZAR, a pending POST, the idempotent close, late
+and previous-session ACKs, old offers and ICE, the drain after every ending,
+re-offer after a temporary loss and none after `CLOSED`, reauthentication,
+reactivation, a new assistance, two consecutive sessions, duplicated events and
+`dispose` while reconnecting. Removing the server side close handling makes 12
+of the coordinator tests fail; the old ICE drain fails all 8 of its tests.
+
 ## Residual risks
 
 * **The idempotent `200` is trusted only when it names the exact session as
@@ -1129,6 +1323,19 @@ Wi-Fi on, relay and debug server stopped.
   inferred and the `screen_state` message proposed to `remote_control_device`.
 * **Header presence follows the device list.** If `GET /devices` keeps failing
   the header shows the last value that list applied, like the list itself.
+
+* **"Revoked" or "expired" is not told apart.** Both are a `401`; the login
+  notice says which evidence arrived first (`GET /current` or check-status),
+  not why the backend refused the token.
+* **A server side close that is not a revocation** costs one check-status and
+  a reconnection 1–30 s later; the peer connection is kept, control returns
+  after the usual authority read.
+* **Several backend instances.** The backend's revocation barrier is per
+  process (`REALTIME.md`, *Limitations*); the console relies only on REST and
+  the handshake, which are checked against PostgreSQL everywhere.
+* **The pending close of a revoked technician** survives in browser storage
+  until that technician — or anyone — signs in on that browser again; the
+  deactivation itself already closed the session server side.
 
 ## Closing the tab
 
