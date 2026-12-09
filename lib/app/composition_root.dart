@@ -31,6 +31,13 @@ import '../features/remote_session/domain/usecases/load_current_remote_session.d
 import '../features/remote_session/domain/usecases/load_remote_session.dart';
 import '../features/remote_session/presentation/bloc/remote_session/remote_session_bloc.dart';
 import '../features/remote_session/presentation/bloc/remote_transmission/remote_transmission_cubit.dart';
+import '../features/remote_session_history/data/datasources/remote_session_history_remote_data_source.dart';
+import '../features/remote_session_history/data/repositories/remote_session_history_repository_impl.dart';
+import '../features/remote_session_history/domain/repositories/remote_session_history_repository.dart';
+import '../features/remote_session_history/domain/time/local_calendar.dart';
+import '../features/remote_session_history/domain/usecases/load_remote_session_history.dart';
+import '../features/remote_session_history/presentation/bloc/remote_session_history_bloc.dart';
+import '../features/remote_session_history/presentation/invalidation/own_session_changes.dart';
 import '../features/signaling/data/technician_signaling_client_impl.dart';
 import '../features/signaling/domain/client/technician_signaling_client.dart';
 import '../features/support/data/datasources/support_remote_data_source.dart';
@@ -63,11 +70,13 @@ class AppDependencies {
     required this.deviceRepository,
     required this.supportRequestRepository,
     required this.remoteSessionRepository,
+    required this.remoteSessionHistoryRepository,
     required this.pendingRemoteSessionCloseStore,
     required this.technicianRealtimeClient,
     required this.technicianSignalingClient,
     required this.webRtcPeerClient,
     required this.remoteVideoRendererFactory,
+    this.localCalendar = const SystemLocalCalendar(),
   });
 
   /// Wiring used by the running application.
@@ -119,6 +128,12 @@ class AppDependencies {
         ),
         tokenProvider: tokenProvider,
       ),
+      remoteSessionHistoryRepository: RemoteSessionHistoryRepositoryImpl(
+        remoteDataSource: RemoteSessionHistoryRemoteDataSourceImpl(
+          apiClient: apiClient,
+        ),
+        tokenProvider: tokenProvider,
+      ),
       // Remote session ids only — never the token — so that FINALIZAR stays
       // final across an F5 or a browser restart.
       pendingRemoteSessionCloseStore: BrowserPendingRemoteSessionCloseStore(),
@@ -134,6 +149,14 @@ class AppDependencies {
   final DeviceRepository deviceRepository;
   final SupportRequestRepository supportRequestRepository;
   final RemoteSessionRepository remoteSessionRepository;
+
+  /// `GET /remote-sessions/history`. Read only, and separate from
+  /// [remoteSessionRepository]: a history row is never a live session.
+  final RemoteSessionHistoryRepository remoteSessionHistoryRepository;
+
+  /// The technician's time zone: how history dates are shown and where a
+  /// picked day starts. Replaceable in tests to pin a zone.
+  final LocalCalendar localCalendar;
 
   /// Where the sessions finalized here wait for their close to be confirmed.
   final PendingRemoteSessionCloseStore pendingRemoteSessionCloseStore;
@@ -196,6 +219,9 @@ class AppDependencies {
   late final LoadRemoteSession loadRemoteSession = LoadRemoteSession(
     repository: remoteSessionRepository,
   );
+
+  late final LoadRemoteSessionHistory loadRemoteSessionHistory =
+      LoadRemoteSessionHistory(repository: remoteSessionHistoryRepository);
 
   /// Global session coordinator, already asked to restore a stored session.
   UserSessionBloc createUserSessionBloc() => UserSessionBloc(
@@ -284,6 +310,24 @@ class AppDependencies {
     supportRequestsBloc: supportRequestsBloc,
     remoteSessionBloc: remoteSessionBloc,
     technicianId: technicianId,
+  );
+
+  /// History of assistances of the console.
+  ///
+  /// Nothing is read here: the first read happens when the technician opens
+  /// the history. It follows [remoteSessionBloc] only to know that the
+  /// technician's own session changed — it never writes to it.
+  ///
+  /// [canFilterByTechnician] is the `admin` scope of the contract; it only
+  /// shapes the UI, the backend decides from the token.
+  RemoteSessionHistoryBloc createRemoteSessionHistoryBloc({
+    required RemoteSessionBloc remoteSessionBloc,
+    required bool canFilterByTechnician,
+  }) => RemoteSessionHistoryBloc(
+    loadHistory: loadRemoteSessionHistory,
+    calendar: localCalendar,
+    canFilterByTechnician: canFilterByTechnician,
+    invalidations: ownSessionChanges(remoteSessionBloc.stream),
   );
 
   /// Rules that only exist at the level of the whole console.

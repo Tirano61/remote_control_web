@@ -20,6 +20,7 @@ import 'package:remote_control_web/features/support/domain/entities/support_requ
 import '../../support/auth_test_doubles.dart';
 import '../../support/console_test_doubles.dart';
 import '../../support/realtime_test_doubles.dart';
+import '../../support/history_test_doubles.dart';
 import '../../support/remote_session_test_doubles.dart';
 import '../../support/webrtc_test_doubles.dart';
 
@@ -72,6 +73,7 @@ void main() {
           deviceRepository: devices,
           supportRequestRepository: supportRequests,
           remoteSessionRepository: remoteSessions,
+          remoteSessionHistoryRepository: FakeRemoteSessionHistoryRepository(),
           pendingRemoteSessionCloseStore:
               InMemoryPendingRemoteSessionCloseStore(),
           technicianRealtimeClient: realtime,
