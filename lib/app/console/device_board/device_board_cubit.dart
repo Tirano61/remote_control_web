@@ -80,11 +80,15 @@ class DeviceBoardCubit extends Cubit<DeviceBoardState> {
     emit(state.copyWith(query: const DeviceBoardQuery()));
   }
 
+  /// Stops listening first, then closes: from this call on no source change
+  /// can reach [_rebuild], whatever is still queued in the source streams.
   @override
-  Future<void> close() async {
+  Future<void> close() {
     final subscriptions = List.of(_subscriptions);
     _subscriptions.clear();
-    await Future.wait(subscriptions.map((s) => s.cancel()));
+    for (final subscription in subscriptions) {
+      unawaited(subscription.cancel());
+    }
     return super.close();
   }
 
