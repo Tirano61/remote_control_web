@@ -201,6 +201,14 @@ class FakeTechnicianRealtimeClient
     emitStatus(const TechnicianRealtimeReconnecting());
   }
 
+  /// The backend closed the socket on purpose (`io server disconnect`), as it
+  /// does when an admin deactivates the technician. Rooms die with it, and
+  /// Socket.IO does not reconnect on its own.
+  void emitServerDisconnected() {
+    _joinedRemoteSessionId = null;
+    emitStatus(const TechnicianRealtimeServerDisconnected());
+  }
+
   void emitAuthenticationError() => emitStatus(
     const TechnicianRealtimeConnectionError(isAuthenticationError: true),
   );
