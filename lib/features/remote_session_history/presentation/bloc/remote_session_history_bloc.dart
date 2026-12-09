@@ -314,10 +314,20 @@ class RemoteSessionHistoryBloc
     return List.unmodifiable(merged);
   }
 
+  /// Whether it still follows [invalidations]. Exposed for tests of the
+  /// clean-up.
+  bool get isListening => _invalidations != null;
+
+  /// Stops following the invalidations first — synchronously, so that no
+  /// change of the session can queue an event from this call on — and then
+  /// closes. The cancellation is not awaited: a cancelled subscription
+  /// delivers nothing more, and waiting for its future would only delay the
+  /// close.
   @override
-  Future<void> close() async {
-    await _invalidations?.cancel();
+  Future<void> close() {
+    final subscription = _invalidations;
     _invalidations = null;
+    if (subscription != null) unawaited(subscription.cancel());
     return super.close();
   }
 }

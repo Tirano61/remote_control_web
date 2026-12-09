@@ -22,6 +22,10 @@ class HistoryResults extends StatelessWidget {
   /// Available width from which the rows are laid out as a table.
   static const double tableBreakpoint = 900;
 
+  /// The same without the two device columns, which leaves room for a table
+  /// in a narrower block — the history column of the device detail.
+  static const double tableBreakpointWithoutDevice = 640;
+
   final List<RemoteSessionHistoryEntry> entries;
   final LocalCalendar calendar;
   final bool showTechnician;
@@ -35,7 +39,10 @@ class HistoryResults extends StatelessWidget {
   Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (context, constraints) {
-        if (constraints.maxWidth >= tableBreakpoint) {
+        final breakpoint = showDevice
+            ? tableBreakpoint
+            : tableBreakpointWithoutDevice;
+        if (constraints.maxWidth >= breakpoint) {
           return Column(
             key: const Key('history_table'),
             crossAxisAlignment: CrossAxisAlignment.stretch,
