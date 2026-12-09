@@ -11,6 +11,7 @@ import '../features/auth/domain/storage/user_token_storage.dart';
 import '../features/auth/domain/usecases/log_in.dart';
 import '../features/auth/domain/usecases/log_out.dart';
 import '../features/auth/domain/usecases/restore_session.dart';
+import '../features/auth/domain/usecases/verify_session.dart';
 import '../features/auth/presentation/bloc/login/login_cubit.dart';
 import '../features/auth/presentation/bloc/user_session/user_session_bloc.dart';
 import '../features/devices/data/datasources/devices_remote_data_source.dart';
@@ -27,6 +28,7 @@ import '../features/remote_session/domain/usecases/activate_remote_session.dart'
 import '../features/remote_session/domain/usecases/close_remote_session.dart';
 import '../features/remote_session/domain/usecases/create_remote_session.dart';
 import '../features/remote_session/domain/usecases/load_current_remote_session.dart';
+import '../features/remote_session/domain/usecases/load_remote_session.dart';
 import '../features/remote_session/presentation/bloc/remote_session/remote_session_bloc.dart';
 import '../features/remote_session/presentation/bloc/remote_transmission/remote_transmission_cubit.dart';
 import '../features/signaling/data/technician_signaling_client_impl.dart';
@@ -166,6 +168,9 @@ class AppDependencies {
     repository: authRepository,
   );
   late final LogOut logOut = LogOut(repository: authRepository);
+  late final VerifySession verifySession = VerifySession(
+    repository: authRepository,
+  );
 
   late final LoadDevices loadDevices = LoadDevices(
     repository: deviceRepository,
@@ -187,10 +192,17 @@ class AppDependencies {
   late final CloseRemoteSession closeRemoteSession = CloseRemoteSession(
     repository: remoteSessionRepository,
   );
+  late final LoadRemoteSession loadRemoteSession = LoadRemoteSession(
+    repository: remoteSessionRepository,
+  );
 
   /// Global session coordinator, already asked to restore a stored session.
   UserSessionBloc createUserSessionBloc() =>
-      UserSessionBloc(restoreSession: restoreSession, logOut: logOut)
+      UserSessionBloc(
+          restoreSession: restoreSession,
+          logOut: logOut,
+          verifySession: verifySession,
+        )
         ..add(const UserSessionStarted());
 
   LoginCubit createLoginCubit({
@@ -222,6 +234,7 @@ class AppDependencies {
     createRemoteSession: createRemoteSession,
     activateRemoteSession: activateRemoteSession,
     closeRemoteSession: closeRemoteSession,
+    loadRemoteSession: loadRemoteSession,
     pendingCloseStore: pendingRemoteSessionCloseStore,
   );
 

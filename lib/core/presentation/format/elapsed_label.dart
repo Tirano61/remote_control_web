@@ -36,3 +36,13 @@ String timeOfDay(DateTime value) {
   String two(int n) => n.toString().padLeft(2, '0');
   return '${two(local.hour)}:${two(local.minute)}';
 }
+
+/// Time of day in the browser local time zone, as `HH:mm:ss`.
+///
+/// For backend stamped instants a technician may want to match against logs,
+/// such as `RemoteSession.endedAt`.
+String timeOfDayWithSeconds(DateTime value) {
+  final local = value.toLocal();
+  String two(int n) => n.toString().padLeft(2, '0');
+  return '${two(local.hour)}:${two(local.minute)}:${two(local.second)}';
+}

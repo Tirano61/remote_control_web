@@ -6,6 +6,7 @@ import 'package:remote_control_web/core/error/failure.dart';
 import 'package:remote_control_web/features/auth/data/repositories/auth_repository_impl.dart';
 import 'package:remote_control_web/features/auth/domain/usecases/log_out.dart';
 import 'package:remote_control_web/features/auth/domain/usecases/restore_session.dart';
+import 'package:remote_control_web/features/auth/domain/usecases/verify_session.dart';
 import 'package:remote_control_web/features/auth/presentation/bloc/user_session/user_session_bloc.dart';
 import 'package:remote_control_web/features/devices/domain/usecases/load_devices.dart';
 import 'package:remote_control_web/features/devices/presentation/bloc/devices/devices_bloc.dart';
@@ -17,6 +18,7 @@ import 'package:remote_control_web/features/remote_session/domain/usecases/activ
 import 'package:remote_control_web/features/remote_session/domain/usecases/close_remote_session.dart';
 import 'package:remote_control_web/features/remote_session/domain/usecases/create_remote_session.dart';
 import 'package:remote_control_web/features/remote_session/domain/usecases/load_current_remote_session.dart';
+import 'package:remote_control_web/features/remote_session/domain/usecases/load_remote_session.dart';
 import 'package:remote_control_web/features/remote_session/presentation/bloc/remote_session/remote_session_bloc.dart';
 import 'package:remote_control_web/features/signaling/data/technician_signaling_client_impl.dart';
 import 'package:remote_control_web/features/support/domain/usecases/assign_support_request.dart';
@@ -104,6 +106,7 @@ void main() {
     userSessionBloc = UserSessionBloc(
       restoreSession: RestoreSession(repository: authRepository),
       logOut: LogOut(repository: authRepository),
+      verifySession: VerifySession(repository: authRepository),
     );
     remoteSessionBloc = RemoteSessionBloc(
       loadCurrentRemoteSession: LoadCurrentRemoteSession(
@@ -112,6 +115,7 @@ void main() {
       createRemoteSession: CreateRemoteSession(repository: remoteSessions),
       activateRemoteSession: ActivateRemoteSession(repository: remoteSessions),
       closeRemoteSession: CloseRemoteSession(repository: remoteSessions),
+      loadRemoteSession: LoadRemoteSession(repository: remoteSessions),
       pendingCloseStore: pendingCloses,
       closeRetryDelays: const [
         Duration(milliseconds: 5),
@@ -1022,6 +1026,7 @@ void main() {
           repository: remoteSessions,
         ),
         closeRemoteSession: CloseRemoteSession(repository: remoteSessions),
+        loadRemoteSession: LoadRemoteSession(repository: remoteSessions),
         pendingCloseStore: pendingCloses,
       );
       addTearDown(reloaded.close);

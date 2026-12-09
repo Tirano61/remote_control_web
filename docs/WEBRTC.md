@@ -447,6 +447,18 @@ pendingRemoteIceCandidates   a candidate may arrive before the answer was
                              order; later ones are applied directly.
 ```
 
+Each queue is drained by at most one loop **per negotiation**: the drain
+belongs to a generation, not to a flag (Prompt 28). A loop awaits each relay —
+up to the 10 s ACK timeout when the backend does not answer — and the
+negotiation it served may be released meanwhile. With a plain `bool` the flag
+stayed `true` across that release, the next negotiation found the queue
+"already draining", and the candidates it gathered were never relayed unless
+another one arrived after the old relay ended: ICE then failed for want of
+candidates. Now the old loop stops at its next generation check, never touches
+the new queue, and only clears the drain it owns; `_releaseNegotiation` lets go
+of both drains with everything else. The same applies to the remote queue and
+`addCandidate`.
+
 A relay the backend refused never closes anything: a connected session survives
 on the pairs it already has, and an unfinished one is judged by ICE. Nothing is
 resent, so a broken relay cannot become a flood.
@@ -502,6 +514,7 @@ sign out
 a new negotiation
 RTCPeerConnectionState.failed / closed
 signaling lost before the peer connection was established
+sign out after a revocation (401 on check-status, REST or the handshake)
 ```
 
 The remote track and the transceiver belong to the peer connection and die with

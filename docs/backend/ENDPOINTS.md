@@ -55,6 +55,12 @@ User JWT     2h    (fixed in code)
 Device JWT   24h   (DEVICE_JWT_EXPIRES_IN, default 24h)
 ```
 
+A User JWT also stops being valid before it expires when an `admin` deactivates
+or reactivates the account (`PATCH /auth/users/:id`): every token issued before
+that change is rejected with `401` from then on, **even after the account is
+active again**. The user has to log in again. Clients do not need to read
+anything from the token for this; they only see `401`.
+
 ### Roles
 
 Roles are the `ValidRoles` enum:
@@ -72,7 +78,8 @@ of an account created without an explicit `roles` array.
 
 Accounts are created only by an `admin` through `POST /auth/register`. There is
 no public self-registration, and no endpoint changes the roles of an account
-that already exists.
+that already exists. An `admin` can deactivate and reactivate an account through
+`PATCH /auth/users/:id`; deactivating it revokes its access immediately.
 
 A route documented as `User JWT — roles: admin, tecnico` accepts a token whose
 user holds **at least one** of those roles.
@@ -118,10 +125,14 @@ it does, that `code` is part of the contract and clients may branch on it.
 ```text
 code                         status  endpoint
 DEVICE_CREDENTIAL_REJECTED   401     POST /device-auth/login
+USER_SELF_DEACTIVATION       409     PATCH /auth/users/:id
+USER_REVOCATION_INCOMPLETE   500     PATCH /auth/users/:id
 ```
 
-This is the only application error code the REST API emits today. Every other
-error response has no `code` field.
+These are the only application error codes the REST API emits today. Every
+other error response has no `code` field. `USER_SELF_DEACTIVATION` and
+`USER_REVOCATION_INCOMPLETE` are explained in
+[PATCH /auth/users/:id](#patch-authusersid).
 
 The `/devices` Socket.IO handshake has its own codes (`DEVICE_AUTH_UNAUTHORIZED`,
 `DEVICE_AUTH_UNAVAILABLE`), carried in `connect_error`, not in an HTTP body. They
@@ -243,8 +254,8 @@ if the database holds no administrator yet. It never promotes an existing
 account. Details in `postman/README.md`. No HTTP endpoint takes part in this and
 the Flutter clients are not involved.
 
-Changing the roles of an existing account, deactivating it or deleting it is
-also not exposed through the API yet.
+Deactivating and reactivating an account is `PATCH /auth/users/:id`. Changing
+the roles of an existing account, or deleting it, is not exposed through the API.
 
 ## POST /auth/login
 
@@ -301,6 +312,9 @@ Notes:
 An inactive user cannot log in. Wrong password and unknown email answer the
 same `401`.
 
+After an `admin` reactivates an account, logging in again is the only way back:
+tokens issued before the deactivation stay invalid.
+
 ## GET /auth/check-status
 
 ```text
@@ -336,12 +350,151 @@ Response 200:
 Errors:
 
 ```text
-401 — Token missing, invalid or expired; user no longer exists; user is inactive.
+401 — Token missing, invalid or expired; user no longer exists; user is inactive;
+      or the token was issued before the account was deactivated or
+      reactivated (even if it is active again now).
 ```
 
 Notes:
 The returned token is newly signed with a fresh 2h lifetime. The client should
 replace the stored token with it.
+
+A token issued before a deactivation cannot be renewed here, neither while the
+account is inactive nor after it is reactivated: the web app must send the user
+back to the login screen on `401`.
+
+## PATCH /auth/users/:id
+
+```text
+CLIENT: administrative (remote_control_web, admin only)
+```
+
+Authentication:
+User JWT — role: `admin`.
+
+Description:
+Deactivates or reactivates a user account. Deactivating a technician is a
+**revocation**: when the request answers `200`, the technician has already lost
+every form of access (see Notes).
+
+This is not a user management API: `isActive` is the only field that can be
+changed.
+
+Path params:
+
+```text
+id — user UUID
+```
+
+Request:
+
+```json
+{
+  "isActive": false
+}
+```
+
+| Field | Type | Required | Constraints |
+|---|---|---|---|
+| `isActive` | boolean | yes | `true` reactivates, `false` deactivates |
+
+Any other property (`roles`, `email`, `password`, `fullName`, an actor id...)
+fails the whole request with `400` and nothing is applied. The administrator who
+makes the change is always the owner of the token, never something in the body.
+
+Response 200:
+
+```json
+{
+  "id": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+  "email": "tecnico@example.com",
+  "fullName": "Ana Torres",
+  "roles": ["tecnico"],
+  "isActive": false
+}
+```
+
+No `password`, no token and no internal token data are returned.
+
+Errors:
+
+```text
+400 — Validation failed (isActive missing or not a boolean, any other property),
+      or id is not a valid UUID.
+401 — Not authenticated; or the calling admin was deactivated (or its token
+      superseded) while the request was being processed.
+403 — Authenticated without the admin role (tecnico, sales, user). Also if the
+      caller lost the admin role while the request was being processed.
+404 — User not found.
+409 — code USER_SELF_DEACTIVATION: an admin tried to deactivate their own
+      account. Nothing is applied.
+500 — The database failed: nothing was applied (the account keeps its state,
+      no session was closed, no connection was cut). Retrying is safe.
+500 — code USER_REVOCATION_INCOMPLETE: the change WAS saved and the live
+      sessions were closed, but part of the realtime revocation failed. Repeat
+      the same request: it is safe and applies the revocation again.
+```
+
+Notes:
+Setting `isActive: false` is applied in this order, and the `200` is only sent
+when all of it is done:
+
+1. In ONE transaction: the account row (and the calling admin's row) is locked,
+   the admin is re-checked (still active and still `admin`), `isActive` is set
+   to `false`, the account's token generation is advanced, and every live
+   remote session of that user as a technician (`CONNECTING` or `ACTIVE`) is
+   closed with `endedBy: "SYSTEM"`; its support request becomes `COMPLETED`.
+   Either all of that commits or nothing does. Historical `CLOSED` sessions and
+   sessions of other technicians are never touched.
+2. After the commit, `remote-session:closed` (`endedBy: "SYSTEM"`) is emitted
+   to both sides of each closed session, and then every open `/technicians`
+   socket of the user is **force-closed**.
+3. From that moment no handshake, `remote-session:join` or `webrtc:*` message of
+   the user succeeds, including ones that were already in flight. See
+   "Technician deactivation" and "Revocation" in [REALTIME.md](REALTIME.md).
+
+After the `200`:
+
+* every REST call with any token of that user answers `401`, and so does
+  `POST /auth/login`;
+* `POST /remote-sessions` answers `401`, including a creation that was already
+  in progress: creation waits for the deactivation and then reads the account as
+  inactive. A creation that got there first is committed, and the deactivation
+  then closes that new session with `SYSTEM`;
+* the tablets of the closed sessions are notified; they stay online.
+
+Rules:
+
+```text
+admin deactivates a tecnico / sales / user / other admin   200
+admin deactivates itself                                   409 USER_SELF_DEACTIVATION
+tecnico, sales or user calls the endpoint                  403
+deactivate an account that is already inactive            200, isActive unchanged;
+                                                           any live session left over
+                                                           is closed, sockets swept
+reactivate an inactive account                             200, see below
+reactivate an account that is already active               200, nothing happens
+```
+
+Because nobody can deactivate themselves and the caller must be an active
+`admin` (checked with its row locked), there is always at least one active
+`admin`: two admins deactivating each other at the same time end with one
+`200` and one `401`.
+
+Reactivation (`isActive: true` on an inactive account) also advances the token
+generation, so **no token issued before the deactivation works again**. The
+user logs in and gets a new one. Nothing from before comes back: closed sessions
+stay `CLOSED` (with their original `endedAt` and `endedBy`), old sockets stay
+closed, and a new assistance needs a new support request that the device user
+accepts again. If anything was still live from a deactivation made outside the
+API (directly in PostgreSQL), the reactivation closes it with `SYSTEM` and
+sweeps those sockets.
+
+Deactivating an account with no technician role (`sales`, `user`) behaves the
+same way; such an account simply has no sessions or `/technicians` sockets.
+
+Every change is logged on the server with the ids of the account, of the admin
+and of the closed sessions (no emails, tokens or passwords).
 
 ---
 
@@ -553,17 +706,36 @@ Errors:
 401 — Not authenticated.
 403 — Authenticated without role admin/tecnico.
 404 — Device not found.
+500 — The database failed. Nothing was applied: the device keeps its previous
+      state, no session was closed and no connection was cut. Retrying is safe.
 ```
 
 Notes:
-Setting `isActive: false` immediately **force-closes every open Socket.IO
-connection** of that device, so it also becomes `isOnline: false`. Authorization
-is not left to expire with the Device JWT. If the device was online, the
-technicians receive one `device:presence-updated` — see
-[REALTIME.md](REALTIME.md).
+Setting `isActive: false` is a **revocation** of the device. When the request
+answers `200` the revocation is complete:
 
-A deactivated device also stops passing `@DeviceAuth()`, so all its REST calls
-start failing with `401`.
+1. In ONE transaction the device row is updated and every live remote session
+   of the device (`CONNECTING` or `ACTIVE`) is closed with
+   `endedBy: "SYSTEM"`; its support request becomes `COMPLETED`. Either all of
+   that commits or nothing does. Historical `CLOSED` sessions are not touched.
+2. After the commit, `remote-session:closed` (`endedBy: "SYSTEM"`) is emitted
+   to both sides of each closed session, and then every open Socket.IO
+   connection of the device is **force-closed**, so it also becomes
+   `isOnline: false`. If the device was online, the technicians receive one
+   `device:presence-updated`.
+3. From that moment no handshake, `remote-session:join` or `webrtc:*` message
+   of the device succeeds, including ones that were already in flight when the
+   request arrived. See "Revocation" in [REALTIME.md](REALTIME.md).
+
+Authorization is not left to expire with the Device JWT. A deactivated device
+also stops passing `@DeviceAuth()`, so all its REST calls start failing with
+`401`. Its credential is **not** revoked: setting `isActive: true` again lets
+the same `deviceSecret` log in, but nothing of the previous sessions comes back.
+
+Repeating `isActive: false` on an inactive device is harmless: no session is
+closed and nothing is emitted. A body without `isActive: false` (renaming the
+device, for example) does not revoke anything, unless the device was already
+inactive, in which case it is handled as above with nothing left to close.
 
 ## POST /devices/:id/enrollment
 
@@ -690,9 +862,21 @@ backend keeps only a hash of it and never returns it again.
 wrong code, expired code and already-used code all answer identically, so
 guessing cannot be used to probe the system.
 
-A successful activation revokes the previous credential of that device and
-**force-closes its open Socket.IO connections**; the tablet reconnects with the
-new credential.
+A successful activation on a device that already had a credential is a
+**re-enrollment**, and therefore a revocation of the previous credential:
+
+* in the same transaction that revokes it and issues the new one, every live
+  remote session of the device is closed with `endedBy: "SYSTEM"` (the user
+  authorized it from the previous installation) and its support request becomes
+  `COMPLETED`;
+* after the commit, `remote-session:closed` is emitted to both sides and every
+  open Socket.IO connection of the device is **force-closed**;
+* handshakes and signaling messages that were in flight with the previous
+  credential are refused (`DEVICE_AUTH_UNAUTHORIZED` / `UNAUTHORIZED`), and that
+  credential no longer logs in (`401 DEVICE_CREDENTIAL_REJECTED`).
+
+The tablet reconnects with the Device JWT obtained from the new
+`deviceSecret`. Credentials of other devices are never affected.
 
 ---
 
@@ -1488,14 +1672,16 @@ Errors:
 
 ```text
 400 — Validation failed (missing/invalid supportRequestId, or an extra field).
-401 — Not authenticated.
+401 — Not authenticated; or the technician was deactivated (or its token
+      superseded) while this request was being processed. Nothing is created.
 403 — Authenticated without role admin/tecnico.
 404 — The support request does not exist, or it is not assigned to the
       authenticated technician.
 409 — The request was not accepted by the device; OR the authenticated
       technician already has a live remote session; OR the device is offline;
-      OR the device already has a live remote session; OR the request already
-      originated a remote session.
+      OR the device is not active (deactivated while this request was being
+      processed); OR the device already has a live remote session; OR the
+      request already originated a remote session.
 ```
 
 Notes:
@@ -1515,6 +1701,18 @@ One live session per technician, one live session per device and one session per
 support request are all enforced by unique indexes in PostgreSQL, not only by a
 check in the application, so two simultaneous requests cannot both win: one gets
 `201` and the other `409`.
+
+The creation and a deactivation or re-enrollment of the same device are
+serialized on the device row: if the revocation commits first the creation
+answers `409`; if the creation commits first, the revocation closes the new
+session right after with `endedBy: "SYSTEM"`. A live session never survives on
+a revoked device.
+
+The creation and the deactivation of the technician (`PATCH /auth/users/:id`)
+are serialized the same way on the technician's user row: if the deactivation
+commits first the creation answers `401`; if the creation commits first, the
+deactivation closes the new session with `endedBy: "SYSTEM"`. A live session
+never survives on a deactivated technician.
 
 On success the backend emits `remote-session:created` to the device over
 Socket.IO, after the transaction commits. Delivery is best-effort; the tablet can
@@ -1860,8 +2058,12 @@ TECHNICIAN  Closed through POST /remote-sessions/:id/close
 DEVICE      Closed through POST /device/remote-sessions/:id/close
 SYSTEM      Closed automatically by the backend: a CONNECTING session reached
             its TTL, an ACTIVE session lost a side for longer than the grace
-            period, or nobody recovered it after a backend restart. No client
-            can request it. See the automatic close in REALTIME.md.
+            period, nobody recovered it after a backend restart, or one of its
+            participants lost its authorization (device deactivated or
+            re-enrolled, technician deactivated through PATCH /auth/users/:id,
+            technician found inactive or without a technician role). No client
+            can request it. See the automatic close and "Revocation" in
+            REALTIME.md.
 ```
 
 ### ValidRoles

@@ -113,15 +113,23 @@ final class RemoteSessionIdle extends RemoteSessionState {
     this.failure,
     this.startingSupportRequestId,
     this.notice,
+    this.endedBy,
+    this.endedAt,
   });
 
   @override
   final Failure? failure;
 
-  /// Something the technician is told that is not a problem — today only
-  /// "Asistencia finalizada.", once the backend confirmed the close FINALIZAR
-  /// asked for. It stays until it is dismissed or a new assistance starts.
+  /// Something the technician is told that is not a problem: how the last
+  /// assistance ended — "Asistencia finalizada." once the backend confirmed
+  /// the close FINALIZAR asked for, or who else closed it (the server, the
+  /// tablet). It stays until it is dismissed or a new assistance starts.
   final String? notice;
+
+  /// How the backend recorded the end of that assistance, when known. Shown
+  /// as it arrives; `endedAt` is the backend's clock, never computed here.
+  final RemoteSessionEndedBy? endedBy;
+  final DateTime? endedAt;
 
   /// Id of the support request whose `POST /remote-sessions` is in flight.
   final String? startingSupportRequestId;
@@ -135,7 +143,13 @@ final class RemoteSessionIdle extends RemoteSessionState {
   bool get isBusy => isStarting;
 
   @override
-  List<Object?> get props => [failure, startingSupportRequestId, notice];
+  List<Object?> get props => [
+    failure,
+    startingSupportRequestId,
+    notice,
+    endedBy,
+    endedAt,
+  ];
 }
 
 /// FINALIZAR was pressed: the assistance is over **for this console**, whatever

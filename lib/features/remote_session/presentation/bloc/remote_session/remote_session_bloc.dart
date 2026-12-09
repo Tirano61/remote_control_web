@@ -9,11 +9,13 @@ import '../../../../../core/error/result.dart';
 import '../../../../../core/logging/debug_log.dart';
 import '../../../domain/entities/remote_session.dart';
 import '../../../domain/entities/remote_session_close_outcome.dart';
+import '../../../domain/entities/remote_session_ended_by.dart';
 import '../../../domain/storage/pending_remote_session_close_store.dart';
 import '../../../domain/usecases/activate_remote_session.dart';
 import '../../../domain/usecases/close_remote_session.dart';
 import '../../../domain/usecases/create_remote_session.dart';
 import '../../../domain/usecases/load_current_remote_session.dart';
+import '../../../domain/usecases/load_remote_session.dart';
 
 part 'remote_session_event.dart';
 part 'remote_session_state.dart';
@@ -25,6 +27,37 @@ const String kRemoteSessionRefreshFailedNotice =
 
 /// Shown once the backend confirmed that an assistance finalized here is over.
 const String kRemoteSessionFinishedNotice = 'Asistencia finalizada.';
+
+/// Shown when the backend closed the assistance on its own (`endedBy:
+/// SYSTEM`): a revocation, the grace period of an absent side, the
+/// `CONNECTING` limit. Never presented as something the technician did.
+const String kRemoteSessionEndedBySystemNotice =
+    'El servidor finalizó la asistencia. El control remoto y la transmisión '
+    'se detuvieron.';
+
+/// Shown when the user of the tablet ended the assistance (`endedBy: DEVICE`).
+const String kRemoteSessionEndedByDeviceNotice =
+    'La asistencia fue finalizada desde el dispositivo.';
+
+/// Shown when the assistance was closed by this technician, but not from this
+/// console — another tab (`endedBy: TECHNICIAN`).
+const String kRemoteSessionEndedByTechnicianNotice =
+    'La asistencia fue finalizada por el técnico desde otra consola.';
+
+/// Shown when a read found the assistance over and nothing yet says who closed
+/// it — the `remote-session:closed` was lost while the socket was down.
+const String kRemoteSessionEndedNotice =
+    'La asistencia terminó. El servidor ya no la tiene abierta.';
+
+/// What the technician is told about an assistance that ended without
+/// FINALIZAR being pressed here, by who closed it.
+String remoteSessionEndedNoticeFor(RemoteSessionEndedBy? endedBy) =>
+    switch (endedBy?.wireValue) {
+      'SYSTEM' => kRemoteSessionEndedBySystemNotice,
+      'DEVICE' => kRemoteSessionEndedByDeviceNotice,
+      'TECHNICIAN' => kRemoteSessionEndedByTechnicianNotice,
+      _ => kRemoteSessionEndedNotice,
+    };
 
 /// Shown while the close of an assistance finalized here is being confirmed.
 const String kRemoteSessionCloseConfirmingNotice =
@@ -94,9 +127,11 @@ class RemoteSessionBloc extends Bloc<RemoteSessionEvent, RemoteSessionState> {
     required CreateRemoteSession createRemoteSession,
     required ActivateRemoteSession activateRemoteSession,
     required CloseRemoteSession closeRemoteSession,
+    required LoadRemoteSession loadRemoteSession,
     required PendingRemoteSessionCloseStore pendingCloseStore,
     List<Duration> closeRetryDelays = defaultCloseRetryDelays,
   }) : _loadCurrentRemoteSession = loadCurrentRemoteSession,
+       _loadRemoteSession = loadRemoteSession,
        _createRemoteSession = createRemoteSession,
        _activateRemoteSession = activateRemoteSession,
        _closeRemoteSession = closeRemoteSession,
@@ -120,6 +155,7 @@ class RemoteSessionBloc extends Bloc<RemoteSessionEvent, RemoteSessionState> {
   final CreateRemoteSession _createRemoteSession;
   final ActivateRemoteSession _activateRemoteSession;
   final CloseRemoteSession _closeRemoteSession;
+  final LoadRemoteSession _loadRemoteSession;
   final PendingRemoteSessionCloseStore _pendingCloseStore;
 
   /// When each automatic retry of an unconfirmed close starts, counted from
@@ -152,9 +188,18 @@ class RemoteSessionBloc extends Bloc<RemoteSessionEvent, RemoteSessionState> {
   /// The close this console is still trying to get confirmed, if any.
   _PendingClose? _pendingClose;
 
-  /// "Asistencia finalizada.", from the confirmation until it is dismissed or
-  /// a new assistance starts.
+  /// What the technician is told about the assistance that just ended — by
+  /// FINALIZAR here, the tablet or the backend — from the moment it ended
+  /// until it is dismissed or a new assistance starts.
   String? _finishedNotice;
+
+  /// The assistance [_finishedNotice] is about, and how the backend recorded
+  /// its end, when known: `endedBy` from `remote-session:closed` or from the
+  /// close answer, both from `GET /remote-sessions/:id` otherwise. Shown,
+  /// never acted upon.
+  String? _endedRemoteSessionId;
+  RemoteSessionEndedBy? _endedBy;
+  DateTime? _endedAt;
 
   /// Events are processed concurrently by default, so a refresh arriving while
   /// a read is in flight would fire a duplicate request. It is folded into the
@@ -178,6 +223,9 @@ class RemoteSessionBloc extends Bloc<RemoteSessionEvent, RemoteSessionState> {
 
   /// Whether the last read about the session on screen succeeded.
   bool _isVerified = true;
+
+  /// An assistance a read just found over, still to be described.
+  String? _describeAfterRead;
 
   /// The session an activation is in flight for.
   ///
@@ -249,18 +297,25 @@ class RemoteSessionBloc extends Bloc<RemoteSessionEvent, RemoteSessionState> {
     // the console from an answer that predates the close.
     _closedRemoteSessionIds.add(id);
 
+    final endedBy = _endedByFromWire(event.endedBy);
     final pending = _pendingClose;
+    var isDescribed = false;
     if (pending != null && pending.remoteSessionId == id) {
       // The close FINALIZAR asked for is confirmed — by this event, whoever
       // won the race to close it. Nothing more is sent for it.
-      _settlePendingClose(pending);
+      _settlePendingClose(pending, endedBy: endedBy);
       _emitNoLiveSession(emit);
+      isDescribed = true;
     } else if (state.session?.id == id) {
       // Ended here and now. Waiting for REST would leave a closed assistance
       // on screen — and, if REST failed, preserved as if it were still open.
+      // It is said as the backend said it: a SYSTEM close is the server's,
+      // never presented as the technician's.
       if (_activatingRemoteSessionId == id) _activatingRemoteSessionId = null;
       _isVerified = true;
+      _rememberEnded(id, endedBy: endedBy);
       _emitNoLiveSession(emit);
+      isDescribed = true;
     }
 
     // REST is still asked: it may have something to say beyond this id.
@@ -268,6 +323,64 @@ class RemoteSessionBloc extends Bloc<RemoteSessionEvent, RemoteSessionState> {
       emit,
       (result, check) => _applyRead(emit, result, check),
     );
+    if (isDescribed) await _describeEnded(emit, id);
+  }
+
+  static RemoteSessionEndedBy? _endedByFromWire(String? raw) =>
+      raw == null || raw.trim().isEmpty
+      ? null
+      : RemoteSessionEndedBy.fromWire(raw);
+
+  /// The assistance [remoteSessionId] ended without FINALIZAR being pressed
+  /// here: the notice says who ended it, as far as that is known.
+  void _rememberEnded(
+    String remoteSessionId, {
+    RemoteSessionEndedBy? endedBy,
+    DateTime? endedAt,
+  }) {
+    _endedRemoteSessionId = remoteSessionId;
+    _endedBy = endedBy;
+    _endedAt = endedAt;
+    _finishedNotice = remoteSessionEndedNoticeFor(endedBy);
+  }
+
+  void _forgetEnded() {
+    _finishedNotice = null;
+    _endedRemoteSessionId = null;
+    _endedBy = null;
+    _endedAt = null;
+  }
+
+  /// Completes what the technician is told about an assistance that ended:
+  /// `endedBy` and `endedAt` exactly as `GET /remote-sessions/:id` recorded
+  /// them. Best effort — whatever fails here is not reported, a rejected
+  /// token included, which the reads of the console report on their own.
+  /// Only a `CLOSED` answer about the very session on the notice is used:
+  /// nothing here ever shows a session as live again.
+  Future<void> _describeEnded(
+    Emitter<RemoteSessionState> emit,
+    String remoteSessionId,
+  ) async {
+    if (_endedRemoteSessionId != remoteSessionId || _endedAt != null) return;
+    final epoch = _epoch;
+    final result = await _loadRemoteSession(remoteSessionId: remoteSessionId);
+    if (isClosed || epoch != _epoch) return;
+    if (_endedRemoteSessionId != remoteSessionId) return;
+    if (result is! Success<RemoteSession>) return;
+    final session = result.value;
+    if (session.id != remoteSessionId || !session.isClosed) return;
+    final wasFinalizedHere = _finishedNotice == kRemoteSessionFinishedNotice;
+    _endedBy = session.endedBy ?? _endedBy;
+    _endedAt = session.endedAt;
+    if (!wasFinalizedHere) {
+      _finishedNotice = remoteSessionEndedNoticeFor(_endedBy);
+    }
+    final current = state;
+    if (current is RemoteSessionIdle &&
+        current.failure == null &&
+        !current.isStarting) {
+      _emitNoLiveSession(emit);
+    }
   }
 
   Future<void> _onCreateRequested(
@@ -287,7 +400,7 @@ class RemoteSessionBloc extends Bloc<RemoteSessionEvent, RemoteSessionState> {
 
     final epoch = _epoch;
     _startingSupportRequestId = event.supportRequestId;
-    _finishedNotice = null;
+    _forgetEnded();
     emit(RemoteSessionIdle(startingSupportRequestId: event.supportRequestId));
 
     final result = await _createRemoteSession(
@@ -411,7 +524,7 @@ class RemoteSessionBloc extends Bloc<RemoteSessionEvent, RemoteSessionState> {
       _activatingRemoteSessionId = null;
     }
     _isVerified = true;
-    _finishedNotice = null;
+    _forgetEnded();
     _pendingClose?.cancelRetry();
     final pending = _PendingClose.of(session)..isPreparing = true;
     _pendingClose = pending;
@@ -483,7 +596,11 @@ class RemoteSessionBloc extends Bloc<RemoteSessionEvent, RemoteSessionState> {
           'remote session close confirmed $id '
           'endedBy=${session?.endedBy?.wireValue}',
         );
-        _settlePendingClose(pending);
+        _settlePendingClose(
+          pending,
+          endedBy: session?.endedBy,
+          endedAt: session?.endedAt,
+        );
         _emitNoLiveSession(emit);
         // REST is still read, as everywhere: it is the source of truth for
         // what comes next, never for bringing this session back.
@@ -524,13 +641,23 @@ class RemoteSessionBloc extends Bloc<RemoteSessionEvent, RemoteSessionState> {
 
   /// The backend holds no live session by [pending]'s id for this technician
   /// any more: the close is over, and so is its retry schedule.
-  void _settlePendingClose(_PendingClose pending) {
+  void _settlePendingClose(
+    _PendingClose pending, {
+    RemoteSessionEndedBy? endedBy,
+    DateTime? endedAt,
+  }) {
     pending.cancelRetry();
     if (identical(_pendingClose, pending)) _pendingClose = null;
     _closedRemoteSessionIds.add(pending.remoteSessionId);
     _forgetStoredFinalization(pending.remoteSessionId);
     _isVerified = true;
+    // FINALIZAR was pressed here, so the notice stays the technician's own —
+    // with the backend's `endedBy`, which may say SYSTEM or DEVICE if they
+    // closed it first, shown next to it.
     _finishedNotice = kRemoteSessionFinishedNotice;
+    _endedRemoteSessionId = pending.remoteSessionId;
+    _endedBy = endedBy;
+    _endedAt = endedAt;
   }
 
   /// A read showed [session] — finalized here — still live: the backend never
@@ -545,7 +672,7 @@ class RemoteSessionBloc extends Bloc<RemoteSessionEvent, RemoteSessionState> {
     logDebug('remote session finalized here is still live ${session.id}');
     final resumed = _PendingClose.of(session);
     _pendingClose = resumed;
-    _finishedNotice = null;
+    _forgetEnded();
     unawaited(_rememberFinalization(session.id));
     resumed.retryTimer = Timer(Duration.zero, () {
       if (!isClosed) add(_RemoteSessionCloseRetryDue(session.id));
@@ -585,7 +712,7 @@ class RemoteSessionBloc extends Bloc<RemoteSessionEvent, RemoteSessionState> {
       _emitSession(emit, current.session);
     } else if (current is RemoteSessionIdle) {
       if (current.failure == null && current.notice == null) return;
-      _finishedNotice = null;
+      _forgetEnded();
       emit(
         RemoteSessionIdle(
           startingSupportRequestId: current.startingSupportRequestId,
@@ -610,7 +737,7 @@ class RemoteSessionBloc extends Bloc<RemoteSessionEvent, RemoteSessionState> {
     // still lists the session, and never shows it as an assistance.
     _pendingClose?.cancelRetry();
     _pendingClose = null;
-    _finishedNotice = null;
+    _forgetEnded();
     emit(const RemoteSessionInitial());
   }
 
@@ -657,13 +784,20 @@ class RemoteSessionBloc extends Bloc<RemoteSessionEvent, RemoteSessionState> {
           _failedAuthorityCheck = math.max(_failedAuthorityCheck, check);
         }
         apply(result, check);
-        return;
+        break;
       }
     } finally {
       if (epoch == _epoch) {
         _isReading = false;
         _isReadStale = false;
       }
+    }
+    // Outside the read: a refresh asked for meanwhile is a read of its own,
+    // not folded into one that already answered.
+    final ended = _describeAfterRead;
+    _describeAfterRead = null;
+    if (ended != null && !isClosed && epoch == _epoch) {
+      await _describeEnded(emit, ended);
     }
   }
 
@@ -719,13 +853,21 @@ class RemoteSessionBloc extends Bloc<RemoteSessionEvent, RemoteSessionState> {
     }
     if (known != null && known.id != live?.id) {
       _closedRemoteSessionIds.add(known.id);
+      // The assistance on screen is over, and nothing here ended it: the
+      // `remote-session:closed` was lost — the socket was down — or never
+      // reached this console. It is said so, not left looking like a
+      // connection that merely dropped.
+      if (live == null && _endedRemoteSessionId != known.id) {
+        _rememberEnded(known.id);
+        _describeAfterRead = known.id;
+      }
     }
     _isVerified = true;
     if (live == null) {
       _emitNoLiveSession(emit, failure: failureIfNone);
       return null;
     }
-    _finishedNotice = null;
+    _forgetEnded();
     _emitSession(emit, live);
     return live;
   }
@@ -874,11 +1016,14 @@ class RemoteSessionBloc extends Bloc<RemoteSessionEvent, RemoteSessionState> {
       );
       return;
     }
+    final notice = failure == null ? _finishedNotice : null;
     emit(
       RemoteSessionIdle(
         failure: failure,
         startingSupportRequestId: _startingSupportRequestId,
-        notice: failure == null ? _finishedNotice : null,
+        notice: notice,
+        endedBy: notice == null ? null : _endedBy,
+        endedAt: notice == null ? null : _endedAt,
       ),
     );
   }

@@ -78,4 +78,11 @@ enum JoinRemoteSessionFailureReason {
 
   /// The acknowledgement did not match the documented contract.
   malformedAck,
+
+  /// The acknowledgement arrived after the join was given up on: the room was
+  /// forgotten — the assistance ended, the user signed out, a relay was
+  /// refused `NOT_JOINED` —, the connection dropped, or a newer join was sent.
+  /// Whatever it said, it changes nothing: it belongs to a membership nobody
+  /// holds any more.
+  superseded,
 }

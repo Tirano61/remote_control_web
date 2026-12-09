@@ -36,7 +36,10 @@ import 'realtime_contract.dart';
 ///   nothing else — no email, no userId, no technicianId, no roles;
 /// * the reconnection policy: Socket.IO retries transport failures with its
 ///   own backoff, but a rejected token stops it immediately, because retrying
-///   a JWT that will never be accepted is an infinite loop;
+///   a JWT that will never be accepted is an infinite loop; a socket the
+///   server closed on purpose (`io server disconnect`) is not retried by
+///   Socket.IO at all, and is reported as such so the console can check the
+///   user session before connecting again;
 /// * `remote-session:join`, its acknowledgement, and the room membership it
 ///   produces.
 ///
@@ -111,6 +114,16 @@ class TechnicianRealtimeClientImpl
   /// connection, because rooms do not survive it.
   String? _joinedRemoteSessionId;
 
+  /// Numbers the memberships this client may still be told about.
+  ///
+  /// Advanced by every join sent, by [forgetJoinedRemoteSession] and by every
+  /// loss of the connection. A join acknowledgement is applied only if nothing
+  /// advanced it after the join was sent: an ACK that arrives once the
+  /// assistance ended, the socket dropped or another join was sent is an
+  /// answer about a membership nobody holds any more, and it must not put the
+  /// client back in a room — of a closed session, above all (WEB Prompt 28).
+  int _membershipEpoch = 0;
+
   @override
   TechnicianRealtimeStatus get status => _status;
 
@@ -178,10 +191,21 @@ class TechnicianRealtimeClientImpl
 
     gateway.onDisconnect((reason) {
       if (!identical(_gateway, gateway)) return;
+      if (reason == TechnicianRealtimeContract.serverDisconnectReason) {
+        // Closed by the backend on purpose. Socket.IO has already destroyed
+        // this socket and will not reconnect it, so it is released here and
+        // the next connect() builds a fresh one. Whether there should be a
+        // next one is decided above, against REST.
+        logDebug('socket closed by the server (/technicians)');
+        _teardown();
+        _emit(const TechnicianRealtimeServerDisconnected());
+        return;
+      }
       logDebug('socket disconnected (/technicians)');
       // Rooms die with the connection, so consumers must treat this as "the
       // session has to be joined again", not as a domain change. Signaling is
       // refused locally until a new join succeeds.
+      _membershipEpoch++;
       _joinedRemoteSessionId = null;
       _emit(const TechnicianRealtimeReconnecting());
     });
@@ -319,6 +343,7 @@ class TechnicianRealtimeClientImpl
     }
 
     final completer = Completer<JoinRemoteSessionResult>();
+    final epoch = ++_membershipEpoch;
     final timeout = Timer(_ackTimeout, () {
       if (completer.isCompleted) return;
       completer.complete(
@@ -333,6 +358,17 @@ class TechnicianRealtimeClientImpl
       (ack) {
         timeout.cancel();
         if (completer.isCompleted) return;
+        if (epoch != _membershipEpoch || !identical(_gateway, gateway)) {
+          // Given up on while it travelled. Neither an acceptance nor a
+          // refusal of it may touch the membership the client holds now.
+          logDebug('late join acknowledgement ignored $remoteSessionId');
+          completer.complete(
+            const JoinRemoteSessionFailed(
+              JoinRemoteSessionFailureReason.superseded,
+            ),
+          );
+          return;
+        }
         final result = JoinRemoteSessionAckDto.fromAck(
           ack,
           requestedRemoteSessionId: remoteSessionId,
@@ -361,7 +397,11 @@ class TechnicianRealtimeClientImpl
   }
 
   @override
-  void forgetJoinedRemoteSession() => _joinedRemoteSessionId = null;
+  void forgetJoinedRemoteSession() {
+    // A join still waiting for its ACK is forgotten with the room.
+    _membershipEpoch++;
+    _joinedRemoteSessionId = null;
+  }
 
   @override
   Future<void> dispose() async {
@@ -415,6 +455,7 @@ class TechnicianRealtimeClientImpl
   void _teardown() {
     final gateway = _gateway;
     _gateway = null;
+    _membershipEpoch++;
     _joinedRemoteSessionId = null;
     gateway?.dispose();
   }

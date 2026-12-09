@@ -10,6 +10,7 @@ import 'package:remote_control_web/features/auth/domain/entities/user_session.da
 import 'package:remote_control_web/features/auth/domain/usecases/log_in.dart';
 import 'package:remote_control_web/features/auth/domain/usecases/log_out.dart';
 import 'package:remote_control_web/features/auth/domain/usecases/restore_session.dart';
+import 'package:remote_control_web/features/auth/domain/usecases/verify_session.dart';
 import 'package:remote_control_web/features/auth/presentation/bloc/login/login_cubit.dart';
 import 'package:remote_control_web/features/auth/presentation/bloc/user_session/user_session_bloc.dart';
 
@@ -99,6 +100,7 @@ void main() {
         final bloc = UserSessionBloc(
           restoreSession: RestoreSession(repository: repository),
           logOut: LogOut(repository: repository),
+          verifySession: VerifySession(repository: repository),
         );
         bloc.add(const UserSessionStarted());
         await bloc.stream.firstWhere((s) => s is UserSessionAuthenticated);
