@@ -84,6 +84,10 @@ docs/backend/REALTIME.md           Socket.IO contract (source of truth)
 docs/REALTIME.md                   How the console uses realtime: invalidations,
                                    coalesced refreshes, reconnection
 docs/SECURITY_TOKEN_STORAGE.md     Why the User JWT lives in browser storage
+docs/TECHNICIAN_DASHBOARD.md       Panel layout, navigation, device board
+docs/REMOTE_SESSION_HISTORY.md     Historial de asistencias: filters, roles,
+                                   dates, pagination, duration, detail
+docs/SESSION_LIFECYCLE.md          Remote session lifecycle decisions
 docs/WEBRTC.md                     WebRTC decisions of the technician side
 ```
 

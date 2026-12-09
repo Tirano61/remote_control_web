@@ -112,6 +112,17 @@ then GET /remote-sessions/current
 For any other id, nothing on screen changes: the id is remembered as closed (it
 is) and REST is read. The id is never adopted as the current session.
 
+## The history never touches the live session (WEB Prompt 30)
+
+Opening **HISTORIAL** hides the panel without unmounting it: the
+`RemoteSessionBloc`, the peer connection, the renderer and the coordinator keep
+running, and nothing is closed, paused or re-read. The history only *reads*
+`RemoteSessionBloc`'s settled states to know when the technician's own session
+changed (`OwnSessionChangeTracker`), and re-reads
+`GET /remote-sessions/history`; it never writes to the session, never calls
+`GET /remote-sessions/:id` and offers no way to resume a closed session. See
+[REMOTE_SESSION_HISTORY.md](REMOTE_SESSION_HISTORY.md).
+
 ## A closed session stays closed
 
 `RemoteSessionBloc` remembers every id the backend confirmed is over — a
