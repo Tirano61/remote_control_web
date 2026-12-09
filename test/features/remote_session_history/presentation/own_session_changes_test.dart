@@ -87,4 +87,26 @@ void main() {
     await subscription.cancel();
     await states.close();
   });
+
+  test('started from the current state: that state is not a change', () async {
+    final states = StreamController<RemoteSessionState>();
+    final events = <Object?>[];
+    final subscription = ownSessionChanges(
+      states.stream,
+      initial: active,
+    ).listen(events.add);
+
+    // The same live session re-emitted (verified again, for example).
+    states.add(active);
+    await pumpEventQueue();
+    expect(events, isEmpty);
+
+    // Its close is.
+    states.add(const RemoteSessionIdle());
+    await pumpEventQueue();
+    expect(events, hasLength(1));
+
+    await subscription.cancel();
+    await states.close();
+  });
 }

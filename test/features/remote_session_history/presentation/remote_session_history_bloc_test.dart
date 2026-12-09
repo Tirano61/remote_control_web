@@ -560,4 +560,59 @@ void main() {
       expect(invalidations.hasListener, isFalse);
     });
   });
+
+  group('scoped from the start (device detail, Prompt 31)', () {
+    RemoteSessionHistoryBloc scoped({bool admin = false}) =>
+        RemoteSessionHistoryBloc(
+          loadHistory: LoadRemoteSessionHistory(repository: repository),
+          calendar: const FixedOffsetLocalCalendar(Duration(hours: -3)),
+          canFilterByTechnician: admin,
+          invalidations: invalidations.stream,
+          initialFilters: const RemoteSessionHistoryFilters(
+            device: tablet,
+            technician: otherTechnician,
+          ),
+        );
+
+    test('the first read already carries deviceId, never a technician id '
+        'for a tecnico', () async {
+      final device = scoped();
+      device.add(const RemoteSessionHistoryShown());
+      await settle();
+
+      final request = repository.requests.single;
+      expect(request.deviceId, historyDeviceId);
+      expect(request.technicianId, isNull);
+      expect(request.status, RemoteSessionStatus.closed);
+      expect(device.state.filters.technician, isNull);
+      await device.close();
+    });
+
+    test('pages keep the device filter', () async {
+      repository.responder = (request) => pageOf(20, page: request.page);
+      final device = scoped();
+      device.add(const RemoteSessionHistoryShown());
+      await settle();
+      device.add(const RemoteSessionHistoryPageRequested(2));
+      await settle();
+
+      expect(repository.requests.map((r) => (r.page, r.deviceId)), [
+        (1, historyDeviceId),
+        (2, historyDeviceId),
+      ]);
+      await device.close();
+    });
+
+    test('close stops following invalidations at once', () async {
+      final device = scoped();
+      device.add(const RemoteSessionHistoryShown());
+      await settle();
+      expect(device.isListening, isTrue);
+
+      final closing = device.close();
+      expect(device.isListening, isFalse);
+      await closing;
+      expect(device.isClosed, isTrue);
+    });
+  });
 }
