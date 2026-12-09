@@ -50,6 +50,14 @@ at connection time and again on every reconnection attempt, so:
   invalidated and the stored token is dropped. Retrying would be pointless —
   there is no refresh token.
 
+* a socket the **server** closed (`io server disconnect`, what a deactivated
+  technician sees) is a reason to ask `GET /auth/check-status`, not a reason to
+  drop the token: only a `401`, or an account no longer allowed in the console,
+  drops it. A network error, a timeout, a `5xx` or a `403` keep it;
+* check-status writes or clears the stored token only if it is still the one it
+  verified: an answer that comes back after a new login never overwrites or
+  clears the newer token (Prompt 28).
+
 Nothing else is persisted for realtime. `remoteSessionId`, the joined state and
 the socket state are **not** written to browser storage: after a page reload the
 console rebuilds them from `GET /remote-sessions/current`.

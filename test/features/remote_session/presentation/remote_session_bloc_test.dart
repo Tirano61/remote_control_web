@@ -9,6 +9,7 @@ import 'package:remote_control_web/features/remote_session/domain/usecases/activ
 import 'package:remote_control_web/features/remote_session/domain/usecases/close_remote_session.dart';
 import 'package:remote_control_web/features/remote_session/domain/usecases/create_remote_session.dart';
 import 'package:remote_control_web/features/remote_session/domain/usecases/load_current_remote_session.dart';
+import 'package:remote_control_web/features/remote_session/domain/usecases/load_remote_session.dart';
 import 'package:remote_control_web/features/remote_session/presentation/bloc/remote_session/remote_session_bloc.dart';
 
 import '../../../support/console_test_doubles.dart';
@@ -25,6 +26,7 @@ void main() {
     createRemoteSession: CreateRemoteSession(repository: repository),
     activateRemoteSession: ActivateRemoteSession(repository: repository),
     closeRemoteSession: CloseRemoteSession(repository: repository),
+    loadRemoteSession: LoadRemoteSession(repository: repository),
     pendingCloseStore: pendingCloses,
     closeRetryDelays: closeRetryDelays,
   );

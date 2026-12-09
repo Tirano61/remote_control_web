@@ -97,7 +97,12 @@ class SignalingJoinBloc extends Bloc<SignalingJoinEvent, SignalingJoinState> {
 
     // The connection or the session moved on while the ACK was travelling;
     // whatever came back is about a join nobody is waiting for any more.
-    if (_pending != attempt) return;
+    //
+    // Identity, not equality: after a reset the very same (session,
+    // connection) may be asked for again — a forced rejoin — and the answer
+    // of the abandoned request must not stand in for the new one's
+    // (WEB Prompt 28). A reset in between always makes the old one stale.
+    if (!identical(_pending, attempt)) return;
     _pending = null;
     _settled = attempt;
 

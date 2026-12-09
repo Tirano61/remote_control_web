@@ -1,10 +1,12 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import '../../core/error/failure.dart';
 import '../../core/logging/debug_log.dart';
 import '../../features/auth/presentation/bloc/user_session/user_session_bloc.dart';
 import '../../features/devices/presentation/bloc/devices/devices_bloc.dart';
 import '../../features/remote_control/domain/entities/remote_control_status.dart';
+import '../../features/remote_session/domain/entities/remote_session_ended_by.dart';
 import '../../features/remote_session/presentation/bloc/remote_session/remote_session_bloc.dart';
 import '../../features/signaling/domain/client/technician_signaling_client.dart';
 import '../../features/signaling/domain/entities/signaling_relay_result.dart';
@@ -24,6 +26,31 @@ import '../../features/webrtc/presentation/bloc/webrtc_session/webrtc_session_bl
 /// Shown on the login page after the `/technicians` handshake was rejected.
 const String kRealtimeSessionRejectedNotice =
     'Tu sesión dejó de ser válida. Inicia sesión nuevamente.';
+
+/// Shown on the login page when the backend closed the socket and
+/// `GET /auth/check-status` then refused the session: what a technician
+/// deactivated by an admin sees. The backend does not say which of
+/// "revoked" and "expired" it was, and neither does this.
+const String kSessionRevokedNotice =
+    'El servidor cerró tu sesión: tu acceso fue revocado o dejó de ser '
+    'válido. Inicia sesión nuevamente.';
+
+/// Appended to the login notice when the backend had just closed the
+/// assistance (`remote-session:closed` with `endedBy: SYSTEM`).
+const String kSignedOutAssistanceEndedBySystemNotice =
+    'El servidor finalizó la asistencia en curso.';
+
+/// Appended when an assistance was still on screen: it stops here, and
+/// nothing resumes it after signing in again.
+const String kSignedOutAssistanceStoppedNotice =
+    'La asistencia en curso se detuvo en esta consola.';
+
+/// Appended when FINALIZAR was pressed and its close could not be confirmed
+/// before the session ended. The close is kept, not dropped: it is asked for
+/// again after signing in, and the assistance never comes back.
+const String kSignedOutPendingCloseNotice =
+    'No se pudo confirmar el cierre de la asistencia finalizada; se '
+    'confirmará al volver a iniciar sesión y no se reanudará.';
 
 /// Wires the console features together without letting them know each other.
 ///
@@ -71,6 +98,12 @@ const String kRealtimeSessionRejectedNotice =
 /// remote-session:closed (held id)    -> remote control and WebRTC end at once,
 ///                                       the session ends, then GET current
 /// remote-session:closed (other id)   -> GET current
+/// socket closed by the server         -> remote control suspended, room
+///   (io server disconnect)               reset, GET /auth/check-status:
+///                                        401 -> signed out; anything else
+///                                        -> connect again, on a bounded,
+///                                        spaced schedule (the handshake
+///                                        refuses a revoked JWT on its own)
 /// join refused UNAUTHORIZED          -> GET current (once per connection)
 /// support-request:updated            -> GET /support-requests (idem)
 /// support-request:queue-updated      -> GET /support-requests (idem)
@@ -104,8 +137,14 @@ class TechnicianConsoleCoordinator {
     required TechnicianRealtimeClient realtimeClient,
     required TechnicianSignalingClient signalingClient,
     List<Duration> webRtcRecoveryDelays = defaultWebRtcRecoveryDelays,
+    List<Duration> serverDisconnectReconnectDelays =
+        defaultServerDisconnectReconnectDelays,
+    Duration stableConnection = defaultStableConnection,
   }) : assert(webRtcRecoveryDelays.isNotEmpty),
+       assert(serverDisconnectReconnectDelays.isNotEmpty),
        _webRtcRecoveryDelays = webRtcRecoveryDelays,
+       _serverDisconnectReconnectDelays = serverDisconnectReconnectDelays,
+       _stableConnection = stableConnection,
        _userSessionBloc = userSessionBloc,
        _remoteSessionBloc = remoteSessionBloc,
        _technicianRealtimeBloc = technicianRealtimeBloc,
@@ -149,7 +188,29 @@ class TechnicianConsoleCoordinator {
   /// The number of automatic attempts in [defaultWebRtcRecoveryDelays].
   static const int maxAutomaticWebRtcRecoveriesPerSession = 4;
 
+  /// When the console connects again after the server closed its socket,
+  /// counted from that close: the n-th close in a row waits the n-th entry,
+  /// and every later one the last.
+  ///
+  /// Socket.IO does not reconnect after a server side close, so without this
+  /// the console would stay disconnected for good. Not at once: the
+  /// `GET /auth/check-status` asked for at the same moment answers first in
+  /// the normal case — a revoked technician is signed out by it, and no
+  /// doomed handshake is even attempted — and a server that kept closing a
+  /// valid socket would get a connection every 30 s at most, never a loop.
+  static const List<Duration> defaultServerDisconnectReconnectDelays = [
+    Duration(seconds: 1),
+    Duration(seconds: 3),
+    Duration(seconds: 10),
+    Duration(seconds: 30),
+  ];
+
+  /// A socket that stays connected this long gives the schedule above back.
+  static const Duration defaultStableConnection = Duration(seconds: 60);
+
   final List<Duration> _webRtcRecoveryDelays;
+  final List<Duration> _serverDisconnectReconnectDelays;
+  final Duration _stableConnection;
 
   final UserSessionBloc _userSessionBloc;
   final RemoteSessionBloc _remoteSessionBloc;
@@ -258,6 +319,17 @@ class TechnicianConsoleCoordinator {
   /// ([SignalingJoined.peerArrivals]). Back to zero with every join.
   int _handledPeerArrivals = 0;
 
+  /// Server side closes of the socket since it was last stable, and the
+  /// reconnection waiting for its time after the last one.
+  int _serverDisconnects = 0;
+  Timer? _serverDisconnectReconnectTimer;
+  Timer? _stableConnectionTimer;
+
+  /// The session `remote-session:closed` said the backend closed on its own
+  /// (`SYSTEM`) while the console held it. Only used to tell the technician,
+  /// on the login page, what happened to the assistance.
+  String? _closedBySystemRemoteSessionId;
+
   void start() {
     if (_isStarted) return;
     _isStarted = true;
@@ -292,13 +364,19 @@ class TechnicianConsoleCoordinator {
   }
 
   Future<void> dispose() async {
-    for (final subscription in _subscriptions) {
-      await subscription.cancel();
-    }
-    _subscriptions.clear();
+    // Timers first, before anything is awaited: a reconnection or a recovery
+    // planned for a console that is going away must never fire.
+    _isStarted = false;
     _webRtcRecoveryTimer?.cancel();
     _webRtcRecoveryTimer = null;
-    _isStarted = false;
+    _cancelServerDisconnectReconnect();
+    _stableConnectionTimer?.cancel();
+    _stableConnectionTimer = null;
+    final subscriptions = List.of(_subscriptions);
+    _subscriptions.clear();
+    for (final subscription in subscriptions) {
+      await subscription.cancel();
+    }
   }
 
   void _onUserSessionChanged(UserSessionState state) {
@@ -332,6 +410,11 @@ class TechnicianConsoleCoordinator {
     _forgetWebRtcRecovery();
     _clearRelayGuards();
     _handledPeerArrivals = 0;
+    _cancelServerDisconnectReconnect();
+    _stableConnectionTimer?.cancel();
+    _stableConnectionTimer = null;
+    _serverDisconnects = 0;
+    _closedBySystemRemoteSessionId = null;
   }
 
   void _onRealtimeStatusChanged(TechnicianRealtimeStatus status) {
@@ -341,12 +424,33 @@ class TechnicianConsoleCoordinator {
       // there is no refresh token: the session is over. A transport failure
       // never gets here.
       _userSessionBloc.add(
-        const UserSessionInvalidated(notice: kRealtimeSessionRejectedNotice),
+        UserSessionInvalidated(
+          notice: _signedOutNotice(kRealtimeSessionRejectedNotice),
+        ),
       );
       return;
     }
 
+    if (status is! TechnicianRealtimeConnected) {
+      _stableConnectionTimer?.cancel();
+      _stableConnectionTimer = null;
+    }
+
+    if (status is TechnicianRealtimeServerDisconnected) {
+      // Same as any lost socket, first: no remote control, no room.
+      _publishControlAuthority();
+      _signalingJoinBloc.add(const SignalingJoinReset());
+      _onSocketClosedByServer();
+      return;
+    }
+
     if (status.isConnected) {
+      _cancelServerDisconnectReconnect();
+      _stableConnectionTimer?.cancel();
+      _stableConnectionTimer = Timer(_stableConnection, () {
+        _stableConnectionTimer = null;
+        _serverDisconnects = 0;
+      });
       final previousConnectionId = _lastConnectionId;
       _lastConnectionId = status.connectionId;
       if (previousConnectionId != null &&
@@ -395,7 +499,11 @@ class TechnicianConsoleCoordinator {
   void _onRemoteSessionChanged(RemoteSessionState state) {
     final failure = state.lastFailure;
     if (failure is AuthFailure) {
-      _userSessionBloc.add(const UserSessionInvalidated());
+      _userSessionBloc.add(
+        UserSessionInvalidated(
+          notice: _signedOutNotice(kSessionExpiredNotice, remote: state),
+        ),
+      );
     }
 
     final liveId = state.hasLiveSession ? state.session!.id : null;
@@ -424,6 +532,9 @@ class TechnicianConsoleCoordinator {
 
     if (state.hasLiveSession) {
       _hadLiveSession = true;
+      if (_closedBySystemRemoteSessionId != state.session!.id) {
+        _closedBySystemRemoteSessionId = null;
+      }
       _continueWebRtcRecovery();
       _resetRelayGuards(remoteSessionId: state.session?.id);
       _joinLiveSessionIfPossible();
@@ -639,6 +750,9 @@ class TechnicianConsoleCoordinator {
   void _onRemoteSessionClosed(RemoteSessionClosedNotice notice) {
     final held = _remoteSessionBloc.state.session;
     if (held != null && held.id == notice.remoteSessionId) {
+      if (notice.endedBy == 'SYSTEM') {
+        _closedBySystemRemoteSessionId = held.id;
+      }
       _webRtcSessionBloc
         ..add(const WebRtcRemoteSessionActivityChanged(null))
         ..add(const WebRtcSessionTerminated());
@@ -1141,6 +1255,82 @@ class TechnicianConsoleCoordinator {
     _webRtcRecoverySessionId = null;
     _webRtcRecoveries = 0;
     _webRtcRecoveryCheck = null;
+  }
+
+  /// The backend closed the `/technicians` socket on purpose
+  /// (`io server disconnect`).
+  ///
+  /// It is what every tab of a technician an admin deactivated sees, right
+  /// after `remote-session:closed` (`docs/backend/REALTIME.md`, "Technician
+  /// deactivation") — but nothing in it says so, and a socket closed for any
+  /// other reason looks the same. So it is evidence to check, never a
+  /// verdict:
+  ///
+  /// ```text
+  /// GET /auth/check-status  401 / no console access -> signed out
+  ///                         anything else            -> session kept
+  /// connect again, after its delay                  -> handshake refused
+  ///                                                    (Unauthorized) ->
+  ///                                                    signed out
+  /// ```
+  ///
+  /// Meanwhile nothing works that needs the socket: remote control was
+  /// suspended before anything was awaited, and the room is gone. The peer
+  /// connection is not touched — a temporary close must not cost the tablet
+  /// a new consent — and an assistance the backend closed was already let go
+  /// by `remote-session:closed`, or is by the sign out.
+  void _onSocketClosedByServer() {
+    if (_userSessionBloc.state is! UserSessionAuthenticated) return;
+    logDebug('socket closed by the server, verifying the user session');
+    _userSessionBloc.add(
+      UserSessionVerificationRequested(
+        noticeIfRevoked: _signedOutNotice(kSessionRevokedNotice),
+      ),
+    );
+
+    final index = math.min(
+      _serverDisconnects,
+      _serverDisconnectReconnectDelays.length - 1,
+    );
+    _serverDisconnects++;
+    final delay = _serverDisconnectReconnectDelays[index];
+    _cancelServerDisconnectReconnect();
+    _serverDisconnectReconnectTimer = Timer(delay, () {
+      _serverDisconnectReconnectTimer = null;
+      if (!_isStarted) return;
+      // Signed out by the verification meanwhile, or already back.
+      if (_userSessionBloc.state is! UserSessionAuthenticated) return;
+      if (_technicianRealtimeBloc.state
+          is! TechnicianRealtimeServerDisconnected) {
+        return;
+      }
+      logDebug('reconnecting after a server side close');
+      _technicianRealtimeBloc.add(const TechnicianRealtimeConnectRequested());
+    });
+  }
+
+  void _cancelServerDisconnectReconnect() {
+    _serverDisconnectReconnectTimer?.cancel();
+    _serverDisconnectReconnectTimer = null;
+  }
+
+  /// What the login page says when the session ends now: [base], plus what
+  /// happened to the assistance, which the sign out takes off the screen.
+  String _signedOutNotice(String base, {RemoteSessionState? remote}) {
+    final state = remote ?? _remoteSessionBloc.state;
+    final String? assistance;
+    if (state is RemoteSessionEnding) {
+      assistance = kSignedOutPendingCloseNotice;
+    } else if (_closedBySystemRemoteSessionId != null ||
+        (state is RemoteSessionIdle &&
+            state.endedBy == RemoteSessionEndedBy.system)) {
+      assistance = kSignedOutAssistanceEndedBySystemNotice;
+    } else if (state.hasLiveSession || _heldRemoteSessionId != null) {
+      assistance = kSignedOutAssistanceStoppedNotice;
+    } else {
+      assistance = null;
+    }
+    return assistance == null ? base : '$base $assistance';
   }
 
   void _joinLiveSessionIfPossible() {

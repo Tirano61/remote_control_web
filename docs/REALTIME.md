@@ -134,6 +134,23 @@ Details in [SESSION_LIFECYCLE.md](SESSION_LIFECYCLE.md#reconnection).
 There is no fallback polling. If the socket stays down, the lists are as fresh
 as the last GET, and ACTUALIZAR still works.
 
+### Closed by the server (Prompt 28)
+
+`io server disconnect` is different: the backend closed the socket on purpose,
+which it does when it revokes the technician, and Socket.IO does **not**
+reconnect after it. The client reports it as `TechnicianRealtimeServerDisconnected`
+and releases the dead socket; the console suspends control, resets the room,
+asks `GET /auth/check-status` and connects again after 1 / 3 / 10 / 30 s unless
+that answer was a `401` (or the handshake then refuses the token). Details in
+[SESSION_LIFECYCLE.md](SESSION_LIFECYCLE.md#revocation-and-authoritative-closes-prompt-28).
+
+### Join acknowledgements
+
+A `remote-session:join` ACK is applied only if nothing advanced the membership
+epoch since the join was sent — forgetting the room, losing the connection,
+another join. Otherwise it resolves as `superseded`: a late ACK never puts the
+client back in the room of a closed session, nor overwrites a newer join.
+
 ## Listeners
 
 `TechnicianRealtimeClientImpl` registers every server event handler once per

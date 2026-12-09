@@ -20,6 +20,16 @@ class TechnicianRealtimeContract {
   /// is rejected. The reason is deliberately not disclosed.
   static const String unauthorizedConnectErrorMessage = 'Unauthorized';
 
+  /// The `disconnect` reason Socket.IO reports when the **server** closed the
+  /// socket on purpose. `docs/backend/REALTIME.md` ("Technician deactivation")
+  /// documents it as what every tab of a deactivated technician sees, after
+  /// `remote-session:closed`. Socket.IO never reconnects on its own after it.
+  ///
+  /// It is a Socket.IO protocol value, not an application code, and it proves
+  /// nothing by itself: REST, or the next handshake, says whether the user is
+  /// still authorized.
+  static const String serverDisconnectReason = 'io server disconnect';
+
   /// Client to server. Mandatory before any `webrtc:*` event.
   static const String joinEvent = 'remote-session:join';
 

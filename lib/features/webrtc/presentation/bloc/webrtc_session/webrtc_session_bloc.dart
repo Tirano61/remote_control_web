@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:equatable/equatable.dart';
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../../core/logging/debug_log.dart';
@@ -220,8 +221,33 @@ class WebRtcSessionBloc extends Bloc<WebRtcSessionEvent, WebRtcSessionState> {
   /// Remote candidates that arrived before the answer was applied, in order.
   final List<WebRtcIceCandidate> _pendingRemoteIceCandidates = [];
 
-  bool _isDrainingLocalIce = false;
-  bool _isDrainingRemoteIce = false;
+  /// The negotiation whose candidate queue is being drained, if any.
+  ///
+  /// A generation and not a flag. A drain awaits each relay — up to the ACK
+  /// timeout when the backend does not answer — and the negotiation it served
+  /// may be replaced, failed, terminated or closed meanwhile. A plain `bool`
+  /// stayed `true` across that release until the old relay returned, so the
+  /// next negotiation found the queue "already draining", returned, and the
+  /// candidates it gathered meanwhile were never sent unless another one
+  /// arrived after the old relay ended (WEB Prompt 28). Owned by one
+  /// generation, a drain only ever blocks another drain of that same
+  /// negotiation, and [_releaseNegotiation] lets go of it.
+  int? _localIceDrainGeneration;
+  int? _remoteIceDrainGeneration;
+
+  /// Whether a drain of the current negotiation's local candidates is under
+  /// way. `false` once the negotiation is released, whatever relay of a
+  /// previous one is still awaited.
+  @visibleForTesting
+  bool get isDrainingLocalIce =>
+      _localIceDrainGeneration != null &&
+      _localIceDrainGeneration == _generation;
+
+  /// The same, for the remote candidates.
+  @visibleForTesting
+  bool get isDrainingRemoteIce =>
+      _remoteIceDrainGeneration != null &&
+      _remoteIceDrainGeneration == _generation;
 
   WebRtcDataChannelState _controlChannelState = WebRtcDataChannelState.closed;
 
@@ -1628,8 +1654,9 @@ class WebRtcSessionBloc extends Bloc<WebRtcSessionEvent, WebRtcSessionState> {
   /// before `webrtc:offer` has been acknowledged. Sending one then would reach
   /// a device that has no offer yet.
   Future<void> _drainLocalIceCandidates(int generation) async {
-    if (!_isOfferDelivered || _isDrainingLocalIce) return;
-    _isDrainingLocalIce = true;
+    if (generation != _generation) return;
+    if (!_isOfferDelivered || _localIceDrainGeneration == generation) return;
+    _localIceDrainGeneration = generation;
     try {
       while (_pendingLocalIceCandidates.isNotEmpty) {
         if (generation != _generation) return;
@@ -1644,14 +1671,22 @@ class WebRtcSessionBloc extends Bloc<WebRtcSessionEvent, WebRtcSessionState> {
         }
       }
     } finally {
-      _isDrainingLocalIce = false;
+      // Only the drain that owns it lets go: a released negotiation already
+      // did, and a newer one may be draining by now.
+      if (_localIceDrainGeneration == generation) {
+        _localIceDrainGeneration = null;
+      }
     }
   }
 
   /// Applies the remote candidates, oldest first, once the answer is applied.
   Future<void> _drainRemoteIceCandidates(int generation) async {
-    if (!_isRemoteDescriptionApplied || _isDrainingRemoteIce) return;
-    _isDrainingRemoteIce = true;
+    if (generation != _generation) return;
+    if (!_isRemoteDescriptionApplied ||
+        _remoteIceDrainGeneration == generation) {
+      return;
+    }
+    _remoteIceDrainGeneration = generation;
     try {
       while (_pendingRemoteIceCandidates.isNotEmpty) {
         if (generation != _generation) return;
@@ -1668,7 +1703,9 @@ class WebRtcSessionBloc extends Bloc<WebRtcSessionEvent, WebRtcSessionState> {
         }
       }
     } finally {
-      _isDrainingRemoteIce = false;
+      if (_remoteIceDrainGeneration == generation) {
+        _remoteIceDrainGeneration = null;
+      }
     }
   }
 
@@ -1697,6 +1734,10 @@ class WebRtcSessionBloc extends Bloc<WebRtcSessionEvent, WebRtcSessionState> {
     _isOfferLost = false;
     _pendingLocalIceCandidates.clear();
     _pendingRemoteIceCandidates.clear();
+    // A drain still awaiting a relay of this negotiation stops at its next
+    // generation check; it no longer holds the queue of the next one.
+    _localIceDrainGeneration = null;
+    _remoteIceDrainGeneration = null;
     _controlChannelState = WebRtcDataChannelState.closed;
     // The track dies with its peer connection; only the reference is held.
     _remoteVideoTrack = null;
