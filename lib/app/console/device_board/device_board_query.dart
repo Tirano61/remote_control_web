@@ -32,10 +32,7 @@ enum DeviceBoardFilter {
 /// request — the whole list comes from the one `GET /devices` the console
 /// already makes, and the backend offers no search or paging parameters.
 class DeviceBoardQuery extends Equatable {
-  const DeviceBoardQuery({
-    this.text = '',
-    this.filter = DeviceBoardFilter.all,
-  });
+  const DeviceBoardQuery({this.text = '', this.filter = DeviceBoardFilter.all});
 
   final String text;
   final DeviceBoardFilter filter;

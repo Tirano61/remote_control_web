@@ -198,13 +198,11 @@ class AppDependencies {
   );
 
   /// Global session coordinator, already asked to restore a stored session.
-  UserSessionBloc createUserSessionBloc() =>
-      UserSessionBloc(
-          restoreSession: restoreSession,
-          logOut: logOut,
-          verifySession: verifySession,
-        )
-        ..add(const UserSessionStarted());
+  UserSessionBloc createUserSessionBloc() => UserSessionBloc(
+    restoreSession: restoreSession,
+    logOut: logOut,
+    verifySession: verifySession,
+  )..add(const UserSessionStarted());
 
   LoginCubit createLoginCubit({
     required SessionEstablished onSessionEstablished,

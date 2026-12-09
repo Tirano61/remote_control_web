@@ -13,9 +13,22 @@ import '../bloc/remote_session/remote_session_bloc.dart';
 /// live session per technician and answers `409` to a second one, so offering
 /// it for another request would only produce an error the user cannot fix.
 class StartAssistanceButton extends StatelessWidget {
-  const StartAssistanceButton({required this.supportRequestId, super.key});
+  const StartAssistanceButton({
+    required this.supportRequestId,
+    this.keyPrefix = 'start_assistance_button_',
+    this.padding = const EdgeInsets.only(top: 14),
+    super.key,
+  });
 
   final String supportRequestId;
+
+  /// Prefix of the button's key, so the same action can be offered from more
+  /// than one place of the console and each copy stays addressable.
+  final String keyPrefix;
+
+  /// Space around the button: the request card puts it under its text, the
+  /// device board in line with the row.
+  final EdgeInsetsGeometry padding;
 
   @override
   Widget build(BuildContext context) {
@@ -31,11 +44,12 @@ class StartAssistanceButton extends StatelessWidget {
             state is RemoteSessionInitial || state is RemoteSessionLoading;
 
         return Padding(
-          padding: const EdgeInsets.only(top: 14),
+          padding: padding,
           child: Align(
             alignment: Alignment.centerLeft,
+            widthFactor: 1,
             child: FilledButton.icon(
-              key: ValueKey('start_assistance_button_$supportRequestId'),
+              key: ValueKey('$keyPrefix$supportRequestId'),
               onPressed: state.isBusy || isUnknown
                   ? null
                   : () => context.read<RemoteSessionBloc>().add(
