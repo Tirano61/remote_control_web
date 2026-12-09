@@ -15,10 +15,17 @@ import 'device_board_tile.dart';
 /// elsewhere are the reloads of [DevicesBloc] (ACTUALIZAR, REINTENTAR) and,
 /// from each row, the actions that already existed.
 class DeviceBoardSection extends StatelessWidget {
-  const DeviceBoardSection({required this.onViewAssistance, super.key});
+  const DeviceBoardSection({
+    required this.onViewAssistance,
+    this.onOpenDetail,
+    super.key,
+  });
 
   /// Brings the open assistance into view.
   final VoidCallback onViewAssistance;
+
+  /// Opens the detail of the device with this internal id.
+  final ValueChanged<String>? onOpenDetail;
 
   @override
   Widget build(BuildContext context) {
@@ -49,6 +56,7 @@ class DeviceBoardSection extends StatelessWidget {
             DeviceBoardStatus.loaded => _Board(
               state: state,
               onViewAssistance: onViewAssistance,
+              onOpenDetail: onOpenDetail,
             ),
           },
         );
@@ -65,10 +73,15 @@ class DeviceBoardSection extends StatelessWidget {
 }
 
 class _Board extends StatelessWidget {
-  const _Board({required this.state, required this.onViewAssistance});
+  const _Board({
+    required this.state,
+    required this.onViewAssistance,
+    required this.onOpenDetail,
+  });
 
   final DeviceBoardState state;
   final VoidCallback onViewAssistance;
+  final ValueChanged<String>? onOpenDetail;
 
   @override
   Widget build(BuildContext context) {
@@ -121,6 +134,9 @@ class _Board extends StatelessWidget {
                 isAssistanceKnown: state.isAssistanceKnown,
                 assigningRequestId: state.assigningRequestId,
                 onViewAssistance: onViewAssistance,
+                onOpenDetail: onOpenDetail == null
+                    ? null
+                    : () => onOpenDetail!(entry.id),
               ),
           ],
         ],
