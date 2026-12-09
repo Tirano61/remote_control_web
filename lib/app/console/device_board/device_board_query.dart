@@ -1,5 +1,6 @@
 import 'package:equatable/equatable.dart';
 
+import '../../../features/devices/domain/search/device_text_match.dart';
 import 'device_board_entry.dart';
 
 /// Quick filters of the device board.
@@ -37,7 +38,7 @@ class DeviceBoardQuery extends Equatable {
   final String text;
   final DeviceBoardFilter filter;
 
-  bool get hasText => _normalize(text).isNotEmpty;
+  bool get hasText => normalizeDeviceSearchText(text).isNotEmpty;
 
   bool get isNarrowed => hasText || filter != DeviceBoardFilter.all;
 
@@ -60,24 +61,8 @@ class DeviceBoardQuery extends Equatable {
   ///
   /// The `publicId` also matches without its separators, so `132491` finds
   /// `132-491-092` — it is the number a user reads out over the phone.
-  bool matchesText(DeviceBoardEntry entry) {
-    final needle = _normalize(text);
-    if (needle.isEmpty) return true;
-
-    final device = entry.device;
-    final haystack = [
-      device.name,
-      device.publicId,
-      device.model,
-      device.manufacturer,
-    ].whereType<String>().map(_normalize);
-    if (haystack.any((value) => value.contains(needle))) return true;
-
-    final digits = _digitsOnly(needle);
-    return digits.isNotEmpty &&
-        digits.length == needle.replaceAll(_separators, '').length &&
-        _digitsOnly(device.publicId).contains(digits);
-  }
+  bool matchesText(DeviceBoardEntry entry) =>
+      deviceMatchesText(entry.device, text);
 
   DeviceBoardQuery copyWith({String? text, DeviceBoardFilter? filter}) =>
       DeviceBoardQuery(text: text ?? this.text, filter: filter ?? this.filter);
@@ -85,42 +70,3 @@ class DeviceBoardQuery extends Equatable {
   @override
   List<Object?> get props => [text, filter];
 }
-
-final RegExp _separators = RegExp(r'[\s\-.]');
-final RegExp _nonDigits = RegExp(r'\D');
-
-String _digitsOnly(String value) => value.replaceAll(_nonDigits, '');
-
-String _normalize(String value) {
-  final lower = value.trim().toLowerCase();
-  final buffer = StringBuffer();
-  for (final rune in lower.runes) {
-    final char = String.fromCharCode(rune);
-    buffer.write(_accents[char] ?? char);
-  }
-  return buffer.toString();
-}
-
-const Map<String, String> _accents = {
-  'á': 'a',
-  'à': 'a',
-  'ä': 'a',
-  'â': 'a',
-  'é': 'e',
-  'è': 'e',
-  'ë': 'e',
-  'ê': 'e',
-  'í': 'i',
-  'ì': 'i',
-  'ï': 'i',
-  'î': 'i',
-  'ó': 'o',
-  'ò': 'o',
-  'ö': 'o',
-  'ô': 'o',
-  'ú': 'u',
-  'ù': 'u',
-  'ü': 'u',
-  'û': 'u',
-  'ñ': 'n',
-};

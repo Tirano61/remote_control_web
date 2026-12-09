@@ -8,11 +8,26 @@ sealed class ApiException implements Exception {
 
 /// The request never produced an HTTP response: no connection, DNS error,
 /// timeout, cancelled request, browser/CORS transport error.
-final class NetworkApiException extends ApiException {
+///
+/// `base` rather than `final` so that [TimeoutApiException] can refine it:
+/// every existing `NetworkApiException()` pattern keeps matching a timeout.
+base class NetworkApiException extends ApiException {
   const NetworkApiException();
 
   @override
   String toString() => 'NetworkApiException';
+}
+
+/// A [NetworkApiException] that happened because the server did not answer in
+/// time: the connection, the upload or the response exceeded its timeout.
+///
+/// It is still "no response", so nothing about the session can be concluded
+/// from it; it only lets a screen say *slow* instead of *unreachable*.
+final class TimeoutApiException extends NetworkApiException {
+  const TimeoutApiException();
+
+  @override
+  String toString() => 'TimeoutApiException';
 }
 
 /// The server answered with a non 2xx status code.
