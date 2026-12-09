@@ -48,49 +48,69 @@ class HistoryPaginationBar extends StatelessWidget {
           key: const Key('history_pagination_summary'),
           style: theme.textTheme.bodyMedium,
         ),
-        Row(
-          mainAxisSize: MainAxisSize.min,
+        // Two groups, so that on a narrow window they wrap instead of
+        // overflowing: the page size, then the page buttons.
+        Wrap(
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 16,
+          runSpacing: 8,
           children: [
-            Text('Filas por página', style: theme.textTheme.bodySmall),
-            const SizedBox(width: 8),
-            DropdownButton<int>(
-              key: const Key('history_page_size'),
-              value: limit,
-              isDense: true,
-              onChanged: isBusy
-                  ? null
-                  : (value) {
-                      if (value != null) onPageSizeChanged(value);
-                    },
-              items: [
-                for (final size in RemoteSessionHistoryRequest.pageSizes)
-                  DropdownMenuItem(value: size, child: Text('$size')),
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text('Filas por página', style: theme.textTheme.bodySmall),
+                const SizedBox(width: 8),
+                DropdownButton<int>(
+                  key: const Key('history_page_size'),
+                  value: limit,
+                  isDense: true,
+                  onChanged: isBusy
+                      ? null
+                      : (value) {
+                          if (value != null) onPageSizeChanged(value);
+                        },
+                  items: [
+                    for (final size in RemoteSessionHistoryRequest.pageSizes)
+                      DropdownMenuItem(value: size, child: Text('$size')),
+                  ],
+                ),
               ],
             ),
-            const SizedBox(width: 16),
-            OutlinedButton.icon(
-              key: const Key('history_previous_page'),
-              onPressed: canGoBack
-                  ? () => onPageRequested(result.page - 1)
-                  : null,
-              icon: const Icon(Icons.chevron_left, size: 18),
-              label: const Text('ANTERIOR'),
-            ),
-            const SizedBox(width: 8),
-            OutlinedButton.icon(
-              key: const Key('history_next_page'),
-              onPressed: canGoForward
-                  ? () => onPageRequested(result.page + 1)
-                  : null,
-              iconAlignment: IconAlignment.end,
-              icon: const Icon(Icons.chevron_right, size: 18),
-              label: const Text('SIGUIENTE'),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                OutlinedButton.icon(
+                  key: const Key('history_previous_page'),
+                  style: _compact,
+                  onPressed: canGoBack
+                      ? () => onPageRequested(result.page - 1)
+                      : null,
+                  icon: const Icon(Icons.chevron_left, size: 18),
+                  label: const Text('ANTERIOR'),
+                ),
+                OutlinedButton.icon(
+                  key: const Key('history_next_page'),
+                  style: _compact,
+                  onPressed: canGoForward
+                      ? () => onPageRequested(result.page + 1)
+                      : null,
+                  iconAlignment: IconAlignment.end,
+                  icon: const Icon(Icons.chevron_right, size: 18),
+                  label: const Text('SIGUIENTE'),
+                ),
+              ],
             ),
           ],
         ),
       ],
     );
   }
+
+  static final ButtonStyle _compact = OutlinedButton.styleFrom(
+    padding: const EdgeInsets.symmetric(horizontal: 14),
+    visualDensity: VisualDensity.compact,
+  );
 
   static String _records(int total) =>
       total == 1 ? '1 asistencia' : '$total asistencias';
