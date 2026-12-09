@@ -11,7 +11,7 @@ The contracts are [backend/ENDPOINTS.md](backend/ENDPOINTS.md) and
 ## Layout
 
 ```text
-┌ App bar ─ REMOTE CONTROL · ACTUALIZAR · user · SALIR ───────────────────┐
+┌ App bar ─ REMOTE CONTROL [PANEL|HISTORIAL] · ACTUALIZAR · user · SALIR ─┐
 │ ASISTENCIA REMOTA            only while a session is live, full width   │
 │ ┌ conectados ┐┌ desconectados ┐┌ solicitudes pend. ┐┌ tus asistencias ┐ │
 │ DISPOSITIVOS (3/5)                     │ SOLICITUDES DE ASISTENCIA (2/5) │
@@ -31,7 +31,13 @@ The contracts are [backend/ENDPOINTS.md](backend/ENDPOINTS.md) and
 
 ### Navigation
 
-All of it happens on one page, by scrolling.
+The header switch **PANEL / HISTORIAL** (WEB Prompt 30) moves between the panel
+and the history of assistances. Both are children of one `IndexedStack` in the
+same console page: there is no router, and the panel — with the assistance, its
+video, its remote control and the coordinator — stays mounted while the history
+is shown. See [REMOTE_SESSION_HISTORY.md](REMOTE_SESSION_HISTORY.md#navigation).
+
+Inside the panel, all of it happens on one page, by scrolling.
 
 | Control | Effect |
 |---|---|

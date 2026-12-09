@@ -11,6 +11,8 @@ import '../../features/remote_session/presentation/bloc/remote_session/remote_se
 import '../../features/remote_session/presentation/bloc/remote_transmission/remote_transmission_cubit.dart';
 import '../../features/remote_session/presentation/widgets/active_assistance_section.dart';
 import '../../features/remote_session/presentation/widgets/start_assistance_button.dart';
+import '../../features/remote_session_history/domain/time/local_calendar.dart';
+import '../../features/remote_session_history/presentation/bloc/remote_session_history_bloc.dart';
 import '../../features/support/domain/entities/support_request_status.dart';
 import '../../features/support/presentation/bloc/support_requests/support_requests_bloc.dart';
 import '../../features/support/presentation/widgets/support_requests_section.dart';
@@ -23,6 +25,7 @@ import 'device_board/device_board_cubit.dart';
 import 'device_board/device_board_query.dart';
 import 'device_board/widgets/activity_summary_bar.dart';
 import 'device_board/widgets/device_board_section.dart';
+import 'history_view.dart';
 import 'technician_console_coordinator.dart';
 
 /// Technician console.
@@ -79,6 +82,15 @@ class DashboardPage extends StatelessWidget {
             signalingJoinBloc: context.read<SignalingJoinBloc>(),
           ),
         ),
+        // Reads nothing until the history is first opened. It is scoped to
+        // this console, so a logout or a revocation throws its rows away with
+        // it, and a new login starts from an empty history.
+        BlocProvider<RemoteSessionHistoryBloc>(
+          create: (context) => dependencies.createRemoteSessionHistoryBloc(
+            remoteSessionBloc: context.read<RemoteSessionBloc>(),
+            canFilterByTechnician: user.isAdmin,
+          ),
+        ),
         // Derived from the three BLoCs above; it reads nothing on its own.
         BlocProvider<DeviceBoardCubit>(
           create: (context) => dependencies.createDeviceBoardCubit(
@@ -94,6 +106,7 @@ class DashboardPage extends StatelessWidget {
         child: _ConsoleScaffold(
           user: user,
           remoteVideoRendererFactory: dependencies.remoteVideoRendererFactory,
+          calendar: dependencies.localCalendar,
         ),
       ),
     );
@@ -146,14 +159,29 @@ class _ConsoleCoordinatorScopeState extends State<_ConsoleCoordinatorScope> {
   Widget build(BuildContext context) => widget.child;
 }
 
+/// The two places of the console. Both live on the same page: moving between
+/// them never rebuilds the console, never touches the socket and never ends
+/// an assistance.
+enum ConsoleDestination {
+  panel('Panel', Icons.dashboard_outlined),
+  history('Historial', Icons.history);
+
+  const ConsoleDestination(this.label, this.icon);
+
+  final String label;
+  final IconData icon;
+}
+
 class _ConsoleScaffold extends StatefulWidget {
   const _ConsoleScaffold({
     required this.user,
     required this.remoteVideoRendererFactory,
+    required this.calendar,
   });
 
   final AuthenticatedUser user;
   final RemoteVideoRendererFactory remoteVideoRendererFactory;
+  final LocalCalendar calendar;
 
   @override
   State<_ConsoleScaffold> createState() => _ConsoleScaffoldState();
@@ -164,6 +192,12 @@ class _ConsoleScaffold extends StatefulWidget {
 /// Desktop first: from [twoColumnBreakpoint] the devices and the support
 /// queue sit side by side under the activity summary; below it they stack.
 /// The open assistance always comes first, full width.
+///
+/// Panel and history are the two children of an [IndexedStack]. The panel —
+/// and with it the assistance, its video and its remote control — stays
+/// mounted while the history is on screen: only its painting, pointer input
+/// and focus are suspended. The history is built the first time it is opened
+/// and then kept, so coming back to it shows the same page and filters.
 class _ConsoleScaffoldState extends State<_ConsoleScaffold> {
   /// Content width from which devices and requests share a row.
   static const double twoColumnBreakpoint = 1180;
@@ -175,6 +209,33 @@ class _ConsoleScaffoldState extends State<_ConsoleScaffold> {
   final GlobalKey _assistanceKey = GlobalKey(debugLabel: 'assistance');
   final GlobalKey _boardKey = GlobalKey(debugLabel: 'device_board');
   final GlobalKey _supportKey = GlobalKey(debugLabel: 'support_requests');
+
+  ConsoleDestination _destination = ConsoleDestination.panel;
+
+  /// The history has been opened at least once.
+  bool _historyBuilt = false;
+
+  void _go(ConsoleDestination destination) {
+    if (destination == _destination) return;
+    final history = context.read<RemoteSessionHistoryBloc>();
+    setState(() {
+      _destination = destination;
+      if (destination == ConsoleDestination.history) _historyBuilt = true;
+    });
+    history.add(
+      destination == ConsoleDestination.history
+          ? const RemoteSessionHistoryShown()
+          : const RemoteSessionHistoryHidden(),
+    );
+  }
+
+  /// From the history: back to the panel, with the assistance in view.
+  void _backToAssistance() {
+    _go(ConsoleDestination.panel);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _reveal(_assistanceKey);
+    });
+  }
 
   @override
   void dispose() {
@@ -223,6 +284,13 @@ class _ConsoleScaffoldState extends State<_ConsoleScaffold> {
           listener: (context, state) =>
               _handleFailure(context, state.lastFailure),
         ),
+        BlocListener<RemoteSessionHistoryBloc, RemoteSessionHistoryState>(
+          listenWhen: (previous, current) =>
+              previous.lastFailure != current.lastFailure &&
+              current.lastFailure != null,
+          listener: (context, state) =>
+              _handleFailure(context, state.lastFailure),
+        ),
         // A refused assignment usually means the device went offline or the
         // request was taken first, so the device list is worth re-reading too.
         BlocListener<SupportRequestsBloc, SupportRequestsState>(
@@ -234,94 +302,109 @@ class _ConsoleScaffoldState extends State<_ConsoleScaffold> {
         ),
       ],
       child: Scaffold(
-        appBar: _ConsoleAppBar(user: user),
+        appBar: _ConsoleAppBar(
+          user: user,
+          destination: _destination,
+          onDestinationSelected: _go,
+        ),
         body: SafeArea(
-          child: SingleChildScrollView(
-            key: const Key('console_scroll_view'),
-            controller: _scrollController,
-            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
-            child: Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: maxContentWidth),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    // A live assistance comes first: it is what the technician
-                    // is doing right now.
-                    KeyedSubtree(
-                      key: _assistanceKey,
-                      child: ActiveAssistanceSection(
-                        remoteVideoRendererFactory:
-                            widget.remoteVideoRendererFactory,
-                      ),
-                    ),
-                    BlocBuilder<DeviceBoardCubit, DeviceBoardState>(
-                      buildWhen: (previous, current) =>
-                          previous.summary != current.summary,
-                      builder: (context, state) => ActivitySummaryBar(
-                        key: const Key('activity_summary'),
-                        summary: state.summary,
-                        onOnlineTap: () =>
-                            _showDevices(DeviceBoardFilter.online),
-                        onOfflineTap: () =>
-                            _showDevices(DeviceBoardFilter.offline),
-                        onPendingTap: () => _reveal(_supportKey),
-                        onAssistanceTap: _showAssistance,
-                      ),
-                    ),
-                    const SizedBox(height: 20),
-                    LayoutBuilder(
-                      builder: (context, constraints) {
-                        final board = KeyedSubtree(
-                          key: _boardKey,
-                          child: DeviceBoardSection(
-                            onViewAssistance: () => _reveal(_assistanceKey),
-                          ),
-                        );
-                        final support = KeyedSubtree(
-                          key: _supportKey,
-                          child: SupportRequestsSection(
-                            technicianId: user.id,
-                            now: DateTime.now(),
-                            // Only a request this technician owns and the
-                            // tablet accepted can start an assistance. The
-                            // button hides itself while a session is live,
-                            // because the backend allows only one per
-                            // technician.
-                            ownRequestActionBuilder: (request) =>
-                                request.status == SupportRequestStatus.accepted
-                                ? StartAssistanceButton(
-                                    supportRequestId: request.id,
-                                  )
-                                : null,
-                          ),
-                        );
+          child: IndexedStack(
+            index: _destination.index,
+            sizing: StackFit.expand,
+            children: [
+              _buildPanel(context),
+              if (_historyBuilt)
+                ConsoleHistoryView(
+                  calendar: widget.calendar,
+                  maxContentWidth: maxContentWidth,
+                  onBackToAssistance: _backToAssistance,
+                )
+              else
+                const SizedBox.shrink(),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 
-                        if (constraints.maxWidth < twoColumnBreakpoint) {
-                          return Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              board,
-                              const SizedBox(height: 20),
-                              support,
-                            ],
-                          );
-                        }
-                        return Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Expanded(flex: 3, child: board),
-                            const SizedBox(width: 20),
-                            Expanded(flex: 2, child: support),
-                          ],
-                        );
-                      },
-                    ),
-                    const SizedBox(height: 24),
-                  ],
+  /// The panel: assistance, activity summary, devices and requests.
+  Widget _buildPanel(BuildContext context) {
+    final user = widget.user;
+    return SingleChildScrollView(
+      key: const Key('console_scroll_view'),
+      controller: _scrollController,
+      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: maxContentWidth),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              // A live assistance comes first: it is what the technician
+              // is doing right now.
+              KeyedSubtree(
+                key: _assistanceKey,
+                child: ActiveAssistanceSection(
+                  remoteVideoRendererFactory: widget.remoteVideoRendererFactory,
                 ),
               ),
-            ),
+              BlocBuilder<DeviceBoardCubit, DeviceBoardState>(
+                buildWhen: (previous, current) =>
+                    previous.summary != current.summary,
+                builder: (context, state) => ActivitySummaryBar(
+                  key: const Key('activity_summary'),
+                  summary: state.summary,
+                  onOnlineTap: () => _showDevices(DeviceBoardFilter.online),
+                  onOfflineTap: () => _showDevices(DeviceBoardFilter.offline),
+                  onPendingTap: () => _reveal(_supportKey),
+                  onAssistanceTap: _showAssistance,
+                ),
+              ),
+              const SizedBox(height: 20),
+              LayoutBuilder(
+                builder: (context, constraints) {
+                  final board = KeyedSubtree(
+                    key: _boardKey,
+                    child: DeviceBoardSection(
+                      onViewAssistance: () => _reveal(_assistanceKey),
+                    ),
+                  );
+                  final support = KeyedSubtree(
+                    key: _supportKey,
+                    child: SupportRequestsSection(
+                      technicianId: user.id,
+                      now: DateTime.now(),
+                      // Only a request this technician owns and the
+                      // tablet accepted can start an assistance. The
+                      // button hides itself while a session is live,
+                      // because the backend allows only one per
+                      // technician.
+                      ownRequestActionBuilder: (request) =>
+                          request.status == SupportRequestStatus.accepted
+                          ? StartAssistanceButton(supportRequestId: request.id)
+                          : null,
+                    ),
+                  );
+
+                  if (constraints.maxWidth < twoColumnBreakpoint) {
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [board, const SizedBox(height: 20), support],
+                    );
+                  }
+                  return Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(flex: 3, child: board),
+                      const SizedBox(width: 20),
+                      Expanded(flex: 2, child: support),
+                    ],
+                  );
+                },
+              ),
+              const SizedBox(height: 24),
+            ],
           ),
         ),
       ),
@@ -358,12 +441,24 @@ class _ConsoleScaffoldState extends State<_ConsoleScaffold> {
 /// overflows; the console is meant for a desktop browser but must survive a
 /// small window.
 class _ConsoleAppBar extends StatelessWidget implements PreferredSizeWidget {
-  const _ConsoleAppBar({required this.user});
+  const _ConsoleAppBar({
+    required this.user,
+    required this.destination,
+    required this.onDestinationSelected,
+  });
 
   /// Below this width the header drops the labels.
   static const double compactBreakpoint = 900;
 
+  /// Title width from which Panel / Historial show their labels.
+  static const double labeledSwitchWidth = 520;
+
+  /// Title width from which the product name sits next to the switch.
+  static const double brandedTitleWidth = 230;
+
   final AuthenticatedUser user;
+  final ConsoleDestination destination;
+  final ValueChanged<ConsoleDestination> onDestinationSelected;
 
   @override
   Size get preferredSize => const Size.fromHeight(kToolbarHeight);
@@ -375,28 +470,46 @@ class _ConsoleAppBar extends StatelessWidget implements PreferredSizeWidget {
 
     return AppBar(
       titleSpacing: 20,
-      title: Row(
-        children: [
-          Icon(
-            Icons.desktop_windows_outlined,
-            color: theme.colorScheme.primary,
-          ),
-          const SizedBox(width: 12),
-          Flexible(
-            child: Text(
-              'REMOTE CONTROL',
-              overflow: TextOverflow.ellipsis,
-              softWrap: false,
-              style: theme.textTheme.titleMedium?.copyWith(
-                fontWeight: FontWeight.w700,
-                letterSpacing: 1.5,
+      // The switch adapts to the width the title really gets, which depends
+      // on the actions next to it: labels when there is room, icons when not,
+      // and the switch alone when even the product name does not fit.
+      title: LayoutBuilder(
+        builder: (context, constraints) {
+          final width = constraints.maxWidth;
+          final switcher = _DestinationSwitch(
+            destination: destination,
+            isCompact: width < labeledSwitchWidth,
+            onSelected: onDestinationSelected,
+          );
+          if (width < brandedTitleWidth) {
+            return Align(alignment: Alignment.centerLeft, child: switcher);
+          }
+          return Row(
+            children: [
+              Icon(
+                Icons.desktop_windows_outlined,
+                color: theme.colorScheme.primary,
               ),
-            ),
-          ),
-        ],
+              const SizedBox(width: 12),
+              Flexible(
+                child: Text(
+                  'REMOTE CONTROL',
+                  overflow: TextOverflow.ellipsis,
+                  softWrap: false,
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 1.5,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 16),
+              switcher,
+            ],
+          );
+        },
       ),
       actions: [
-        _RefreshAllButton(isCompact: isCompact),
+        _RefreshAllButton(isCompact: isCompact, destination: destination),
         const SizedBox(width: 8),
         _UserBadge(user: user, isCompact: isCompact),
         const SizedBox(width: 4),
@@ -424,19 +537,63 @@ class _ConsoleAppBar extends StatelessWidget implements PreferredSizeWidget {
       context.read<UserSessionBloc>().add(const UserSessionSignOutRequested());
 }
 
-/// Refreshes both sections at once.
+/// Panel / Historial.
+class _DestinationSwitch extends StatelessWidget {
+  const _DestinationSwitch({
+    required this.destination,
+    required this.isCompact,
+    required this.onSelected,
+  });
+
+  final ConsoleDestination destination;
+  final bool isCompact;
+  final ValueChanged<ConsoleDestination> onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    return SegmentedButton<ConsoleDestination>(
+      key: const Key('console_destination_switch'),
+      showSelectedIcon: false,
+      style: const ButtonStyle(visualDensity: VisualDensity.compact),
+      segments: [
+        for (final value in ConsoleDestination.values)
+          ButtonSegment(
+            value: value,
+            icon: Icon(
+              value.icon,
+              size: 18,
+              key: Key('console_nav_${value.name}'),
+            ),
+            tooltip: isCompact ? value.label : null,
+            label: isCompact ? null : Text(value.label.toUpperCase()),
+          ),
+      ],
+      selected: {destination},
+      onSelectionChanged: (selection) => onSelected(selection.single),
+    );
+  }
+}
+
+/// Refreshes what is on screen: both panel lists, or the history page.
 ///
 /// It deliberately does not re-validate the session: `GET /auth/check-status`
 /// is a startup concern, and an expired token is detected by the very requests
 /// this button triggers.
 class _RefreshAllButton extends StatelessWidget {
-  const _RefreshAllButton({required this.isCompact});
+  const _RefreshAllButton({required this.isCompact, required this.destination});
 
   final bool isCompact;
+  final ConsoleDestination destination;
 
   @override
   Widget build(BuildContext context) {
     void refresh() {
+      if (destination == ConsoleDestination.history) {
+        context.read<RemoteSessionHistoryBloc>().add(
+          const RemoteSessionHistoryRefreshRequested(),
+        );
+        return;
+      }
       context.read<SupportRequestsBloc>().add(
         const SupportRequestsRefreshRequested(),
       );

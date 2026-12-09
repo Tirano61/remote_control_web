@@ -125,6 +125,10 @@ class DioApiClient implements ApiClient {
       // No response arrived: treat everything as "server not reachable", which
       // is what the user needs to know and what keeps the stored token.
       DioExceptionType.badResponse => const MalformedResponseApiException(),
+      // Still "no response": only the wording on screen differs.
+      DioExceptionType.connectionTimeout ||
+      DioExceptionType.sendTimeout ||
+      DioExceptionType.receiveTimeout => const TimeoutApiException(),
       _ => const NetworkApiException(),
     };
   }
