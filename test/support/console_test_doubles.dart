@@ -266,6 +266,9 @@ SupportDevice buildSupportDevice({
 
 SupportRequest buildSupportRequest({
   String id = requestId,
+  /// Device the request belongs to; its `device` block follows unless
+  /// [device] is given.
+  String onDevice = deviceId,
   SupportRequestStatus? status,
   String? technician,
   SupportDevice? device,
@@ -278,14 +281,14 @@ SupportRequest buildSupportRequest({
   final resolvedStatus = status ?? SupportRequestStatus.waiting;
   return SupportRequest(
     id: id,
-    deviceId: deviceId,
+    deviceId: onDevice,
     status: resolvedStatus,
     createdAt: createdAt ?? DateTime.utc(2026, 3, 11, 9, 30),
     technicianId: technician,
     technician: technician == null
         ? null
         : SupportTechnician(id: technician, name: 'Ana Torres'),
-    device: device ?? buildSupportDevice(isOnline: isDeviceOnline),
+    device: device ?? buildSupportDevice(id: onDevice, isOnline: isDeviceOnline),
     assignedAt: assignedAt,
     respondedAt: respondedAt,
     closedAt: closedAt,

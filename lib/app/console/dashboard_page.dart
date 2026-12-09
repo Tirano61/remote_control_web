@@ -7,7 +7,6 @@ import '../../core/error/failure.dart';
 import '../../features/auth/domain/entities/authenticated_user.dart';
 import '../../features/auth/presentation/bloc/user_session/user_session_bloc.dart';
 import '../../features/devices/presentation/bloc/devices/devices_bloc.dart';
-import '../../features/devices/presentation/widgets/devices_section.dart';
 import '../../features/remote_session/presentation/bloc/remote_session/remote_session_bloc.dart';
 import '../../features/remote_session/presentation/bloc/remote_transmission/remote_transmission_cubit.dart';
 import '../../features/remote_session/presentation/widgets/active_assistance_section.dart';
@@ -20,6 +19,10 @@ import '../../features/technician_realtime/presentation/bloc/technician_realtime
 import '../../features/webrtc/presentation/bloc/webrtc_session/webrtc_session_bloc.dart';
 import '../../features/webrtc/presentation/remote_screen/remote_video_renderer.dart';
 import '../composition_root.dart';
+import 'device_board/device_board_cubit.dart';
+import 'device_board/device_board_query.dart';
+import 'device_board/widgets/activity_summary_bar.dart';
+import 'device_board/widgets/device_board_section.dart';
 import 'technician_console_coordinator.dart';
 
 /// Technician console.
@@ -74,6 +77,15 @@ class DashboardPage extends StatelessWidget {
             technicianRealtimeBloc: context.read<TechnicianRealtimeBloc>(),
             devicesBloc: context.read<DevicesBloc>(),
             signalingJoinBloc: context.read<SignalingJoinBloc>(),
+          ),
+        ),
+        // Derived from the three BLoCs above; it reads nothing on its own.
+        BlocProvider<DeviceBoardCubit>(
+          create: (context) => dependencies.createDeviceBoardCubit(
+            devicesBloc: context.read<DevicesBloc>(),
+            supportRequestsBloc: context.read<SupportRequestsBloc>(),
+            remoteSessionBloc: context.read<RemoteSessionBloc>(),
+            technicianId: user.id,
           ),
         ),
       ],
@@ -134,7 +146,7 @@ class _ConsoleCoordinatorScopeState extends State<_ConsoleCoordinatorScope> {
   Widget build(BuildContext context) => widget.child;
 }
 
-class _ConsoleScaffold extends StatelessWidget {
+class _ConsoleScaffold extends StatefulWidget {
   const _ConsoleScaffold({
     required this.user,
     required this.remoteVideoRendererFactory,
@@ -144,7 +156,60 @@ class _ConsoleScaffold extends StatelessWidget {
   final RemoteVideoRendererFactory remoteVideoRendererFactory;
 
   @override
+  State<_ConsoleScaffold> createState() => _ConsoleScaffoldState();
+}
+
+/// Lays the console out and moves around it.
+///
+/// Desktop first: from [twoColumnBreakpoint] the devices and the support
+/// queue sit side by side under the activity summary; below it they stack.
+/// The open assistance always comes first, full width.
+class _ConsoleScaffoldState extends State<_ConsoleScaffold> {
+  /// Content width from which devices and requests share a row.
+  static const double twoColumnBreakpoint = 1180;
+
+  /// The console never grows wider than this on a large monitor.
+  static const double maxContentWidth = 1440;
+
+  final ScrollController _scrollController = ScrollController();
+  final GlobalKey _assistanceKey = GlobalKey(debugLabel: 'assistance');
+  final GlobalKey _boardKey = GlobalKey(debugLabel: 'device_board');
+  final GlobalKey _supportKey = GlobalKey(debugLabel: 'support_requests');
+
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  /// Scrolls until the block behind [key] is on screen.
+  void _reveal(GlobalKey key) {
+    final target = key.currentContext;
+    if (target == null) return;
+    Scrollable.ensureVisible(
+      target,
+      duration: const Duration(milliseconds: 300),
+      curve: Curves.easeInOut,
+    );
+  }
+
+  /// Applies a quick filter from the summary and brings the board into view.
+  void _showDevices(DeviceBoardFilter filter) {
+    context.read<DeviceBoardCubit>().filterSelected(filter);
+    _reveal(_boardKey);
+  }
+
+  void _showAssistance() {
+    if (context.read<RemoteSessionBloc>().state.hasLiveSession) {
+      _reveal(_assistanceKey);
+    } else {
+      _showDevices(DeviceBoardFilter.inAssistance);
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final user = widget.user;
     return MultiBlocListener(
       listeners: [
         // A rejected User JWT ends the session, wherever it was detected.
@@ -172,32 +237,86 @@ class _ConsoleScaffold extends StatelessWidget {
         appBar: _ConsoleAppBar(user: user),
         body: SafeArea(
           child: SingleChildScrollView(
+            key: const Key('console_scroll_view'),
+            controller: _scrollController,
             padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
             child: Center(
               child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 1100),
+                constraints: const BoxConstraints(maxWidth: maxContentWidth),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     // A live assistance comes first: it is what the technician
                     // is doing right now.
-                    ActiveAssistanceSection(
-                      remoteVideoRendererFactory: remoteVideoRendererFactory,
+                    KeyedSubtree(
+                      key: _assistanceKey,
+                      child: ActiveAssistanceSection(
+                        remoteVideoRendererFactory:
+                            widget.remoteVideoRendererFactory,
+                      ),
                     ),
-                    SupportRequestsSection(
-                      technicianId: user.id,
-                      now: DateTime.now(),
-                      // Only a request this technician owns and the tablet
-                      // accepted can start an assistance. The button hides
-                      // itself while a session is live, because the backend
-                      // allows only one per technician.
-                      ownRequestActionBuilder: (request) =>
-                          request.status == SupportRequestStatus.accepted
-                          ? StartAssistanceButton(supportRequestId: request.id)
-                          : null,
+                    BlocBuilder<DeviceBoardCubit, DeviceBoardState>(
+                      buildWhen: (previous, current) =>
+                          previous.summary != current.summary,
+                      builder: (context, state) => ActivitySummaryBar(
+                        key: const Key('activity_summary'),
+                        summary: state.summary,
+                        onOnlineTap: () =>
+                            _showDevices(DeviceBoardFilter.online),
+                        onOfflineTap: () =>
+                            _showDevices(DeviceBoardFilter.offline),
+                        onPendingTap: () => _reveal(_supportKey),
+                        onAssistanceTap: _showAssistance,
+                      ),
                     ),
                     const SizedBox(height: 20),
-                    const DevicesSection(),
+                    LayoutBuilder(
+                      builder: (context, constraints) {
+                        final board = KeyedSubtree(
+                          key: _boardKey,
+                          child: DeviceBoardSection(
+                            onViewAssistance: () => _reveal(_assistanceKey),
+                          ),
+                        );
+                        final support = KeyedSubtree(
+                          key: _supportKey,
+                          child: SupportRequestsSection(
+                            technicianId: user.id,
+                            now: DateTime.now(),
+                            // Only a request this technician owns and the
+                            // tablet accepted can start an assistance. The
+                            // button hides itself while a session is live,
+                            // because the backend allows only one per
+                            // technician.
+                            ownRequestActionBuilder: (request) =>
+                                request.status == SupportRequestStatus.accepted
+                                ? StartAssistanceButton(
+                                    supportRequestId: request.id,
+                                  )
+                                : null,
+                          ),
+                        );
+
+                        if (constraints.maxWidth < twoColumnBreakpoint) {
+                          return Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              board,
+                              const SizedBox(height: 20),
+                              support,
+                            ],
+                          );
+                        }
+                        return Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Expanded(flex: 3, child: board),
+                            const SizedBox(width: 20),
+                            Expanded(flex: 2, child: support),
+                          ],
+                        );
+                      },
+                    ),
                     const SizedBox(height: 24),
                   ],
                 ),
@@ -212,12 +331,16 @@ class _ConsoleScaffold extends StatelessWidget {
   static bool _failureChanged(
     SupportRequestsState previous,
     SupportRequestsState current,
-  ) => previous.lastFailure != current.lastFailure && current.lastFailure != null;
+  ) =>
+      previous.lastFailure != current.lastFailure &&
+      current.lastFailure != null;
 
   static bool _devicesFailureChanged(
     DevicesState previous,
     DevicesState current,
-  ) => previous.lastFailure != current.lastFailure && current.lastFailure != null;
+  ) =>
+      previous.lastFailure != current.lastFailure &&
+      current.lastFailure != null;
 
   /// Only a `401` invalidates the session.
   ///
@@ -228,7 +351,6 @@ class _ConsoleScaffold extends StatelessWidget {
     context.read<UserSessionBloc>().add(const UserSessionInvalidated());
   }
 }
-
 
 /// Console header.
 ///
@@ -298,9 +420,8 @@ class _ConsoleAppBar extends StatelessWidget implements PreferredSizeWidget {
     );
   }
 
-  void _signOut(BuildContext context) => context.read<UserSessionBloc>().add(
-    const UserSessionSignOutRequested(),
-  );
+  void _signOut(BuildContext context) =>
+      context.read<UserSessionBloc>().add(const UserSessionSignOutRequested());
 }
 
 /// Refreshes both sections at once.

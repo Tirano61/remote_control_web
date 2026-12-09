@@ -115,7 +115,10 @@ void main() {
         find.textContaining('No se pudieron cargar las solicitudes'),
         findsOneWidget,
       );
-      expect(find.byKey(const Key('devices_table')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('device_board_tile_$deviceId')),
+        findsOneWidget,
+      );
       expect(find.text('Tablet Prueba'), findsWidgets);
     });
 
@@ -133,28 +136,31 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(devices.loadCount, 2);
-      expect(find.byKey(const Key('devices_table')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('device_board_tile_$deviceId')),
+        findsOneWidget,
+      );
     });
   });
 
   group('devices', () {
-    testWidgets('renders the documented columns and the readable id', (
+    testWidgets('renders the documented fields and the readable id', (
       tester,
     ) async {
       devices.devices = [buildDevice()];
 
       await pumpConsole(tester);
 
-      expect(find.text('Nombre'), findsOneWidget);
-      expect(find.text('ID'), findsOneWidget);
-      expect(find.text('Modelo'), findsOneWidget);
-      expect(find.text('Android'), findsOneWidget);
-      expect(find.text('Estado'), findsOneWidget);
-
-      expect(find.text('Tablet Prueba'), findsWidgets);
-      expect(find.text('132-491-092'), findsWidgets);
-      expect(find.text('SKY_PAD10MAX'), findsWidgets);
-      expect(find.text('Android 14'), findsOneWidget);
+      final tile = find.byKey(const ValueKey('device_board_tile_$deviceId'));
+      Finder inTile(Finder finder) =>
+          find.descendant(of: tile, matching: finder);
+      expect(inTile(find.text('Tablet Prueba')), findsOneWidget);
+      expect(
+        inTile(find.byKey(const ValueKey('device_public_id_$deviceId'))),
+        findsOneWidget,
+      );
+      expect(inTile(find.text('132-491-092')), findsOneWidget);
+      expect(inTile(find.text('SKY SKY_PAD10MAX · Android 14')), findsOneWidget);
     });
 
     testWidgets('online and offline are shown as sent by the backend', (
@@ -169,7 +175,7 @@ void main() {
 
       expect(find.text('Online'), findsWidgets);
       expect(find.text('Offline'), findsWidgets);
-      expect(find.text('2 registrados · 1 online'), findsOneWidget);
+      expect(find.text('2 registrados · 1 conectado'), findsOneWidget);
     });
   });
 
@@ -705,6 +711,10 @@ void main() {
         .map((indicator) => indicator.isOnline)
         .toList();
 
+    bool assignEnabled(WidgetTester tester, String key) =>
+        tester.widget<FilledButton>(find.byKey(ValueKey(key))).onPressed !=
+        null;
+
     void backendPresence({required bool isOnline}) {
       devices.devices = [buildDevice(isOnline: isOnline)];
       supportRequests.requests = [
@@ -725,7 +735,7 @@ void main() {
       await connect(tester);
       expect(tablePresence(tester), [false]);
       expect(cardPresence(tester), [false]);
-      expect(find.text('1 registrados · 0 online'), findsOneWidget);
+      expect(find.text('1 registrado · 0 conectados'), findsOneWidget);
       expect(
         find.textContaining('El dispositivo está desconectado'),
         findsOneWidget,
@@ -737,12 +747,10 @@ void main() {
 
       expect(tablePresence(tester), [true]);
       expect(cardPresence(tester), [true]);
-      expect(find.text('1 registrados · 1 online'), findsOneWidget);
-      // The card follows: the request can be taken now.
-      final button = tester.widget<FilledButton>(
-        find.widgetWithText(FilledButton, 'TOMAR SOLICITUD'),
-      );
-      expect(button.onPressed, isNotNull);
+      expect(find.text('1 registrado · 1 conectado'), findsOneWidget);
+      // The card and the board follow: the request can be taken now.
+      expect(assignEnabled(tester, 'assign_button_$requestId'), isTrue);
+      expect(assignEnabled(tester, 'board_assign_button_$requestId'), isTrue);
       expect(
         find.textContaining('El dispositivo está desconectado'),
         findsNothing,
@@ -764,10 +772,8 @@ void main() {
 
       expect(tablePresence(tester), [false]);
       expect(cardPresence(tester), [false]);
-      final button = tester.widget<FilledButton>(
-        find.widgetWithText(FilledButton, 'TOMAR SOLICITUD'),
-      );
-      expect(button.onPressed, isNull);
+      expect(assignEnabled(tester, 'assign_button_$requestId'), isFalse);
+      expect(assignEnabled(tester, 'board_assign_button_$requestId'), isFalse);
     });
 
     testWidgets('a reconnection reconciles what was missed meanwhile', (
