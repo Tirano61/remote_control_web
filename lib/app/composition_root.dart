@@ -49,6 +49,7 @@ import '../features/webrtc/domain/client/webrtc_peer_client.dart';
 import '../features/webrtc/domain/entities/webrtc_ice_configuration.dart';
 import '../features/webrtc/presentation/bloc/webrtc_session/webrtc_session_bloc.dart';
 import '../features/webrtc/presentation/remote_screen/remote_video_renderer.dart';
+import 'console/device_board/device_board_cubit.dart';
 import 'console/technician_console_coordinator.dart';
 
 /// Composition root.
@@ -270,6 +271,21 @@ class AppDependencies {
     devicesBloc: devicesBloc,
     signalingJoinBloc: signalingJoinBloc,
     peerJoined: technicianRealtimeClient.peerJoined,
+  );
+
+  /// Device board of the console: rows, activity summary, search and filter,
+  /// all derived from the three BLoCs that read REST. It makes no request of
+  /// its own.
+  DeviceBoardCubit createDeviceBoardCubit({
+    required DevicesBloc devicesBloc,
+    required SupportRequestsBloc supportRequestsBloc,
+    required RemoteSessionBloc remoteSessionBloc,
+    required String technicianId,
+  }) => DeviceBoardCubit(
+    devicesBloc: devicesBloc,
+    supportRequestsBloc: supportRequestsBloc,
+    remoteSessionBloc: remoteSessionBloc,
+    technicianId: technicianId,
   );
 
   /// Rules that only exist at the level of the whole console.
