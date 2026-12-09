@@ -84,6 +84,9 @@ class FakeWebRtcPeerSession implements WebRtcPeerSession {
   Object? applyAnswerError;
   Object? addIceCandidateError;
 
+  /// Keeps `addRemoteIceCandidate` in flight until the test completes it.
+  Future<void>? addIceCandidateGate;
+
   /// Every command handed to the `control` channel, in order.
   final List<RemoteControlCommand> sentRemoteControlCommands = [];
 
@@ -136,6 +139,8 @@ class FakeWebRtcPeerSession implements WebRtcPeerSession {
   @override
   Future<void> addRemoteIceCandidate(WebRtcIceCandidate candidate) async {
     calls.add('candidate');
+    final gate = addIceCandidateGate;
+    if (gate != null) await gate;
     final error = addIceCandidateError;
     if (error != null) throw error;
     addedIceCandidates.add(candidate);
@@ -333,6 +338,10 @@ class FakeTechnicianSignalingClient implements TechnicianSignalingClient {
   /// Keeps the offer relay in flight so the test can interleave candidates.
   Future<void>? offerGate;
 
+  /// Keeps every candidate relay in flight — a backend that does not
+  /// acknowledge — until the test completes it.
+  Future<void>? iceCandidateGate;
+
   @override
   Stream<RemoteSignalingMessage> get incoming => _incomingController.stream;
 
@@ -361,6 +370,8 @@ class FakeTechnicianSignalingClient implements TechnicianSignalingClient {
   ) async {
     sentIceCandidates.add(candidate);
     relayLog.add('ice:${candidate.candidate}');
+    final gate = iceCandidateGate;
+    if (gate != null) await gate;
     return iceCandidateResult ??
         SignalingRelayDelivered(candidate.remoteSessionId);
   }
