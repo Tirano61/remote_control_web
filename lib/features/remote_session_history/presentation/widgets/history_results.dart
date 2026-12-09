@@ -15,6 +15,7 @@ class HistoryResults extends StatelessWidget {
     required this.calendar,
     required this.showTechnician,
     required this.onViewDetail,
+    this.showDevice = true,
     super.key,
   });
 
@@ -24,6 +25,10 @@ class HistoryResults extends StatelessWidget {
   final List<RemoteSessionHistoryEntry> entries;
   final LocalCalendar calendar;
   final bool showTechnician;
+
+  /// `false` where every row is of the same device — the device detail — so
+  /// the name and public id would only repeat themselves.
+  final bool showDevice;
   final ValueChanged<RemoteSessionHistoryEntry> onViewDetail;
 
   @override
@@ -35,13 +40,17 @@ class HistoryResults extends StatelessWidget {
             key: const Key('history_table'),
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              _TableHeader(showTechnician: showTechnician),
+              _TableHeader(
+                showTechnician: showTechnician,
+                showDevice: showDevice,
+              ),
               const Divider(height: 1),
               for (final entry in entries) ...[
                 _TableRow(
                   entry: entry,
                   calendar: calendar,
                   showTechnician: showTechnician,
+                  showDevice: showDevice,
                   onViewDetail: () => onViewDetail(entry),
                 ),
                 const Divider(height: 1),
@@ -60,6 +69,7 @@ class HistoryResults extends StatelessWidget {
                   entry: entry,
                   calendar: calendar,
                   showTechnician: showTechnician,
+                  showDevice: showDevice,
                   onViewDetail: () => onViewDetail(entry),
                 ),
               ),
@@ -83,9 +93,10 @@ class _Columns {
 }
 
 class _TableHeader extends StatelessWidget {
-  const _TableHeader({required this.showTechnician});
+  const _TableHeader({required this.showTechnician, required this.showDevice});
 
   final bool showTechnician;
+  final bool showDevice;
 
   @override
   Widget build(BuildContext context) {
@@ -107,8 +118,10 @@ class _TableHeader extends StatelessWidget {
       child: Row(
         children: [
           cell(_Columns.date, 'FECHA Y HORA'),
-          cell(_Columns.device, 'DISPOSITIVO'),
-          cell(_Columns.publicId, 'ID PÚBLICO'),
+          if (showDevice) ...[
+            cell(_Columns.device, 'DISPOSITIVO'),
+            cell(_Columns.publicId, 'ID PÚBLICO'),
+          ],
           if (showTechnician) cell(_Columns.technician, 'TÉCNICO'),
           cell(_Columns.duration, 'DURACIÓN'),
           cell(_Columns.status, 'ESTADO'),
@@ -125,12 +138,14 @@ class _TableRow extends StatelessWidget {
     required this.entry,
     required this.calendar,
     required this.showTechnician,
+    required this.showDevice,
     required this.onViewDetail,
   });
 
   final RemoteSessionHistoryEntry entry;
   final LocalCalendar calendar;
   final bool showTechnician;
+  final bool showDevice;
   final VoidCallback onViewDetail;
 
   @override
@@ -157,24 +172,26 @@ class _TableRow extends StatelessWidget {
               _Columns.date,
               text(historyDateTimeLabel(calendar, entry.createdAt)),
             ),
-            cell(
-              _Columns.device,
-              text(
-                entry.device.displayName,
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  fontWeight: FontWeight.w600,
+            if (showDevice) ...[
+              cell(
+                _Columns.device,
+                text(
+                  entry.device.displayName,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
               ),
-            ),
-            cell(
-              _Columns.publicId,
-              text(
-                entry.device.publicId,
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  fontFeatures: const [FontFeature.tabularFigures()],
+              cell(
+                _Columns.publicId,
+                text(
+                  entry.device.publicId,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
                 ),
               ),
-            ),
+            ],
             if (showTechnician)
               cell(_Columns.technician, text(entry.technician.displayName)),
             cell(_Columns.duration, _DurationText(entry: entry)),
@@ -209,12 +226,14 @@ class _EntryCard extends StatelessWidget {
     required this.entry,
     required this.calendar,
     required this.showTechnician,
+    required this.showDevice,
     required this.onViewDetail,
   });
 
   final RemoteSessionHistoryEntry entry;
   final LocalCalendar calendar;
   final bool showTechnician;
+  final bool showDevice;
   final VoidCallback onViewDetail;
 
   @override
@@ -235,7 +254,9 @@ class _EntryCard extends StatelessWidget {
               children: [
                 Expanded(
                   child: Text(
-                    entry.device.displayName,
+                    showDevice
+                        ? entry.device.displayName
+                        : historyDateTimeLabel(calendar, entry.createdAt),
                     overflow: TextOverflow.ellipsis,
                     style: theme.textTheme.titleSmall?.copyWith(
                       fontWeight: FontWeight.w700,
@@ -246,13 +267,15 @@ class _EntryCard extends StatelessWidget {
                 HistoryStatusChip(status: entry.status),
               ],
             ),
-            const SizedBox(height: 4),
-            Text(
-              '${entry.device.publicId} · '
-              '${historyDateTimeLabel(calendar, entry.createdAt)}',
-              overflow: TextOverflow.ellipsis,
-              style: muted,
-            ),
+            if (showDevice) ...[
+              const SizedBox(height: 4),
+              Text(
+                '${entry.device.publicId} · '
+                '${historyDateTimeLabel(calendar, entry.createdAt)}',
+                overflow: TextOverflow.ellipsis,
+                style: muted,
+              ),
+            ],
             if (showTechnician)
               Text(
                 'Técnico: ${entry.technician.displayName}',

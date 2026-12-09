@@ -37,6 +37,10 @@ part 'remote_session_history_state.dart';
 ///
 /// It never touches the live assistance: it knows no `RemoteSessionBloc`, only
 /// a stream that says "something changed".
+///
+/// [initialFilters] lets a screen scope it from the start — the device detail
+/// opens one per device, already filtered by that device's `deviceId` — so the
+/// first read is already the scoped one and nothing unscoped is ever fetched.
 class RemoteSessionHistoryBloc
     extends Bloc<RemoteSessionHistoryEvent, RemoteSessionHistoryState> {
   RemoteSessionHistoryBloc({
@@ -44,11 +48,17 @@ class RemoteSessionHistoryBloc
     required LocalCalendar calendar,
     required bool canFilterByTechnician,
     Stream<Object?>? invalidations,
+    RemoteSessionHistoryFilters initialFilters =
+        const RemoteSessionHistoryFilters(),
   }) : _loadHistory = loadHistory,
        _calendar = calendar,
        super(
          RemoteSessionHistoryState(
            canFilterByTechnician: canFilterByTechnician,
+           // A `tecnico` never sends `technicianId`, not even from here.
+           filters: canFilterByTechnician
+               ? initialFilters
+               : initialFilters.copyWith(technician: () => null),
          ),
        ) {
     on<RemoteSessionHistoryShown>(_onShown);
