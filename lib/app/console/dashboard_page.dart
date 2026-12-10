@@ -11,6 +11,7 @@ import '../../features/remote_session/presentation/bloc/remote_session/remote_se
 import '../../features/remote_session/presentation/bloc/remote_transmission/remote_transmission_cubit.dart';
 import '../../features/remote_session/presentation/widgets/active_assistance_section.dart';
 import '../../features/remote_session/presentation/widgets/start_assistance_button.dart';
+import '../../features/remote_session_history/domain/entities/remote_session_history_filters.dart';
 import '../../features/remote_session_history/domain/time/local_calendar.dart';
 import '../../features/remote_session_history/presentation/bloc/remote_session_history_bloc.dart';
 import '../../features/support/domain/entities/support_request_status.dart';
@@ -25,6 +26,8 @@ import 'device_board/device_board_cubit.dart';
 import 'device_board/device_board_query.dart';
 import 'device_board/widgets/activity_summary_bar.dart';
 import 'device_board/widgets/device_board_section.dart';
+import 'device_detail/device_detail_cubit.dart';
+import 'device_detail/widgets/device_detail_view.dart';
 import 'history_view.dart';
 import 'technician_console_coordinator.dart';
 
@@ -100,6 +103,12 @@ class DashboardPage extends StatelessWidget {
             technicianId: user.id,
           ),
         ),
+        // Which device the detail shows; derived from the board only.
+        BlocProvider<DeviceDetailCubit>(
+          create: (context) => dependencies.createDeviceDetailCubit(
+            deviceBoardCubit: context.read<DeviceBoardCubit>(),
+          ),
+        ),
       ],
       child: _ConsoleCoordinatorScope(
         dependencies: dependencies,
@@ -107,6 +116,13 @@ class DashboardPage extends StatelessWidget {
           user: user,
           remoteVideoRendererFactory: dependencies.remoteVideoRendererFactory,
           calendar: dependencies.localCalendar,
+          // One history per opened device, scoped to it from its first read.
+          createDeviceHistoryBloc: (context, device) =>
+              dependencies.createDeviceHistoryBloc(
+                device: device,
+                remoteSessionBloc: context.read<RemoteSessionBloc>(),
+                canFilterByTechnician: user.isAdmin,
+              ),
         ),
       ),
     );
@@ -162,6 +178,10 @@ class _ConsoleCoordinatorScopeState extends State<_ConsoleCoordinatorScope> {
 /// The two places of the console. Both live on the same page: moving between
 /// them never rebuilds the console, never touches the socket and never ends
 /// an assistance.
+///
+/// The detail of a device is part of the panel — opened from it, closed back
+/// to it — so it is not a destination of its own: the switch keeps saying
+/// Panel while it is open.
 enum ConsoleDestination {
   panel('Panel', Icons.dashboard_outlined),
   history('Historial', Icons.history);
@@ -177,11 +197,13 @@ class _ConsoleScaffold extends StatefulWidget {
     required this.user,
     required this.remoteVideoRendererFactory,
     required this.calendar,
+    required this.createDeviceHistoryBloc,
   });
 
   final AuthenticatedUser user;
   final RemoteVideoRendererFactory remoteVideoRendererFactory;
   final LocalCalendar calendar;
+  final DeviceHistoryBlocFactory createDeviceHistoryBloc;
 
   @override
   State<_ConsoleScaffold> createState() => _ConsoleScaffoldState();
@@ -193,11 +215,13 @@ class _ConsoleScaffold extends StatefulWidget {
 /// queue sit side by side under the activity summary; below it they stack.
 /// The open assistance always comes first, full width.
 ///
-/// Panel and history are the two children of an [IndexedStack]. The panel —
-/// and with it the assistance, its video and its remote control — stays
-/// mounted while the history is on screen: only its painting, pointer input
-/// and focus are suspended. The history is built the first time it is opened
-/// and then kept, so coming back to it shows the same page and filters.
+/// Panel, history and device detail are the three children of an
+/// [IndexedStack]. The panel — and with it the assistance, its video and its
+/// remote control — stays mounted while the history or a device detail is on
+/// screen: only its painting, pointer input and focus are suspended. The
+/// history is built the first time it is opened and then kept, so coming back
+/// to it shows the same page and filters. The detail exists while a device is
+/// selected, and coming back from it finds the board as it was left.
 class _ConsoleScaffoldState extends State<_ConsoleScaffold> {
   /// Content width from which devices and requests share a row.
   static const double twoColumnBreakpoint = 1180;
@@ -229,12 +253,32 @@ class _ConsoleScaffoldState extends State<_ConsoleScaffold> {
     );
   }
 
-  /// From the history: back to the panel, with the assistance in view.
+  /// From the history or a device detail: back to the panel, with the
+  /// assistance in view.
   void _backToAssistance() {
+    context.read<DeviceDetailCubit>().dismiss();
     _go(ConsoleDestination.panel);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _reveal(_assistanceKey);
     });
+  }
+
+  /// From the board: the detail of one device.
+  void _openDeviceDetail(String deviceId) =>
+      context.read<DeviceDetailCubit>().open(deviceId);
+
+  /// From the detail: back to the board, as it was left.
+  void _closeDeviceDetail() => context.read<DeviceDetailCubit>().dismiss();
+
+  /// From the detail: the general history, filtered by that device. The
+  /// detail stays open behind it, so Panel leads back to it.
+  void _openFullHistoryOf(HistoryDeviceFilter device) {
+    context.read<RemoteSessionHistoryBloc>().add(
+      RemoteSessionHistoryFiltersChanged(
+        RemoteSessionHistoryFilters(device: device),
+      ),
+    );
+    _go(ConsoleDestination.history);
   }
 
   @override
@@ -308,20 +352,40 @@ class _ConsoleScaffoldState extends State<_ConsoleScaffold> {
           onDestinationSelected: _go,
         ),
         body: SafeArea(
-          child: IndexedStack(
-            index: _destination.index,
-            sizing: StackFit.expand,
-            children: [
-              _buildPanel(context),
-              if (_historyBuilt)
-                ConsoleHistoryView(
-                  calendar: widget.calendar,
-                  maxContentWidth: maxContentWidth,
-                  onBackToAssistance: _backToAssistance,
-                )
-              else
-                const SizedBox.shrink(),
-            ],
+          child: BlocBuilder<DeviceDetailCubit, DeviceDetailState>(
+            buildWhen: (previous, current) => previous.isOpen != current.isOpen,
+            builder: (context, detail) {
+              final showDetail =
+                  detail.isOpen && _destination == ConsoleDestination.panel;
+              return IndexedStack(
+                index: _destination == ConsoleDestination.history
+                    ? 1
+                    : showDetail
+                    ? 2
+                    : 0,
+                sizing: StackFit.expand,
+                children: [
+                  _buildPanel(context),
+                  if (_historyBuilt)
+                    ConsoleHistoryView(
+                      calendar: widget.calendar,
+                      maxContentWidth: maxContentWidth,
+                      onBackToAssistance: _backToAssistance,
+                    )
+                  else
+                    const SizedBox.shrink(),
+                  DeviceDetailView(
+                    calendar: widget.calendar,
+                    maxContentWidth: maxContentWidth,
+                    isVisible: showDetail,
+                    createHistoryBloc: widget.createDeviceHistoryBloc,
+                    onBack: _closeDeviceDetail,
+                    onViewAssistance: _backToAssistance,
+                    onOpenFullHistory: _openFullHistoryOf,
+                  ),
+                ],
+              );
+            },
           ),
         ),
       ),
@@ -368,6 +432,7 @@ class _ConsoleScaffoldState extends State<_ConsoleScaffold> {
                     key: _boardKey,
                     child: DeviceBoardSection(
                       onViewAssistance: () => _reveal(_assistanceKey),
+                      onOpenDetail: _openDeviceDetail,
                     ),
                   );
                   final support = KeyedSubtree(

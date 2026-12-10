@@ -2,6 +2,8 @@
 
 WEB Prompt 29. How the main screen of the technician console is organised,
 where every figure comes from, and what the backend does not (yet) let it show.
+The detail of one device (WEB Prompt 31) is in
+[Device detail](#device-detail-web-prompt-31).
 
 The contracts are [backend/ENDPOINTS.md](backend/ENDPOINTS.md) and
 [backend/REALTIME.md](backend/REALTIME.md). Realtime handling is in
@@ -37,7 +39,19 @@ same console page: there is no router, and the panel — with the assistance, it
 video, its remote control and the coordinator — stays mounted while the history
 is shown. See [REMOTE_SESSION_HISTORY.md](REMOTE_SESSION_HISTORY.md#navigation).
 
-Inside the panel, all of it happens on one page, by scrolling.
+Inside the panel, all of it happens on one page, by scrolling, except the
+detail of a device (WEB Prompt 31), which is a third child of the same
+`IndexedStack`:
+
+```text
+IndexedStack
+├ 0 panel          assistance · summary · devices · requests   (always mounted)
+├ 1 history        built on first HISTORIAL, then kept
+└ 2 device detail  exists while a device is selected (DeviceDetailCubit)
+```
+
+The detail belongs to the panel: the switch keeps saying **PANEL** while it is
+open, HISTORIAL leaves it open behind, and PANEL brings it back as it was.
 
 | Control | Effect |
 |---|---|
@@ -45,6 +59,10 @@ Inside the panel, all of it happens on one page, by scrolling.
 | Tile *Solicitudes pendientes* | scrolls to the request queue |
 | Tile *Tus asistencias activas* | with a live session it scrolls to the assistance; without one it selects *En asistencia* |
 | Row button **VER ASISTENCIA** | scrolls to the open assistance |
+| Row body, or its **›** button (*Ver ficha del dispositivo*) | opens the device detail |
+| Detail **VOLVER AL PANEL** | closes the detail; board, search, filter and scroll as left |
+| Detail **VER ASISTENCIA** / **VOLVER A LA ASISTENCIA** | closes the detail, panel, scrolls to the assistance |
+| Detail **VER HISTORIAL COMPLETO** | HISTORIAL filtered by that device; PANEL returns to the detail |
 
 ## Data available
 
@@ -222,6 +240,185 @@ The widget test covers:
 
 `dashboard_widget_test.dart` was adapted from the old table to the board. The
 tests of WEB Prompts 23–28 are unchanged and pass.
+
+## Device detail (WEB Prompt 31)
+
+### Design decision
+
+The detail is a **view inside the console**, the third child of the console's
+`IndexedStack` — not a route, a dialog or a side panel:
+
+* the panel (assistance, `RTCPeerConnection`, video, `control` channel,
+  coordinator) stays mounted behind it, exactly like behind the history;
+* there is no second navigation system: the same state-driven stack as
+  PANEL / HISTORIAL, with no URL (an F5 returns to the panel, as for the
+  history);
+* a side panel would compete for width with a two-column board and fail on a
+  narrow window; a dialog cannot host a paginated history and its own detail
+  dialog comfortably.
+
+### Data and authority
+
+```text
+DevicesBloc ─┐
+SupportRequestsBloc ─┼─► DeviceBoardCubit ─► DeviceDetailCubit ─► DeviceDetailView
+RemoteSessionBloc ─┘        (P29 rows)        (selected id → its row)
+RemoteSessionBloc.stream ─► ownSessionChanges(initial: current) ─┐
+GET /remote-sessions/history?deviceId=… ◄─ RemoteSessionHistoryBloc (one per detail)
+```
+
+* **No new source of authority.** `DeviceDetailCubit` picks the row of the
+  selected device from `DeviceBoardCubit` — the same `DeviceBoardEntry` the
+  board shows — so presence, assistance and action can never differ between
+  the board and the detail. It makes no request and opens no socket.
+* **No `GET /devices/:id`.** `GET /devices` (not paginated) already holds every
+  field of the device and is kept fresh by the coordinator's reloads; a second
+  read would only add a source that could disagree.
+* **Fields shown**, all from `GET /devices`: name, `publicId` (large,
+  selectable, *Copiar*), manufacturer, model, Android version, app version,
+  administrative state (`isActive`), registration (`createdAt`), last change of
+  the record (`updatedAt`), internal UUID (technical data, with a note that it is
+  not the id the user reads). A `null` field reads *Sin nombre asignado*,
+  *No informado* or *No informada*; nothing is guessed.
+* **`updatedAt` is not a last connection.** It is labelled *Última modificación
+  del registro — no indica conexión ni actividad*. *Última conexión* is shown as
+  *No disponible: el servidor no registra cuándo se conectó por última vez*.
+
+### States
+
+The assistance badge, note and action are shared with the board
+(`device_assistance_widgets.dart`), driven by `DeviceBoardEntry.assistance`:
+
+| State | Badge | Action |
+|---|---|---|
+| no active request (queue read) | *Sin solicitud de asistencia* | — |
+| queue not readable | *Desconocida: no se pudo leer la cola…* | — |
+| `WAITING` | SOLICITA ASISTENCIA | TOMAR SOLICITUD (disabled when offline) |
+| `ASSIGNED` to me | ESPERANDO AL USUARIO | — |
+| `ACCEPTED` by me, no session | AUTORIZADA | INICIAR ASISTENCIA (not while another session of mine is live) |
+| request of another technician | CON OTRO TÉCNICO, *Atendida por …* | — |
+| my session `CONNECTING` | CONECTANDO | VER ASISTENCIA |
+| my session `ACTIVE`, confirmed | EN ASISTENCIA | VER ASISTENCIA |
+| my session `ACTIVE`, last read failed | SIN CONFIRMAR | VER ASISTENCIA |
+
+The related request adds its status sentence, its age and, when assigned, the
+technician's name. ONLINE alone offers nothing and says so (*Estar en línea no
+autoriza el control remoto*). A `CLOSED` session is never live, so it never
+offers VER ASISTENCIA. A disabled device (`isActive: false`) shows
+DESHABILITADO and a note.
+
+### Actions
+
+The three actions are the existing flows, dispatched to the BLoCs that own
+them: `SupportRequestAssignRequested` (`POST /support-requests/:id/assign`, no
+technician id sent), `StartAssistanceButton` (`POST /remote-sessions`, only for a
+request the tablet `ACCEPTED`), and "view" (closes the detail and scrolls to the
+assistance). Nothing in the detail can start a session without consent, close a
+session, or send a remote-control command.
+
+### History of the device
+
+* One `RemoteSessionHistoryBloc` per opened detail, created with
+  `initialFilters: RemoteSessionHistoryFilters(device: …)`: every request —
+  first page, other pages, page size, retries, invalidations — carries
+  `deviceId=<internal UUID>` and `status=CLOSED`. Paging is the backend's.
+* **Permissions** are the backend's: a `tecnico` gets only their own
+  interventions (subtitle *Tus asistencias finalizadas con este dispositivo*), an
+  `admin` those of every technician. `technicianId` is never sent.
+* Columns: date, technician, effective duration, status, closed by,
+  VER DETALLE (no device columns: they would repeat themselves). The detail is
+  the Prompt 30 dialog, built from the authorized row; `GET /remote-sessions/:id`
+  is never called; *Ver asistencias de este dispositivo* is not offered there.
+* **VER HISTORIAL COMPLETO** sets the general history's filters to *this device,
+  closed* (the same query as the detail, now with every filter available) and
+  switches to HISTORIAL. Other filters of the general history are replaced on
+  purpose, so both screens start from the same rows.
+* The bloc is keyed by device: changing device or leaving the detail closes it,
+  so a late answer for the previous device goes to a closed bloc.
+
+### Realtime
+
+Nothing new is subscribed. The detail follows the board, which follows the
+reloads the coordinator already does on `device:presence-updated`,
+`support-request:*`, `remote-session:*`, a reconnection and FINALIZAR. Its
+history follows `ownSessionChanges`, started from the **current** session state
+so that opening a detail during an assistance does not count as a change; a
+created, activated or closed session of this technician (FINALIZAR, tablet,
+`SYSTEM`, revocation) re-reads it once while visible, or marks it stale while
+hidden. A revoked device (`PATCH /devices/:id isActive:false`) appears offline,
+DESHABILITADO and without any action as soon as the board re-reads.
+
+### Errors
+
+| Case | Behaviour |
+|---|---|
+| device not in `GET /devices` (deleted / unknown id) | *Este dispositivo ya no figura en el servidor*; last known data and history kept, presence *desconocida*, no action; never seen → *no existe o ya no está registrado* |
+| `GET /devices` failed on first load | error with REINTENTAR |
+| a refresh of `GET /devices` failed | banner, last data kept |
+| history 403 / 503 / timeout / network | inside the history block, REINTENTAR; still signed in |
+| history 401 | the usual sign-out (`UserSessionInvalidated`) |
+| empty history | *Todavía no tienes asistencias finalizadas con este dispositivo* (admin: *Este dispositivo todavía no tiene…*) |
+| page beyond the last | *La página N ya no existe* + IR A LA PÁGINA |
+| answers out of order | generation check + bloc per device |
+
+### Responsive
+
+* Content width ≥ 1100 px: status and data on the left (5/12), history on the
+  right (7/12). Below: header, status and actions, data, history, stacked.
+* The history uses a table from 640 px of block width (no device columns),
+  cards below.
+* No overflow at 1600, 1000 and 420 px (widget tests) nor at 420 px in Chrome.
+
+### Limitations
+
+* No last-connection timestamp in the contract: it cannot be shown.
+* No other technicians' live sessions: an `admin` sees *CON OTRO TÉCNICO* from
+  the request, not a session.
+* The detail's history lists `CLOSED` sessions only; the live one is the status
+  block. The general history still offers `CONNECTING` / `ACTIVE`.
+* No deep link: the detail has no URL.
+
+### Files
+
+```text
+app/console/device_detail/device_detail_cubit.dart (+ state)
+app/console/device_detail/widgets/device_detail_view.dart
+app/console/device_board/widgets/device_assistance_widgets.dart  shared with the board
+app/console/live_assistance_notice.dart                          shared with the history
+features/remote_session_history/presentation/widgets/device_history_section.dart
+test/app/console/device_detail_widget_test.dart
+test/app/console/device_detail/device_detail_cubit_test.dart
+```
+
+### Validation in Chrome (WEB Prompt 31, 2026-12-09)
+
+Isolated environment, nothing shared touched (no Neon, no backend on `:3000`, no
+tablet, no WebRTC). `remote_control_backend` `main` `e2d356e` exported with
+`git archive`, its own `node_modules`, `node dist/main` on `127.0.0.1:3200`
+over a new disposable embedded PostgreSQL 17.12 (`127.0.0.1:55432`). This branch
+by `flutter run -d web-server` on `localhost:5173`. Temporary admin and two
+temporary technicians, four devices (three enrolled with `/devices` sockets from
+a Node script, one created without any data). 31 closed sessions produced only
+through the contract (request → assign → accept → create → activate or not →
+close by technician or by device), then a 32nd during G.
+
+| | Scenario | Seen |
+|---|---|---|
+| A | online device | header, *Online*, *no autoriza el control remoto*, *Sin solicitud*, all data; `updatedAt` labelled as record change, *Última conexión: No disponible* |
+| B | offline device | *Offline*, no action, its 2 interventions readable |
+| C | request from the detail | TOMAR SOLICITUD → ESPERANDO AL USUARIO; device accepts → AUTORIZADA (realtime) → INICIAR ASISTENCIA → CONECTANDO + VER ASISTENCIA |
+| D | paged history | `page=1&limit=20&status=CLOSED&deviceId=<uuid>` → `1–20 de 25`; SIGUIENTE → `page=2…` → `21–25 de 25 · Página 2 de 2` |
+| E | technician | 25 own rows of 29 on the device; no `technicianId` |
+| F | admin | 29 rows, both technicians, one request without `technicianId`; VER HISTORIAL COMPLETO → general history with the device chip, one request with the same `deviceId` |
+| G | realtime | with the detail of another device open: presence Online → Offline when its socket closed; on the device of the `CONNECTING` session, a device close → no live state, the history re-read by itself with the new row (*No llegó a conectarse*, *Dispositivo*) |
+| H | navigation | PANEL → detail → VER DETALLE (no network request) → CERRAR → detail → VOLVER AL PANEL; HISTORIAL → PANEL returns to the detail with its scroll and **no** request |
+| I | responsive | 1920 px two columns with table; 420 px (same-origin iframe, the window being maximized): stacked, cards, wrapped pagination, no overflow |
+
+Unnamed device: *Sin nombre asignado* and *No informado/a* for every missing
+field. No application error in the console (only the dev server's `dwds` debug
+client reconnect notices); no token, password, SDP or ICE in any log. Final
+state: 32 `CLOSED`, 0 `ACTIVE`, 0 `CONNECTING`; every temporary process stopped
+and the isolated backend, database and scripts deleted.
 
 ## Validation in Chrome (2026-12-09)
 

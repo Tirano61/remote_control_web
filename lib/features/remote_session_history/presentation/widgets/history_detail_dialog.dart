@@ -11,11 +11,13 @@ import 'history_results.dart';
 /// action reaches the session itself.
 class HistoryDetailActions {
   const HistoryDetailActions({
-    required this.onFilterByDevice,
+    this.onFilterByDevice,
     this.onFilterByTechnician,
   });
 
-  final ValueChanged<RemoteSessionHistoryEntry> onFilterByDevice;
+  /// `null` where the history is already that of one device — the device
+  /// detail — and the action would lead nowhere new.
+  final ValueChanged<RemoteSessionHistoryEntry>? onFilterByDevice;
 
   /// `admin` only.
   final ValueChanged<RemoteSessionHistoryEntry>? onFilterByTechnician;
@@ -64,6 +66,7 @@ class HistoryDetailDialog extends StatelessWidget {
     String when(DateTime? value, String missing) =>
         value == null ? missing : historyPreciseDateTimeLabel(calendar, value);
 
+    final onFilterByDevice = actions.onFilterByDevice;
     final onFilterByTechnician = actions.onFilterByTechnician;
 
     return Dialog(
@@ -190,15 +193,16 @@ class HistoryDetailDialog extends StatelessWidget {
                 spacing: 8,
                 runSpacing: 8,
                 children: [
-                  TextButton.icon(
-                    key: const Key('history_detail_filter_device'),
-                    onPressed: () {
-                      Navigator.of(context).pop();
-                      actions.onFilterByDevice(entry);
-                    },
-                    icon: const Icon(Icons.tablet_android, size: 18),
-                    label: const Text('VER ASISTENCIAS DE ESTE DISPOSITIVO'),
-                  ),
+                  if (onFilterByDevice != null)
+                    TextButton.icon(
+                      key: const Key('history_detail_filter_device'),
+                      onPressed: () {
+                        Navigator.of(context).pop();
+                        onFilterByDevice(entry);
+                      },
+                      icon: const Icon(Icons.tablet_android, size: 18),
+                      label: const Text('VER ASISTENCIAS DE ESTE DISPOSITIVO'),
+                    ),
                   if (onFilterByTechnician != null)
                     TextButton.icon(
                       key: const Key('history_detail_filter_technician'),
