@@ -1,11 +1,9 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../core/presentation/widgets/presence_indicator.dart';
-import '../../../../features/remote_session/presentation/widgets/start_assistance_button.dart';
-import '../../../../features/support/presentation/bloc/support_requests/support_requests_bloc.dart';
 import '../device_board_entry.dart';
 import 'activity_summary_bar.dart';
+import 'device_assistance_widgets.dart';
 
 /// One device of the board.
 ///
@@ -13,12 +11,17 @@ import 'activity_summary_bar.dart';
 /// console already had — take the request, start the assistance the tablet
 /// accepted, look at the open assistance — dispatched to the BLoC that owns
 /// it; nothing here can start an assistance the user did not authorise.
+///
+/// Tapping the row — anywhere but on its action button — or its VER FICHA
+/// button opens the device detail. The action keeps its own tap, so opening the
+/// detail never takes a request or starts an assistance.
 class DeviceBoardTile extends StatelessWidget {
   const DeviceBoardTile({
     required this.entry,
     required this.isAssistanceKnown,
     required this.assigningRequestId,
     required this.onViewAssistance,
+    this.onOpenDetail,
     super.key,
   });
 
@@ -32,6 +35,9 @@ class DeviceBoardTile extends StatelessWidget {
   final String? assigningRequestId;
 
   final VoidCallback onViewAssistance;
+
+  /// Opens the detail of this device. `null` leaves the row inert.
+  final VoidCallback? onOpenDetail;
 
   /// Below this width the row stacks its parts instead of lining them up.
   static const double compactBreakpoint = 620;
@@ -55,10 +61,24 @@ class DeviceBoardTile extends StatelessWidget {
     ].where((part) => part.trim().isNotEmpty).join(' · ');
 
     final badge = isAssistanceKnown || entry.hasLiveSession
-        ? _AssistanceBadge(entry: entry)
+        ? DeviceAssistanceBadge(entry: entry)
         : null;
-    final action = _action(context);
-    final note = _note();
+    final action = DeviceEntryActionButton.hasAction(entry)
+        ? DeviceEntryActionButton(
+            entry: entry,
+            assigningRequestId: assigningRequestId,
+            onViewAssistance: onViewAssistance,
+          )
+        : null;
+    final note = deviceAssistanceNote(entry);
+    final openDetail = onOpenDetail == null
+        ? null
+        : IconButton(
+            key: ValueKey('device_open_detail_${device.id}'),
+            tooltip: 'Ver ficha del dispositivo',
+            onPressed: onOpenDetail,
+            icon: const Icon(Icons.chevron_right),
+          );
 
     final identity = Row(
       children: [
@@ -152,36 +172,50 @@ class DeviceBoardTile extends StatelessWidget {
         // The coloured strip says at a glance: in assistance, online, offline.
         child: Stack(
           children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(18, 12, 14, 12),
-              child: LayoutBuilder(
-                builder: (context, constraints) {
-                  if (constraints.maxWidth < compactBreakpoint) {
-                    return Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        identity,
-                        const SizedBox(height: 10),
-                        status,
-                        if (action != null) ...[
+            InkWell(
+              key: ValueKey('device_board_tile_tap_${device.id}'),
+              onTap: onOpenDetail,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(18, 12, 14, 12),
+                child: LayoutBuilder(
+                  builder: (context, constraints) {
+                    if (constraints.maxWidth < compactBreakpoint) {
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          identity,
                           const SizedBox(height: 10),
+                          status,
+                          if (action != null || openDetail != null) ...[
+                            const SizedBox(height: 10),
+                            Row(
+                              children: [
+                                if (action != null) Flexible(child: action),
+                                const Spacer(),
+                                ?openDetail,
+                              ],
+                            ),
+                          ],
+                        ],
+                      );
+                    }
+                    return Row(
+                      children: [
+                        Expanded(flex: 5, child: identity),
+                        const SizedBox(width: 12),
+                        Expanded(flex: 4, child: status),
+                        if (action != null) ...[
+                          const SizedBox(width: 12),
                           action,
+                        ],
+                        if (openDetail != null) ...[
+                          const SizedBox(width: 4),
+                          openDetail,
                         ],
                       ],
                     );
-                  }
-                  return Row(
-                    children: [
-                      Expanded(flex: 5, child: identity),
-                      const SizedBox(width: 12),
-                      Expanded(flex: 4, child: status),
-                      if (action != null) ...[
-                        const SizedBox(width: 12),
-                        action,
-                      ],
-                    ],
-                  );
-                },
+                  },
+                ),
               ),
             ),
             Positioned(
@@ -197,66 +231,10 @@ class DeviceBoardTile extends StatelessWidget {
     );
   }
 
-  Widget? _action(BuildContext context) {
-    final request = entry.request;
-    switch (entry.action) {
-      case DeviceBoardAction.none:
-        return null;
-      case DeviceBoardAction.viewAssistance:
-        return OutlinedButton.icon(
-          key: ValueKey('board_view_assistance_${entry.id}'),
-          onPressed: onViewAssistance,
-          icon: const Icon(Icons.visibility_outlined, size: 18),
-          label: const Text('VER ASISTENCIA'),
-        );
-      case DeviceBoardAction.startAssistance:
-        if (request == null) return null;
-        return StartAssistanceButton(
-          supportRequestId: request.id,
-          keyPrefix: 'board_start_assistance_',
-          padding: EdgeInsets.zero,
-        );
-      case DeviceBoardAction.takeRequest:
-        if (request == null) return null;
-        final isAssigning = assigningRequestId == request.id;
-        final canPress = entry.canTakeRequest && assigningRequestId == null;
-        return FilledButton.icon(
-          key: ValueKey('board_assign_button_${request.id}'),
-          onPressed: canPress
-              ? () => context.read<SupportRequestsBloc>().add(
-                  SupportRequestAssignRequested(request.id),
-                )
-              : null,
-          icon: isAssigning
-              ? const SizedBox(
-                  width: 16,
-                  height: 16,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                )
-              : const Icon(Icons.support_agent, size: 18),
-          label: const Text('TOMAR SOLICITUD'),
-        );
-    }
-  }
-
-  String? _note() => switch (entry.assistance) {
-    DeviceAssistance.waiting when !entry.isOnline =>
-      'Desconectado: la solicitud no puede tomarse hasta que vuelva.',
-    DeviceAssistance.assignedToMe =>
-      'Esperando que el usuario acepte en la tablet.',
-    DeviceAssistance.acceptedByMe when entry.blockedByOwnSession =>
-      'Finaliza tu asistencia actual para iniciar esta.',
-    DeviceAssistance.withOtherTechnician =>
-      'Atendida por ${entry.request?.technician?.name ?? 'otro técnico'}.',
-    DeviceAssistance.unverified =>
-      'No se pudo confirmar la asistencia con el servidor.',
-    _ => null,
-  };
-
   String _semanticLabel() {
     final device = entry.device;
     final presence = entry.isOnline ? 'conectado' : 'desconectado';
-    final assistance = _AssistanceBadge.labelOf(entry);
+    final assistance = deviceAssistanceLabel(entry);
     return [
       device.displayName,
       'ID ${device.publicId}',
@@ -286,97 +264,4 @@ class _DeviceAvatar extends StatelessWidget {
       color: isOnline ? accent : Theme.of(context).colorScheme.onSurfaceVariant,
     ),
   );
-}
-
-/// What the console knows about the assistance of the device.
-///
-/// "EN ASISTENCIA" is reserved for the technician's own session once the
-/// backend confirmed it `ACTIVE`. A request held by someone else is not called
-/// an assistance: the backend does not expose other technicians' sessions, and
-/// `ACCEPTED` does not imply one exists.
-class _AssistanceBadge extends StatelessWidget {
-  const _AssistanceBadge({required this.entry});
-
-  final DeviceBoardEntry entry;
-
-  static String? labelOf(DeviceBoardEntry entry) => switch (entry.assistance) {
-    DeviceAssistance.none => null,
-    DeviceAssistance.waiting => 'SOLICITA ASISTENCIA',
-    DeviceAssistance.assignedToMe => 'ESPERANDO AL USUARIO',
-    DeviceAssistance.acceptedByMe => 'AUTORIZADA',
-    DeviceAssistance.withOtherTechnician => 'CON OTRO TÉCNICO',
-    DeviceAssistance.connecting => 'CONECTANDO',
-    DeviceAssistance.inAssistance => 'EN ASISTENCIA',
-    DeviceAssistance.unverified => 'SIN CONFIRMAR',
-  };
-
-  @override
-  Widget build(BuildContext context) {
-    final label = labelOf(entry);
-    if (label == null) return const SizedBox.shrink();
-
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final (background, foreground, icon) = switch (entry.assistance) {
-      DeviceAssistance.inAssistance => (
-        scheme.primary,
-        scheme.onPrimary,
-        Icons.screen_share,
-      ),
-      DeviceAssistance.connecting => (
-        scheme.primaryContainer,
-        scheme.onPrimaryContainer,
-        Icons.sync,
-      ),
-      DeviceAssistance.unverified => (
-        scheme.errorContainer,
-        scheme.onErrorContainer,
-        Icons.help_outline,
-      ),
-      DeviceAssistance.waiting => (
-        scheme.tertiaryContainer,
-        scheme.onTertiaryContainer,
-        Icons.front_hand_outlined,
-      ),
-      DeviceAssistance.acceptedByMe => (
-        scheme.secondaryContainer,
-        scheme.onSecondaryContainer,
-        Icons.verified_user_outlined,
-      ),
-      _ => (
-        scheme.surfaceContainerHighest,
-        scheme.onSurfaceVariant,
-        Icons.schedule,
-      ),
-    };
-
-    return Container(
-      key: ValueKey('device_assistance_badge_${entry.id}'),
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-      decoration: BoxDecoration(
-        color: background,
-        borderRadius: BorderRadius.circular(20),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 14, color: foreground),
-          const SizedBox(width: 6),
-          Flexible(
-            child: Text(
-              label,
-              maxLines: 1,
-              softWrap: false,
-              overflow: TextOverflow.ellipsis,
-              style: theme.textTheme.labelSmall?.copyWith(
-                color: foreground,
-                fontWeight: FontWeight.w700,
-                letterSpacing: 0.4,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
 }

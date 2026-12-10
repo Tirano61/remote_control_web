@@ -20,9 +20,14 @@ the title is narrow). It is not a router: both destinations are children of one
 DashboardPage (BLoCs, coordinator, socket)          ← unchanged lifetime
 └ _ConsoleScaffold
   └ IndexedStack
-    ├ 0 panel    assistance · summary · devices · requests
-    └ 1 history  built the first time HISTORIAL is pressed, then kept
+    ├ 0 panel          assistance · summary · devices · requests
+    ├ 1 history        built the first time HISTORIAL is pressed, then kept
+    └ 2 device detail  while a device is selected (WEB Prompt 31)
 ```
+
+From a device detail, **VER HISTORIAL COMPLETO** opens this history with the
+filters *that device, closed* and leaves the detail open behind: PANEL returns
+to it. See [Device detail](TECHNICIAN_DASHBOARD.md#device-detail-web-prompt-31).
 
 * The panel stays mounted while the history is shown: the assistance, its
   `RTCPeerConnection`, its video renderer, its `control` channel and the console
@@ -276,6 +281,28 @@ features/devices/domain/search      deviceMatchesText (shared with the board)
 Composition: `AppDependencies.remoteSessionHistoryRepository` (required) and
 `localCalendar` (defaults to the system zone); the BLoC is created per console
 by `createRemoteSessionHistoryBloc`, with `canFilterByTechnician = user.isAdmin`.
+
+## History of one device (WEB Prompt 31)
+
+The device detail reuses this feature with a second, short-lived
+`RemoteSessionHistoryBloc`, created by `createDeviceHistoryBloc` with
+`initialFilters: RemoteSessionHistoryFilters(device: …)`:
+
+* every request carries `deviceId` (internal UUID) and `status=CLOSED`; a
+  `tecnico` never sends `technicianId` (stripped from the initial filters too);
+* the scope is the backend's: own interventions for a `tecnico`, every
+  technician for an `admin`;
+* `DeviceHistorySection` shows results, backend pagination, errors and the
+  detail, with no filter bar and no way to widen the scope; `HistoryResults`
+  drops the device columns (`showDevice: false`) and switches to a table from
+  640 px; the detail dialog omits *Ver asistencias de este dispositivo*
+  (`HistoryDetailActions.onFilterByDevice` is optional);
+* its invalidations come from `ownSessionChanges(stream, initial: current)`, so
+  opening it during an assistance is not taken for a change;
+* it lives as long as the detail of that device: another device or leaving the
+  detail closes it. `close()` drops the invalidation subscription synchronously
+  and does not wait for its cancellation, so the bloc closes at once (this also
+  applies to the general history).
 
 ## Responsive
 

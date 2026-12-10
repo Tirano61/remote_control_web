@@ -116,7 +116,7 @@ class RemoteSessionHistorySection extends StatelessWidget {
                 ConsoleBanner(
                   key: const Key('history_refresh_failure'),
                   message:
-                      '${_failureMessage(state.refreshFailure!)} Se muestran '
+                      '${historyFailureMessage(state.refreshFailure!)} Se muestran '
                       'los resultados anteriores de esta misma consulta.',
                   isError: true,
                 ),
@@ -271,7 +271,7 @@ class _FailureView extends StatelessWidget {
     }
     return ConsoleErrorState(
       key: Key('history_failure_${failure.runtimeType}'),
-      message: _failureMessage(failure),
+      message: historyFailureMessage(failure),
       onRetry: onRetry,
     );
   }
@@ -315,8 +315,8 @@ class _OutOfRangeView extends StatelessWidget {
 }
 
 /// User-facing wording of a failure of the history, without any backend
-/// detail.
-String _failureMessage(Failure failure) => switch (failure) {
+/// detail. Shared by every screen that shows a history.
+String historyFailureMessage(Failure failure) => switch (failure) {
   TimeoutFailure() =>
     'El servidor tardó demasiado en responder. Puedes reintentarlo.',
   NetworkFailure() =>

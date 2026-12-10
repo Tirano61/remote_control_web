@@ -31,7 +31,16 @@ class OwnSessionChangeTracker {
 }
 
 /// One event per change of the technician's own session.
-Stream<Object?> ownSessionChanges(Stream<RemoteSessionState> states) {
+///
+/// [initial] is the state the listener starts from — the current state of the
+/// BLoC when a history is created after the console already knew its session.
+/// Without it, the first settled state would always look like a change, and a
+/// history opened during an assistance would read itself twice.
+Stream<Object?> ownSessionChanges(
+  Stream<RemoteSessionState> states, {
+  RemoteSessionState? initial,
+}) {
   final tracker = OwnSessionChangeTracker();
+  if (initial != null) tracker.observe(initial);
   return states.where(tracker.observe);
 }
