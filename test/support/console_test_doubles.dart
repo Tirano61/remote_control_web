@@ -134,8 +134,12 @@ class FakeDeviceRepository implements DeviceRepository {
     return Success(snapshot);
   }
 
+  /// `GET /devices/:id` calls. The console is expected to make none.
+  int loadDeviceCount = 0;
+
   @override
   Future<Result<Device>> loadDevice({required String id}) async {
+    loadDeviceCount++;
     final current = failure;
     if (current != null) return Failed(current);
     return Success(devices.firstWhere((device) => device.id == id));
