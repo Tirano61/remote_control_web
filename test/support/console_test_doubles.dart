@@ -234,6 +234,8 @@ Device buildDevice({
   String? appVersion = '1.0.0',
   bool isActive = true,
   bool isOnline = true,
+  DateTime? lastConnectedAt,
+  DateTime? lastDisconnectedAt,
 }) => Device(
   id: id,
   publicId: publicId,
@@ -246,6 +248,8 @@ Device buildDevice({
   isOnline: isOnline,
   createdAt: DateTime.utc(2026, 3, 11, 9, 14, 2),
   updatedAt: DateTime.utc(2026, 3, 11, 9, 20, 31),
+  lastConnectedAt: lastConnectedAt,
+  lastDisconnectedAt: lastDisconnectedAt,
 );
 
 SupportDevice buildSupportDevice({
