@@ -73,7 +73,7 @@ open, HISTORIAL leaves it open behind, and PANEL brings it back as it was.
 | Disabled device | `Device.isActive` | shown with a block icon |
 | Request per device | `GET /support-requests` (whole list) | active = `WAITING`, `ASSIGNED`, `ACCEPTED`. At most one per device |
 | Own live session | `GET /remote-sessions/current` | only the session of the signed-in technician |
-| Last connection | — | **not provided by the backend**, so it is not shown |
+| Last connection, last detected disconnection | `Device.lastConnectedAt`, `Device.lastDisconnectedAt` of `GET /devices` | since WEB Prompt 32 (BACKEND Prompt 40); history only, never presence — see [Presence timestamps](#presence-timestamps-web-prompt-32) |
 
 The board makes **no request of its own**. It reuses the three reads the console
 already did before this prompt. Search and filters work on that list in memory.
@@ -202,8 +202,10 @@ lib/app/console/device_board/          composition layer: it combines features
 
 ## Backend limitations / pending contracts
 
-1. **Last connection.** No `lastSeenAt` or similar field exists, so it is not
-   shown. `updatedAt` is not a last connection.
+1. **Last connection.** Solved by BACKEND Prompt 40: `lastConnectedAt` and
+   `lastDisconnectedAt` are shown since WEB Prompt 32. There is still no "last
+   seen" while a device is online (the backend does not write on heartbeats),
+   and `updatedAt` is still not a connection time.
 2. **Other technicians' sessions.** Only `GET /remote-sessions/current` (my own)
    exists. A global *asistencias activas* figure or an *en asistencia con otro
    técnico* state would need a new endpoint.
@@ -281,8 +283,10 @@ GET /remote-sessions/history?deviceId=… ◄─ RemoteSessionHistoryBloc (one p
   not the id the user reads). A `null` field reads *Sin nombre asignado*,
   *No informado* or *No informada*; nothing is guessed.
 * **`updatedAt` is not a last connection.** It is labelled *Última modificación
-  del registro — no indica conexión ni actividad*. *Última conexión* is shown as
-  *No disponible: el servidor no registra cuándo se conectó por última vez*.
+  del registro — no indica conexión ni actividad*. Until WEB Prompt 32
+  *Última conexión* read *No disponible*; it now shows `lastConnectedAt`, next
+  to *Última desconexión detectada* (`lastDisconnectedAt`) — see
+  [Presence timestamps](#presence-timestamps-web-prompt-32).
 
 ### States
 
@@ -371,7 +375,7 @@ DESHABILITADO and without any action as soon as the board re-reads.
 
 ### Limitations
 
-* No last-connection timestamp in the contract: it cannot be shown.
+* ~~No last-connection timestamp in the contract~~ — shown since WEB Prompt 32.
 * No other technicians' live sessions: an `admin` sees *CON OTRO TÉCNICO* from
   the request, not a session.
 * The detail's history lists `CLOSED` sessions only; the live one is the status
@@ -419,6 +423,166 @@ field. No application error in the console (only the dev server's `dwds` debug
 client reconnect notices); no token, password, SDP or ICE in any log. Final
 state: 32 `CLOSED`, 0 `ACTIVE`, 0 `CONNECTING`; every temporary process stopped
 and the isolated backend, database and scripts deleted.
+
+## Presence timestamps (WEB Prompt 32)
+
+### Contract
+
+BACKEND Prompt 40 added two fields to every device object of `POST /devices`,
+`GET /devices`, `GET /devices/:id` and `PATCH /devices/:id` — see
+[ENDPOINTS.md → Presence timestamps](backend/ENDPOINTS.md#presence-timestamps):
+
+| Field | Type | Meaning |
+|---|---|---|
+| `lastConnectedAt` | ISO 8601 UTC or `null` | last authenticated `/devices` socket the backend **accepted**. A second simultaneous socket moves it too, so it is not "connected since" |
+| `lastDisconnectedAt` | ISO 8601 UTC or `null` | instant the backend **detected** that the device's last socket went away (`ONLINE -> OFFLINE`). Detection, not the drop |
+
+Both are persisted, survive a backend restart and only move forward. Clients
+cannot write them. The device block embedded in support requests and remote
+sessions does not carry them, and the console does not need it to.
+
+### Model
+
+* `Device.lastConnectedAt` / `Device.lastDisconnectedAt` (`DateTime?`, UTC as
+  sent). `DeviceDto` reads them like `createdAt`: absent, `null` or unreadable
+  is `null`, never an error, so the device list survives a backend that does
+  not send them.
+* They are part of `Device`'s equality: a refresh that only moves a date
+  rebuilds the board and the detail.
+* `updatedAt` keeps its meaning (last change of the record) and is never used
+  as a connection time.
+* **Presence is still `isOnline` only.** Nothing compares the dates to decide
+  ONLINE / OFFLINE, and nothing enables or disables an action from them
+  (`DeviceBoardEntry.canTakeRequest` reads `isOnline`, as before).
+
+### How they are read
+
+`DevicePresenceRecord.of(device)` (`app/console/device_board/device_presence_timestamps.dart`)
+follows the contract's table, with `isOnline` first:
+
+| `isOnline` | Dates | Record | Row (panel) |
+|---|---|---|---|
+| `true` | any | `online` | *Última conexión: 10/12/2026 09:35* (or *No disponible*) |
+| `false` | both `null` | `none` | *Última conexión: No disponible* |
+| `false` | `lastDisconnectedAt >= lastConnectedAt`, or only the disconnection | `offlineEndRecorded` | *Última desconexión detectada: 10/12/2026 10:02* |
+| `false` | `lastDisconnectedAt` `null` or older than `lastConnectedAt` | `offlineEndNotRecorded` | *Última conexión: 10/12/2026 09:35 · desconexión no registrada* |
+
+`none` is worded "no records", never "never connected": devices created before
+BACKEND Prompt 40 start with `null` even if they connected earlier.
+
+### Display
+
+* **Format:** `dd/MM/yyyy HH:mm`, e.g. `10/12/2026 09:35`, on the browser's
+  local clock. `presenceTimestampLabel` uses the console's `LocalCalendar`
+  (`SystemLocalCalendar` = `DateTime.toLocal()` in production, a pinned zone in
+  tests) and the very formatter of *Registrado* and *Última modificación*
+  (`historyDateTimeLabel`), so the board and the detail cannot format a date
+  differently. The raw ISO string is never shown. Missing: *No disponible*.
+* **No relative time** ("hace 5 minutos"): a fixed date needs no timer.
+* **Board row:** one secondary line under the public id (history icon, small,
+  muted, at most two lines). Online rows show the last connection, offline rows
+  the detected disconnection; its tooltip gives both dates. Name, public id,
+  presence, assistance and action keep their place; the row grows by one short
+  line. The line is also part of the row's semantics label. Dates are not a
+  search field and do not affect the filters.
+* **Detail:** *DATOS DEL DISPOSITIVO* shows *Última conexión* and *Última
+  desconexión detectada* (between *Registrado* and *Última modificación del
+  registro*), each with a note. *ESTADO ACTUAL* keeps the presence as its own
+  element. While online, an earlier disconnection stays visible and is noted
+  *Desconexión anterior: el dispositivo está conectado ahora*; an offline
+  disconnection is noted as the detection time; after a crash an older
+  disconnection is noted *Anterior a la última conexión…*. When the detail
+  shows a device that is no longer current (it left the list, or the list could
+  not be read), the notes say nothing about "now".
+
+### Realtime
+
+Unchanged flow, nothing added:
+
+```text
+backend: presence change ─► device:presence-updated {deviceId}
+web:     coordinator ─► DevicesRefreshRequested ─► GET /devices (coalesced, in order)
+         DeviceDto (with the dates) ─► DevicesBloc ─► DeviceBoardCubit ─► board
+                                                                       └► DeviceDetailCubit ─► detail
+```
+
+The backend answers that GET with the timestamp of the transition it announced.
+A second simultaneous socket moves `lastConnectedAt` without any event; the
+console shows it at its next reload (see [REALTIME.md](REALTIME.md#presence-timestamps-web-prompt-32)).
+
+### Limitations
+
+* `lastDisconnectedAt` is when the backend **noticed**: a silent network loss is
+  detected by the heartbeat, up to `pingInterval + pingTimeout` later.
+* If the backend process ends without closing its sockets (crash, `kill`, or a
+  signal: the production entry point has no shutdown hooks), no
+  `lastDisconnectedAt` is written for the devices that were connected; the row
+  then says *desconexión no registrada*. Only an orderly `app.close()` records
+  them. The client never invents a time.
+* A second socket's `lastConnectedAt` waits for the next reload (no event).
+* No "last seen" while online, and no reason for a disconnection (network,
+  deactivation, re-enrollment): the backend stores neither.
+* Minutes on screen: two transitions in the same minute read the same.
+* Single backend instance assumed, as for `isOnline`.
+
+### Compatibility
+
+A backend without BACKEND Prompt 40 omits both fields: every device reads
+*No disponible* in the row and the detail, and presence, filters, search and
+actions are exactly as before. Checked against the real previous backend
+(`e2d356e`) in Chrome.
+
+### Files
+
+```text
+features/devices/domain/entities/device.dart              two fields, in props
+features/devices/data/models/device_dto.dart              optional parsing
+app/console/device_board/device_presence_timestamps.dart  record, labels, notes, formatter
+app/console/device_board/widgets/device_board_tile.dart   secondary line + tooltip
+app/console/device_board/widgets/device_board_section.dart  LocalCalendar to the rows
+app/console/device_detail/widgets/device_detail_view.dart   two fields with notes
+app/console/dashboard_page.dart                           passes the calendar
+```
+
+### Tests
+
+| File | Tests | Covers |
+|---|---|---|
+| `test/features/devices/data/devices_contract_test.dart` | +7 | documented bodies with both dates (verbatim), `null`s of `POST /devices`, absent fields (old contract), one field only, unreadable values, equality on a date change, `GET /devices/:id` |
+| `test/app/console/device_board/device_presence_timestamps_test.dart` | 22 | format, UTC → local (day change, +05:30, DST, system zone), *No disponible*, shared formatter, records, summaries and notes, a tablet through first connection / disconnection / reconnection / second socket / old socket closed / crash / orderly stop, no authority from dates |
+| `test/app/console/device_presence_timestamps_widget_test.dart` | 18 | whole console: never connected, online, offline, crash, old contract, `device:presence-updated` (one GET per event, history not re-read), second socket without event or polling, late answer, temporary REST error, quick switch between details, device leaving the list, 1920 / 1000 / 420 px, actions, filters, search, history, no extra REST (`GET /devices/:id` never called, 30 s idle without requests) |
+| `test/app/console/device_detail_widget_test.dart` | changed | test 5 reads the two new fields instead of the provisional one |
+
+`flutter test`: 2347 passed. The tests of WEB Prompts 23–31 are unchanged and
+pass.
+
+### Validation in Chrome (WEB Prompt 32, 2026-12-11)
+
+Isolated environment, nothing shared touched (no Neon, nothing on `:3000`, no
+tablet). `remote_control_backend` `main` `a7f164b` exported with `git archive`,
+its own `npm ci`, on `127.0.0.1:3200` (heartbeat 5 s / 5 s), over a new
+disposable embedded PostgreSQL 17.12 on `127.0.0.1:55433`. This branch built
+with `--dart-define=BACKEND_BASE_URL=http://127.0.0.1:3200`, served on
+`127.0.0.1:5173`. A temporary admin; three devices (one created empty, two
+enrolled) driven by real Socket.IO clients on `/devices`. Requests counted with
+the browser's Resource Timing API.
+
+| | Scenario | Seen |
+|---|---|---|
+| A | never connected | row *Última conexión: No disponible*; detail both *No disponible*, "ninguna conexión / desconexión" |
+| B | first connection | with the detail open, without reload: *Online*, *Última conexión 11/12/2026 19:54* (22:54:47Z), disconnection *No disponible*; one `GET /devices` + one `GET /support-requests`, history not re-read |
+| C | disconnection | *Offline*, *Última desconexión detectada 11/12/2026 19:54* with the detection note; one GET pair |
+| D | reconnection | row *Online*, *Última conexión: 11/12/2026 19:56*; tooltip keeps the disconnection of 19:54 |
+| E | two sockets | second socket, then the first one closed: REST kept `lastDisconnectedAt` unchanged and the device ONLINE; the console made **no** request and kept 19:56; ACTUALIZAR (one `GET /devices`) → 19:57. Closing the last socket → *Última desconexión detectada 19:57* |
+| F | restarts | backend killed with a device connected: after restart the dates of the other device persisted, that device read *Offline · Última conexión 19:58 · desconexión no registrada*, detail *No quedó registrado cuándo terminó…*. Reconnected, then orderly `app.close()` (a harness calling it; the production entry point has no shutdown hook) and restart: *Última desconexión detectada 19:59* recorded and persisted |
+| G | board and detail | same dates in both for every device and step |
+| H | responsive | 1920 px window: one line per row, two-column detail. 420 px (same-origin iframe, the window being maximized): the line wraps to two lines, the detail stacks, no overflow |
+| I | old contract | the previous backend `e2d356e` on its own disposable database: `GET /devices` without either field; rows and detail *No disponible*, presence Online → Offline in realtime as before |
+
+No application error in the console and no token, password, SDP or ICE in it.
+Final state: every temporary process stopped (backends, simulators, static
+server, PostgreSQL via `pg_ctl`), the isolated backend, databases and scripts
+deleted.
 
 ## Validation in Chrome (2026-12-09)
 

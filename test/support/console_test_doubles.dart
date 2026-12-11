@@ -134,8 +134,12 @@ class FakeDeviceRepository implements DeviceRepository {
     return Success(snapshot);
   }
 
+  /// `GET /devices/:id` calls. The console is expected to make none.
+  int loadDeviceCount = 0;
+
   @override
   Future<Result<Device>> loadDevice({required String id}) async {
+    loadDeviceCount++;
     final current = failure;
     if (current != null) return Failed(current);
     return Success(devices.firstWhere((device) => device.id == id));
@@ -234,6 +238,8 @@ Device buildDevice({
   String? appVersion = '1.0.0',
   bool isActive = true,
   bool isOnline = true,
+  DateTime? lastConnectedAt,
+  DateTime? lastDisconnectedAt,
 }) => Device(
   id: id,
   publicId: publicId,
@@ -246,6 +252,8 @@ Device buildDevice({
   isOnline: isOnline,
   createdAt: DateTime.utc(2026, 3, 11, 9, 14, 2),
   updatedAt: DateTime.utc(2026, 3, 11, 9, 20, 31),
+  lastConnectedAt: lastConnectedAt,
+  lastDisconnectedAt: lastDisconnectedAt,
 );
 
 SupportDevice buildSupportDevice({

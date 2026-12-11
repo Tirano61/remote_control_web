@@ -350,8 +350,10 @@ void main() {
       expect(fieldValue(tester, 'android'), 'No informada');
       expect(fieldValue(tester, 'app_version'), 'No informada');
       expect(fieldValue(tester, 'internal_id'), deviceId);
-      // `updatedAt` is never presented as the last connection.
-      expect(fieldValue(tester, 'last_seen'), 'No disponible');
+      // `updatedAt` is never presented as the last connection: without
+      // presence timestamps they read "No disponible", not the record change.
+      expect(fieldValue(tester, 'last_connected'), 'No disponible');
+      expect(fieldValue(tester, 'last_disconnected'), 'No disponible');
       expect(fieldValue(tester, 'updated_at'), '11/03/2026 06:20');
       expect(
         inDetail(find.textContaining('no indica conexión ni actividad')),
