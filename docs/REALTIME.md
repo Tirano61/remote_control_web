@@ -70,6 +70,27 @@ shared, that the accessibility service is enabled, that an assistance was
 accepted, or that a WebRTC session or the `control` channel is up. A tablet can
 be Online and not share anything.
 
+### Presence timestamps (WEB Prompt 32)
+
+`lastConnectedAt` and `lastDisconnectedAt` (BACKEND Prompt 40) travel in the
+same `GET /devices` the event already triggers. Nothing was added on the
+socket side: no listener, no event, no polling, no second source. The backend
+answers that GET with the timestamp of the transition it just announced, so the
+board and the device detail show the new date in the same rebuild as the new
+presence. The coalescing below also protects the dates: an older answer can
+never replace a newer one.
+
+One consequence of the contract, not of the client: a **second simultaneous
+socket** of a device that was already online moves `lastConnectedAt` but emits
+no `device:presence-updated` (presence did not change), and closing the older
+of two sockets writes and emits nothing. The console keeps the date it read
+until the next reload — another presence event, a socket reconnection or
+ACTUALIZAR. Checked in Chrome: neither step produced any request, and
+ACTUALIZAR brought the new date. Polling to catch it is deliberately not done.
+
+What the dates mean and how they are shown is in
+[TECHNICIAN_DASHBOARD.md](TECHNICIAN_DASHBOARD.md#presence-timestamps-web-prompt-32).
+
 ## Refreshes in flight
 
 Both `DevicesBloc` and `SupportRequestsBloc` apply the same policy:
