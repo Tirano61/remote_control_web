@@ -35,6 +35,10 @@ class DeviceDto {
       appVersion: _optionalString(json['appVersion']),
       createdAt: _optionalDate(json['createdAt']),
       updatedAt: _optionalDate(json['updatedAt']),
+      // BACKEND Prompt 40. Optional on purpose: a backend that predates them
+      // omits both, and the device is still listed.
+      lastConnectedAt: _optionalDate(json['lastConnectedAt']),
+      lastDisconnectedAt: _optionalDate(json['lastDisconnectedAt']),
     );
   }
 
@@ -43,6 +47,11 @@ class DeviceDto {
 
   static String? _optionalString(dynamic value) => value is String ? value : null;
 
+  /// An ISO 8601 date, or `null` when it is absent, `null` or unreadable.
+  ///
+  /// Dates are descriptive: a bad one is shown as unknown rather than making
+  /// the whole device list unreadable. The instant is kept as sent (UTC);
+  /// converting it to local time is the presentation's job.
   static DateTime? _optionalDate(dynamic value) =>
       value is String ? DateTime.tryParse(value) : null;
 }

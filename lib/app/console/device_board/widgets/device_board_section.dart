@@ -4,6 +4,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../../../core/presentation/widgets/console_feedback.dart';
 import '../../../../core/presentation/widgets/console_section.dart';
 import '../../../../features/devices/presentation/bloc/devices/devices_bloc.dart';
+import '../../../../features/remote_session_history/domain/time/local_calendar.dart';
 import '../device_board_cubit.dart';
 import '../device_board_query.dart';
 import 'device_board_tile.dart';
@@ -16,10 +17,15 @@ import 'device_board_tile.dart';
 /// from each row, the actions that already existed.
 class DeviceBoardSection extends StatelessWidget {
   const DeviceBoardSection({
+    required this.calendar,
     required this.onViewAssistance,
     this.onOpenDetail,
     super.key,
   });
+
+  /// The technician's clock, shared with the device detail so both show the
+  /// presence timestamps the same way.
+  final LocalCalendar calendar;
 
   /// Brings the open assistance into view.
   final VoidCallback onViewAssistance;
@@ -55,6 +61,7 @@ class DeviceBoardSection extends StatelessWidget {
             ),
             DeviceBoardStatus.loaded => _Board(
               state: state,
+              calendar: calendar,
               onViewAssistance: onViewAssistance,
               onOpenDetail: onOpenDetail,
             ),
@@ -75,11 +82,13 @@ class DeviceBoardSection extends StatelessWidget {
 class _Board extends StatelessWidget {
   const _Board({
     required this.state,
+    required this.calendar,
     required this.onViewAssistance,
     required this.onOpenDetail,
   });
 
   final DeviceBoardState state;
+  final LocalCalendar calendar;
   final VoidCallback onViewAssistance;
   final ValueChanged<String>? onOpenDetail;
 
@@ -131,6 +140,7 @@ class _Board extends StatelessWidget {
               DeviceBoardTile(
                 key: ValueKey('device_board_entry_${entry.id}'),
                 entry: entry,
+                calendar: calendar,
                 isAssistanceKnown: state.isAssistanceKnown,
                 assigningRequestId: state.assigningRequestId,
                 onViewAssistance: onViewAssistance,

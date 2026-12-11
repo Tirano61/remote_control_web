@@ -17,6 +17,7 @@ import '../../../../features/remote_session_history/presentation/format/history_
 import '../../../../features/remote_session_history/presentation/widgets/device_history_section.dart';
 import '../../../../features/support/domain/entities/support_request.dart';
 import '../../device_board/device_board_entry.dart';
+import '../../device_board/device_presence_timestamps.dart';
 import '../../device_board/widgets/device_assistance_widgets.dart';
 import '../../live_assistance_notice.dart';
 import '../device_detail_cubit.dart';
@@ -225,7 +226,11 @@ class _DeviceContent extends StatelessWidget {
       now: now,
       onViewAssistance: onViewAssistance,
     );
-    final data = _DataSection(device: entry.device, calendar: calendar);
+    final data = _DataSection(
+      device: entry.device,
+      calendar: calendar,
+      isCurrent: state.isCurrent,
+    );
     // A `401` of this history ends the session, like every other list of the
     // console; a `403`, a `503` or a timeout stay inside the block.
     final history =
@@ -638,10 +643,18 @@ class _StatusRow extends StatelessWidget {
 
 /// Everything `GET /devices` says about the device, and nothing it does not.
 class _DataSection extends StatelessWidget {
-  const _DataSection({required this.device, required this.calendar});
+  const _DataSection({
+    required this.device,
+    required this.calendar,
+    required this.isCurrent,
+  });
 
   final Device device;
   final LocalCalendar calendar;
+
+  /// [device] is the row of the last `GET /devices`. Otherwise it is only the
+  /// last one seen, and nothing is said about its presence "now".
+  final bool isCurrent;
 
   @override
   Widget build(BuildContext context) {
@@ -649,6 +662,7 @@ class _DataSection extends StatelessWidget {
         value == null || value.trim().isEmpty ? missing : value.trim();
     final createdAt = device.createdAt;
     final updatedAt = device.updatedAt;
+    final record = isCurrent ? DevicePresenceRecord.of(device) : null;
 
     return ConsoleSection(
       key: const Key('device_detail_data'),
@@ -706,12 +720,21 @@ class _DataSection extends StatelessWidget {
                 : historyDateTimeLabel(calendar, createdAt),
             isMissing: createdAt == null,
           ),
-          const _DataField(
-            fieldKey: 'last_seen',
-            label: 'Última conexión',
-            value: 'No disponible',
-            note: 'El servidor no registra cuándo se conectó por última vez.',
-            isMissing: true,
+          // Persisted by the backend; independent of the presence shown in
+          // ESTADO ACTUAL, which they never override.
+          _DataField(
+            fieldKey: 'last_connected',
+            label: kLastConnectedLabel,
+            value: presenceTimestampLabel(calendar, device.lastConnectedAt),
+            note: lastConnectedNote(record, device),
+            isMissing: device.lastConnectedAt == null,
+          ),
+          _DataField(
+            fieldKey: 'last_disconnected',
+            label: kLastDisconnectedLabel,
+            value: presenceTimestampLabel(calendar, device.lastDisconnectedAt),
+            note: lastDisconnectedNote(record, device),
+            isMissing: device.lastDisconnectedAt == null,
           ),
           _DataField(
             fieldKey: 'updated_at',

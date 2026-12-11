@@ -21,12 +21,36 @@ const String devicesResponseBody = '''
     "appVersion": "1.0.0",
     "isActive": true,
     "isOnline": true,
+    "lastConnectedAt": "2026-03-12T07:58:41.512Z",
+    "lastDisconnectedAt": "2026-03-11T18:02:13.087Z",
     "createdAt": "2026-03-11T09:14:02.000Z",
     "updatedAt": "2026-03-11T09:20:31.000Z"
   }
 ]
 ''';
 
+/// `POST /devices` → Response 201 of the same document: both presence
+/// timestamps `null`, the device has never connected.
+const String createdDeviceResponseBody = '''
+{
+  "id": "550e8400-e29b-41d4-a716-446655440000",
+  "publicId": "384-729-142",
+  "name": "Tablet Tolva 01",
+  "manufacturer": "Samsung",
+  "model": "SM-X210",
+  "androidVersion": "14",
+  "appVersion": "1.0.0",
+  "isActive": true,
+  "isOnline": false,
+  "lastConnectedAt": null,
+  "lastDisconnectedAt": null,
+  "createdAt": "2026-03-11T09:14:02.000Z",
+  "updatedAt": "2026-03-11T09:14:02.000Z"
+}
+''';
+
+/// A device object as a backend older than BACKEND Prompt 40 sent it: no
+/// presence timestamps at all.
 const String deviceResponseBody = '''
 {
   "id": "550e8400-e29b-41d4-a716-446655440000",
@@ -97,6 +121,114 @@ void main() {
       expect(device.isOnline, isTrue);
       expect(device.createdAt, DateTime.parse('2026-03-11T09:14:02.000Z'));
       expect(device.updatedAt, DateTime.parse('2026-03-11T09:20:31.000Z'));
+      expect(
+        device.lastConnectedAt,
+        DateTime.parse('2026-03-12T07:58:41.512Z'),
+      );
+      expect(
+        device.lastDisconnectedAt,
+        DateTime.parse('2026-03-11T18:02:13.087Z'),
+      );
+    });
+
+    group('presence timestamps (BACKEND Prompt 40)', () {
+      test('1. both dates: the UTC instants sent, to the ms', () async {
+        final (:dataSource, adapter: _) = buildDataSource(
+          body: devicesResponseBody,
+        );
+
+        final device = (await dataSource.fetchDevices(token: 'jwt')).single;
+
+        expect(device.lastConnectedAt!.isUtc, isTrue);
+        expect(device.lastDisconnectedAt!.isUtc, isTrue);
+        expect(
+          device.lastConnectedAt,
+          DateTime.utc(2026, 3, 12, 7, 58, 41, 512),
+        );
+        expect(
+          device.lastDisconnectedAt,
+          DateTime.utc(2026, 3, 11, 18, 2, 13, 87),
+        );
+        // Presence stays the backend's `isOnline`, whatever the dates say:
+        // here the last disconnection is older than the last connection and
+        // the device is ONLINE; nothing is derived from that.
+        expect(device.isOnline, isTrue);
+        // updatedAt is not touched by them.
+        expect(device.updatedAt, DateTime.utc(2026, 3, 11, 9, 20, 31));
+      });
+
+      test('2. explicit nulls: a device that never connected', () async {
+        final (:dataSource, adapter: _) = buildDataSource(
+          body: '[$createdDeviceResponseBody]',
+        );
+
+        final device = (await dataSource.fetchDevices(token: 'jwt')).single;
+
+        expect(device.lastConnectedAt, isNull);
+        expect(device.lastDisconnectedAt, isNull);
+        expect(device.isOnline, isFalse);
+      });
+
+      test('3. absent fields: a backend older than the contract', () async {
+        final (:dataSource, adapter: _) = buildDataSource(
+          body: '[$deviceResponseBody]',
+        );
+
+        final device = (await dataSource.fetchDevices(token: 'jwt')).single;
+
+        // The row is still read; the dates are simply unknown.
+        expect(device.publicId, '384-729-142');
+        expect(device.lastConnectedAt, isNull);
+        expect(device.lastDisconnectedAt, isNull);
+        expect(device.updatedAt, DateTime.utc(2026, 3, 11, 9, 20, 31));
+      });
+
+      test('only one of them present', () async {
+        final (:dataSource, adapter: _) = buildDataSource(
+          body: '[{"id":"a","publicId":"111-222-333","isActive":true,'
+              '"isOnline":false,"lastConnectedAt":"2026-12-10T12:35:00.000Z",'
+              '"lastDisconnectedAt":null}]',
+        );
+
+        final device = (await dataSource.fetchDevices(token: 'jwt')).single;
+
+        expect(device.lastConnectedAt, DateTime.utc(2026, 12, 10, 12, 35));
+        // Not deduced from the other one: unknown stays unknown.
+        expect(device.lastDisconnectedAt, isNull);
+      });
+
+      test('an unreadable value is unknown, not a failed list', () async {
+        final (:dataSource, adapter: _) = buildDataSource(
+          body: '[{"id":"a","publicId":"111-222-333","isActive":true,'
+              '"isOnline":true,"lastConnectedAt":"ayer",'
+              '"lastDisconnectedAt":1765370100000}]',
+        );
+
+        final device = (await dataSource.fetchDevices(token: 'jwt')).single;
+
+        expect(device.isOnline, isTrue);
+        expect(device.lastConnectedAt, isNull);
+        expect(device.lastDisconnectedAt, isNull);
+      });
+
+      test('a change of either date is a different device value', () async {
+        // Equality drives every rebuild of the board and of the detail: a
+        // refresh that only moves a date must not be swallowed as "same".
+        final (:dataSource, adapter: _) = buildDataSource(
+          body: devicesResponseBody,
+        );
+        final before = (await dataSource.fetchDevices(token: 'jwt')).single;
+        final (dataSource: next, adapter: _) = buildDataSource(
+          body: devicesResponseBody.replaceFirst(
+            '2026-03-12T07:58:41.512Z',
+            '2026-03-12T08:10:00.000Z',
+          ),
+        );
+        final after = (await next.fetchDevices(token: 'jwt')).single;
+
+        expect(after, isNot(before));
+        expect(after.isOnline, before.isOnline);
+      });
     });
 
     test('accepts a device created with an empty body (null fields)', () async {
@@ -200,6 +332,23 @@ void main() {
       // isOnline is presence, isActive is the persisted administrative state.
       expect(device.isOnline, isFalse);
       expect(device.isActive, isTrue);
+    });
+
+    test('carries the presence timestamps like a list element', () async {
+      final (:dataSource, adapter: _) = buildDataSource(
+        body: devicesResponseBody.trim().substring(
+          1,
+          devicesResponseBody.trim().length - 1,
+        ),
+      );
+
+      final device = await dataSource.fetchDevice(id: 'x', token: 'jwt');
+
+      expect(device.lastConnectedAt, DateTime.utc(2026, 3, 12, 7, 58, 41, 512));
+      expect(
+        device.lastDisconnectedAt,
+        DateTime.utc(2026, 3, 11, 18, 2, 13, 87),
+      );
     });
 
     test('surfaces 404 for an unknown device', () async {

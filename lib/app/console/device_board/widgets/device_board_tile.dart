@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 
 import '../../../../core/presentation/widgets/presence_indicator.dart';
+import '../../../../features/remote_session_history/domain/time/local_calendar.dart';
 import '../device_board_entry.dart';
+import '../device_presence_timestamps.dart';
 import 'activity_summary_bar.dart';
 import 'device_assistance_widgets.dart';
 
@@ -15,9 +17,15 @@ import 'device_assistance_widgets.dart';
 /// Tapping the row — anywhere but on its action button — or its VER FICHA
 /// button opens the device detail. The action keeps its own tap, so opening the
 /// detail never takes a request or starts an assistance.
+///
+/// Under the public id, one short line gives the persisted presence timestamp
+/// that matters for the current presence (the last connection while online,
+/// the detected disconnection while offline); its tooltip gives both. It is
+/// history: it neither decides the presence nor enables an action.
 class DeviceBoardTile extends StatelessWidget {
   const DeviceBoardTile({
     required this.entry,
+    required this.calendar,
     required this.isAssistanceKnown,
     required this.assigningRequestId,
     required this.onViewAssistance,
@@ -26,6 +34,9 @@ class DeviceBoardTile extends StatelessWidget {
   });
 
   final DeviceBoardEntry entry;
+
+  /// The technician's clock, the same one the device detail uses.
+  final LocalCalendar calendar;
 
   /// Whether the support queue was read; otherwise the assistance badge is
   /// left out rather than guessed.
@@ -130,6 +141,12 @@ class DeviceBoardTile extends StatelessWidget {
                       ),
                     ),
                 ],
+              ),
+              const SizedBox(height: 2),
+              _PresenceHistoryLine(
+                key: ValueKey('device_presence_history_${device.id}'),
+                summary: devicePresenceSummary(calendar, device),
+                details: devicePresenceDetails(calendar, device),
               ),
               if (note != null)
                 Padding(
@@ -239,8 +256,47 @@ class DeviceBoardTile extends StatelessWidget {
       device.displayName,
       'ID ${device.publicId}',
       presence,
+      devicePresenceSummary(calendar, device),
       ?assistance,
     ].join(', ');
+  }
+}
+
+/// The presence timestamp of the row: small, muted, at most two lines.
+class _PresenceHistoryLine extends StatelessWidget {
+  const _PresenceHistoryLine({
+    required this.summary,
+    required this.details,
+    super.key,
+  });
+
+  final String summary;
+
+  /// Both timestamps, for the tooltip.
+  final String details;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final color = theme.colorScheme.onSurfaceVariant;
+    return Tooltip(
+      message: details,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.history, size: 14, color: color),
+          const SizedBox(width: 4),
+          Flexible(
+            child: Text(
+              summary,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.bodySmall?.copyWith(color: color),
+            ),
+          ),
+        ],
+      ),
+    );
   }
 }
 

@@ -18,6 +18,8 @@ class Device extends Equatable {
     this.appVersion,
     this.createdAt,
     this.updatedAt,
+    this.lastConnectedAt,
+    this.lastDisconnectedAt,
   });
 
   /// Internal UUID. This is the id used by every other endpoint.
@@ -43,7 +45,31 @@ class Device extends Equatable {
   final String? androidVersion;
   final String? appVersion;
   final DateTime? createdAt;
+
+  /// Last change of the device record. It does **not** move when the device
+  /// connects or disconnects: it is never a connection time.
   final DateTime? updatedAt;
+
+  /// The last time the backend accepted an authenticated `/devices` Socket.IO
+  /// connection of the device, as persisted by the backend.
+  ///
+  /// It also moves when a second socket is accepted while the device was
+  /// already ONLINE, so it is not "connected since". `null` when the backend
+  /// has no record — never connected since the field exists, or a backend
+  /// that does not send it yet.
+  final DateTime? lastConnectedAt;
+
+  /// The instant the backend **detected** that the device was left without
+  /// valid connections (ONLINE -> OFFLINE).
+  ///
+  /// Detection, not the drop itself: a silent network loss is noticed by the
+  /// heartbeat some seconds later. If the backend process ended without
+  /// closing its sockets, no value was written for that presence. `null` when
+  /// the backend has no record.
+  ///
+  /// Neither timestamp is presence: [isOnline] is, and nothing in the client
+  /// derives it from them.
+  final DateTime? lastDisconnectedAt;
 
   /// Name to show in lists, falling back to the readable id.
   String get displayName {
@@ -64,6 +90,8 @@ class Device extends Equatable {
     appVersion,
     createdAt,
     updatedAt,
+    lastConnectedAt,
+    lastDisconnectedAt,
   ];
 
   @override
