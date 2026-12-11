@@ -431,6 +431,7 @@ class _ConsoleScaffoldState extends State<_ConsoleScaffold> {
                   final board = KeyedSubtree(
                     key: _boardKey,
                     child: DeviceBoardSection(
+                      calendar: widget.calendar,
                       onViewAssistance: () => _reveal(_assistanceKey),
                       onOpenDetail: _openDeviceDetail,
                     ),
