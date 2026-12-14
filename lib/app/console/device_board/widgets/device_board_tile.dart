@@ -3,9 +3,11 @@ import 'package:flutter/material.dart';
 import '../../../../core/presentation/widgets/presence_indicator.dart';
 import '../../../../features/remote_session_history/domain/time/local_calendar.dart';
 import '../device_board_entry.dart';
+import '../device_diagnostics_presentation.dart';
 import '../device_presence_timestamps.dart';
 import 'activity_summary_bar.dart';
 import 'device_assistance_widgets.dart';
+import 'device_diagnostics_widgets.dart';
 
 /// One device of the board.
 ///
@@ -22,6 +24,13 @@ import 'device_assistance_widgets.dart';
 /// that matters for the current presence (the last connection while online,
 /// the detected disconnection while offline); its tooltip gives both. It is
 /// history: it neither decides the presence nor enables an action.
+///
+/// When the tablet published diagnostics, one more small line gives its
+/// battery, charging state and installed version — only the values known —
+/// and warns when the report is not recent. It sits under the presence on a
+/// wide row and last, after the action, on a narrow one — beside the detail
+/// button when there is no action: it is secondary information, and like the
+/// dates it enables nothing.
 class DeviceBoardTile extends StatelessWidget {
   const DeviceBoardTile({
     required this.entry,
@@ -30,6 +39,7 @@ class DeviceBoardTile extends StatelessWidget {
     required this.assigningRequestId,
     required this.onViewAssistance,
     this.onOpenDetail,
+    this.now,
     super.key,
   });
 
@@ -50,6 +60,10 @@ class DeviceBoardTile extends StatelessWidget {
   /// Opens the detail of this device. `null` leaves the row inert.
   final VoidCallback? onOpenDetail;
 
+  /// When the board was built, to measure the age of the diagnostics.
+  /// Defaults to the clock at build time.
+  final DateTime? now;
+
   /// Below this width the row stacks its parts instead of lining them up.
   static const double compactBreakpoint = 620;
 
@@ -58,6 +72,7 @@ class DeviceBoardTile extends StatelessWidget {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final device = entry.device;
+    final builtAt = now ?? DateTime.now();
     final accent = entry.hasLiveSession
         ? scheme.primary
         : entry.isOnline
@@ -175,9 +190,18 @@ class DeviceBoardTile extends StatelessWidget {
       ],
     );
 
+    final diagnostics = hasRowDiagnostics(device.diagnostics)
+        ? DeviceDiagnosticsRowSummary(
+            key: ValueKey('device_diagnostics_${device.id}'),
+            diagnostics: device.diagnostics!,
+            calendar: calendar,
+            now: builtAt,
+          )
+        : null;
+
     return Semantics(
       container: true,
-      label: _semanticLabel(),
+      label: _semanticLabel(builtAt),
       child: Container(
         key: ValueKey('device_board_tile_${device.id}'),
         margin: const EdgeInsets.only(bottom: 10),
@@ -197,6 +221,12 @@ class DeviceBoardTile extends StatelessWidget {
                 child: LayoutBuilder(
                   builder: (context, constraints) {
                     if (constraints.maxWidth < compactBreakpoint) {
+                      // Without an action, the diagnostics share the line of
+                      // the detail button instead of adding one below it.
+                      final diagnosticsBesideDetail =
+                          action == null &&
+                          openDetail != null &&
+                          diagnostics != null;
                       return Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
@@ -208,10 +238,18 @@ class DeviceBoardTile extends StatelessWidget {
                             Row(
                               children: [
                                 if (action != null) Flexible(child: action),
-                                const Spacer(),
+                                if (diagnosticsBesideDetail)
+                                  Expanded(child: diagnostics)
+                                else
+                                  const Spacer(),
                                 ?openDetail,
                               ],
                             ),
+                          ],
+                          if (diagnostics != null &&
+                              !diagnosticsBesideDetail) ...[
+                            const SizedBox(height: 8),
+                            diagnostics,
                           ],
                         ],
                       );
@@ -220,7 +258,20 @@ class DeviceBoardTile extends StatelessWidget {
                       children: [
                         Expanded(flex: 5, child: identity),
                         const SizedBox(width: 12),
-                        Expanded(flex: 4, child: status),
+                        Expanded(
+                          flex: 4,
+                          child: diagnostics == null
+                              ? status
+                              : Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    status,
+                                    const SizedBox(height: 6),
+                                    diagnostics,
+                                  ],
+                                ),
+                        ),
                         if (action != null) ...[
                           const SizedBox(width: 12),
                           action,
@@ -248,16 +299,18 @@ class DeviceBoardTile extends StatelessWidget {
     );
   }
 
-  String _semanticLabel() {
+  String _semanticLabel(DateTime builtAt) {
     final device = entry.device;
     final presence = entry.isOnline ? 'conectado' : 'desconectado';
     final assistance = deviceAssistanceLabel(entry);
+    final diagnostics = diagnosticsSemanticSummary(device.diagnostics, builtAt);
     return [
       device.displayName,
       'ID ${device.publicId}',
       presence,
       devicePresenceSummary(calendar, device),
       ?assistance,
+      ?diagnostics,
     ].join(', ');
   }
 }

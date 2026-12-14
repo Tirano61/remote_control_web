@@ -3,6 +3,7 @@ import 'package:remote_control_web/core/error/failure.dart';
 import 'package:remote_control_web/core/error/result.dart';
 import 'package:remote_control_web/features/devices/data/datasources/devices_remote_data_source.dart';
 import 'package:remote_control_web/features/devices/domain/entities/device.dart';
+import 'package:remote_control_web/features/devices/domain/entities/device_diagnostics.dart';
 import 'package:remote_control_web/features/devices/domain/repositories/device_repository.dart';
 import 'package:remote_control_web/features/support/data/datasources/support_remote_data_source.dart';
 import 'package:remote_control_web/features/support/domain/entities/support_device.dart';
@@ -240,6 +241,7 @@ Device buildDevice({
   bool isOnline = true,
   DateTime? lastConnectedAt,
   DateTime? lastDisconnectedAt,
+  DeviceDiagnostics? diagnostics,
 }) => Device(
   id: id,
   publicId: publicId,
@@ -254,6 +256,7 @@ Device buildDevice({
   updatedAt: DateTime.utc(2026, 3, 11, 9, 20, 31),
   lastConnectedAt: lastConnectedAt,
   lastDisconnectedAt: lastDisconnectedAt,
+  diagnostics: diagnostics,
 );
 
 SupportDevice buildSupportDevice({

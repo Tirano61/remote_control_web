@@ -1,5 +1,7 @@
 import 'package:equatable/equatable.dart';
 
+import 'device_diagnostics.dart';
+
 /// A device registered in the backend, as returned by `GET /devices`.
 ///
 /// Only the fields documented in `docs/backend/ENDPOINTS.md` are modelled.
@@ -20,6 +22,7 @@ class Device extends Equatable {
     this.updatedAt,
     this.lastConnectedAt,
     this.lastDisconnectedAt,
+    this.diagnostics,
   });
 
   /// Internal UUID. This is the id used by every other endpoint.
@@ -43,6 +46,10 @@ class Device extends Equatable {
   final String? manufacturer;
   final String? model;
   final String? androidVersion;
+
+  /// Version declared at activation (`POST /device-enrollment/activate`) or
+  /// edited by a technician. The tablet never verifies it: the version
+  /// actually installed is [DeviceDiagnostics.appVersion], when reported.
   final String? appVersion;
   final DateTime? createdAt;
 
@@ -71,6 +78,13 @@ class Device extends Equatable {
   /// derives it from them.
   final DateTime? lastDisconnectedAt;
 
+  /// The last diagnostics the tablet published (BACKEND Prompt 41).
+  ///
+  /// `null` when the backend has none: the tablet never published (its app
+  /// predates them, or it never got to), or the backend does not send the
+  /// field. Informative only — it is not presence and authorizes nothing.
+  final DeviceDiagnostics? diagnostics;
+
   /// Name to show in lists, falling back to the readable id.
   String get displayName {
     final value = name?.trim();
@@ -92,6 +106,7 @@ class Device extends Equatable {
     updatedAt,
     lastConnectedAt,
     lastDisconnectedAt,
+    diagnostics,
   ];
 
   @override

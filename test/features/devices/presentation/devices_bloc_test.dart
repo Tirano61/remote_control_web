@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:remote_control_web/core/error/failure.dart';
+import 'package:remote_control_web/features/devices/domain/entities/device_diagnostics.dart';
 import 'package:remote_control_web/features/devices/domain/usecases/load_devices.dart';
 import 'package:remote_control_web/features/devices/presentation/bloc/devices/devices_bloc.dart';
 
@@ -56,6 +57,43 @@ void main() {
     expect(loaded.devices.first.isOnline, isTrue);
     expect(loaded.devices.last.isOnline, isFalse);
     expect(loaded.onlineCount, 1);
+
+    await bloc.close();
+  });
+
+  test('a refresh where only diagnostics changed reaches the state', () async {
+    final reportedAt = DateTime.utc(2026, 12, 14, 12);
+    repository.devices = [
+      buildDevice(
+        diagnostics: DeviceDiagnostics(
+          batteryLevel: 78,
+          reportedAt: reportedAt,
+        ),
+      ),
+    ];
+    final bloc = buildBloc();
+    bloc.add(const DevicesRequested());
+    await bloc.stream.firstWhere((s) => s is DevicesLoaded && !s.isRefreshing);
+
+    // Same device, same presence: only the battery and its date moved.
+    repository.devices = [
+      buildDevice(
+        diagnostics: DeviceDiagnostics(
+          batteryLevel: 77,
+          reportedAt: reportedAt.add(const Duration(minutes: 3)),
+        ),
+      ),
+    ];
+    bloc.add(const DevicesRefreshRequested());
+    final refreshed =
+        await bloc.stream.firstWhere(
+              (s) => s is DevicesLoaded && !s.isRefreshing,
+            )
+            as DevicesLoaded;
+
+    expect(refreshed.devices.single.diagnostics!.batteryLevel, 77);
+    expect(bloc.state, refreshed);
+    expect(repository.loadCount, 2);
 
     await bloc.close();
   });
