@@ -91,6 +91,23 @@ ACTUALIZAR brought the new date. Polling to catch it is deliberately not done.
 What the dates mean and how they are shown is in
 [TECHNICIAN_DASHBOARD.md](TECHNICIAN_DASHBOARD.md#presence-timestamps-web-prompt-32).
 
+### Device diagnostics (WEB Prompt 33)
+
+`diagnostics` (BACKEND Prompt 41) has **no realtime event**: a tablet
+publishing `POST /device/diagnostics` emits nothing on `/technicians`, and in
+particular not `device:presence-updated`. Nothing was added on the socket side
+either — no listener (a test asserts the exact set of events the client
+registers), no event, no polling, no timer. The diagnostics ride on the
+`GET /devices` the console already makes: the first load, ACTUALIZAR, every
+`device:presence-updated` and every socket reconnection. So a report published
+while nothing else happens shows at the next of those reads; ACTUALIZAR is the
+manual way, and it reads what the backend stored, it does not ask the tablet for
+a new report. Checked in Chrome: a publication produced no request and no
+change on screen until ACTUALIZAR, which made exactly one `GET /devices`.
+
+How they are shown is in
+[TECHNICIAN_DASHBOARD.md](TECHNICIAN_DASHBOARD.md#android-diagnostics-web-prompt-33).
+
 ## Refreshes in flight
 
 Both `DevicesBloc` and `SupportRequestsBloc` apply the same policy:

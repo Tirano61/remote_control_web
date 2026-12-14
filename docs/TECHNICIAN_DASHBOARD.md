@@ -277,8 +277,11 @@ GET /remote-sessions/history?deviceId=… ◄─ RemoteSessionHistoryBloc (one p
   field of the device and is kept fresh by the coordinator's reloads; a second
   read would only add a source that could disagree.
 * **Fields shown**, all from `GET /devices`: name, `publicId` (large,
-  selectable, *Copiar*), manufacturer, model, Android version, app version,
-  administrative state (`isActive`), registration (`createdAt`), last change of
+  selectable, *Copiar*), manufacturer, model, Android version, registered app
+  version (*Versión registrada* since WEB Prompt 33: the declared one, not
+  verified by the tablet — the installed one is in
+  [DIAGNÓSTICO ANDROID](#android-diagnostics-web-prompt-33)), administrative
+  state (`isActive`), registration (`createdAt`), last change of
   the record (`updatedAt`), internal UUID (technical data, with a note that it is
   not the id the user reads). A `null` field reads *Sin nombre asignado*,
   *No informado* or *No informada*; nothing is guessed.
@@ -367,8 +370,9 @@ DESHABILITADO and without any action as soon as the board re-reads.
 
 ### Responsive
 
-* Content width ≥ 1100 px: status and data on the left (5/12), history on the
-  right (7/12). Below: header, status and actions, data, history, stacked.
+* Content width ≥ 1100 px: status, Android diagnostics (WEB Prompt 33) and
+  data on the left (5/12), history on the right (7/12). Below: header, status
+  and actions, diagnostics, data, history, stacked.
 * The history uses a table from 640 px of block width (no device columns),
   cards below.
 * No overflow at 1600, 1000 and 420 px (widget tests) nor at 420 px in Chrome.
@@ -582,6 +586,260 @@ the browser's Resource Timing API.
 No application error in the console and no token, password, SDP or ICE in it.
 Final state: every temporary process stopped (backends, simulators, static
 server, PostgreSQL via `pg_ctl`), the isolated backend, databases and scripts
+deleted.
+
+## Android diagnostics (WEB Prompt 33)
+
+The console **reads and shows** the last basic diagnostics each tablet
+published. It never publishes, requests or edits them: only the Android app,
+authenticated with its own Device JWT, writes them (`POST /device/diagnostics`,
+DEVICE Prompt 48).
+
+### Contract
+
+BACKEND Prompt 41 added `diagnostics` to every device object of `POST /devices`,
+`GET /devices`, `GET /devices/:id` and `PATCH /devices/:id` — see
+[ENDPOINTS.md → Device diagnostics](backend/ENDPOINTS.md#device-diagnostics)
+(copied verbatim from `remote_control_backend` `main` `08c3824`):
+
+```json
+"diagnostics": {
+  "appVersion": "1.4.0",
+  "appBuildNumber": "42",
+  "batteryLevel": 78,
+  "isCharging": true,
+  "reportedAt": "2026-12-11T13:45:00.000Z"
+}
+```
+
+| Field | Type | Origin | Meaning |
+|---|---|---|---|
+| `diagnostics` | object or `null` | backend | `null`: the backend never accepted a publication of this tablet |
+| `appVersion` | string or `null` | Android `versionName` | version of the installed app |
+| `appBuildNumber` | string or `null` | Android `versionCode`, as text | build of the installed app |
+| `batteryLevel` | integer 0–100 or `null` | Android | battery percentage |
+| `isCharging` | boolean or `null` | Android | `true` = CHARGING |
+| `reportedAt` | ISO 8601 UTC | **backend clock** | when the backend received and accepted the last publication |
+
+Inside the object `null` means "never reported". Each field is the last value
+received **for that field**, not necessarily from the same publication. The
+device object embedded in support requests and remote sessions does not carry
+it. There is **no realtime event** for it (see below).
+
+### Model and parsing
+
+* `DeviceDiagnostics` (`features/devices/domain/entities/device_diagnostics.dart`)
+  with the five nullable fields; `Device.diagnostics` is optional and part of
+  `Device`'s equality, so a refresh where only the diagnostics changed rebuilds
+  `DevicesBloc`, the board and the detail.
+* `DeviceDiagnosticsDto` (data layer) reads every field on its own and never
+  fails the device or the list:
+
+| Input | Result |
+|---|---|
+| property absent (older backend), `null`, or not a JSON object | `diagnostics: null` |
+| `{}` or an object with nothing readable | an empty `DeviceDiagnostics` (every field unavailable, no row line) |
+| `batteryLevel` not an integer 0–100 (`"78"`, `78.5`, `-1`, `101`, `true`) | `null`; never clamped, never `0`. `78.0` reads as 78 (JSON numbers are doubles in the browser) |
+| `isCharging` not a JSON boolean (`"true"`, `1`, `0`) | `null`; never `false` |
+| `appVersion` empty, longer than 64, or with control/format/line-separator characters (bidi overrides, zero-width) | `null` |
+| `appBuildNumber` not a 1–32 string of `0-9 A-Z a-z . _ + -` (a JSON number included) | `null` |
+| `reportedAt` missing or unreadable | `null`, the readings are kept and shown without a date |
+
+### Display
+
+All the wording, thresholds and classification live in one file,
+`app/console/device_board/device_diagnostics_presentation.dart`, shared by the
+row and the detail. Every threshold is **presentation only**.
+
+**Installed version.** `diagnostics.appVersion` (+ build) is shown as the
+installed version: *1.4.8 (48)*. The top-level `appVersion` is shown apart as
+*Versión registrada* (declared at activation or edited by a technician, not
+verified by the tablet). It is never used in place of an unreported version.
+When both exist and differ, the detail says so — *Versión registrada: 1.0.0. La
+diferencia puede deberse a una actualización posterior al registro y no indica
+por sí sola un error* — and when they match, *Coincide con la versión
+registrada*. Strings are compared as they are; nothing is parsed as SemVer.
+
+**Battery.** *78 %* (non-breaking space), *No disponible* when unknown. The icon
+fills in proportion to the level (0–6 bars) and is coloured by band; the band is
+also in words in the detail and in the row's semantics:
+
+| Level | Band | Colour |
+|---|---|---|
+| 0–20 % | *Batería baja* | error |
+| 21–50 % | *Batería intermedia* | amber |
+| 51–100 % | *Batería suficiente* | green |
+
+The percentage is always text, so nothing depends on colour alone. No
+animation.
+
+**Charging.** `true` → *Cargando*; `false` → *No está cargando*, with the note
+that the tablet may still be plugged in (Android reports FULL or NOT_CHARGING
+then); `null` → *No disponible*. "Sin cargador" is never shown.
+
+**Age of the report** (`DiagnosticsFreshness`), measured against the browser's
+clock when the view is built:
+
+| `reportedAt` | Detail | Row |
+|---|---|---|
+| up to 15 min old | *Reciente* | nothing |
+| more than 15 min | *Diagnóstico posiblemente desactualizado* | *Posiblemente desactualizado* |
+| more than 24 h | *Diagnóstico antiguo* | *Diagnóstico antiguo* |
+| later than the browser's clock by more than 1 min | *Antigüedad desconocida* (clocks disagree) | *Antigüedad desconocida* |
+| missing | *Antigüedad desconocida* | *Antigüedad desconocida* |
+
+A future instant never produces a negative age; up to 1 minute ahead is read as
+"just now" (server and browser clocks never agree to the second). The date
+itself is `dd/MM/yyyy HH:mm` on the browser's clock, with the formatter of every
+other date of the detail (`historyDateTimeLabel` through the console's
+`LocalCalendar`). **The age is computed when the data arrives or the view is
+rebuilt, not continuously**: no timer exists, so with the screen left open a
+*Reciente* stays until the next rebuild (a refresh, a presence event, going
+back to the board). The detail says so under *Reciente*.
+
+**Board row.** One small, muted line with only the known values: battery
+(icon + percentage), charging state, *App 1.4.8 (48)*, and the age warning when
+there is one. Its tooltip lists every value and the report date; it is part of
+the row's semantics label. Placement:
+
+* wide row: under the presence, in the status column, so the row does not grow;
+* narrow row (< 620 px): last, after the action — name and id, presence,
+  action, then diagnostics; beside the detail button when there is no action,
+  so the row does not grow either. It wraps instead of overflowing.
+
+A tablet without diagnostics (or with nothing readable) gets no line at all.
+Diagnostics are not a search field and do not affect the filters.
+
+**Detail.** A *DIAGNÓSTICO ANDROID* section between *ESTADO ACTUAL* and *DATOS
+DEL DISPOSITIVO*: *Versión instalada* (with the comparison note), *Número de
+compilación*, *Batería*, *Estado de carga*, *Último diagnóstico* (*Momento en que
+el servidor recibió el último diagnóstico. No indica que la tablet esté
+conectada ahora*), *Antigüedad*, and the refresh hint. Presence, last
+connection, last disconnection and diagnostics stay separate elements. While
+the device is offline the date adds *La tablet está desconectada: son los
+últimos valores que publicó*; when it left the list (WEB Prompt 31), the last
+diagnostics seen are kept as *Últimos datos conocidos* and no action is
+offered. Without diagnostics the section shows one informative state — *El
+servidor no tiene ningún diagnóstico de esta tablet*, with the note that older
+app versions do not publish them — and invents no value. Values are selectable
+for copying; nothing is editable.
+
+### Updates
+
+```text
+tablet: POST /device/diagnostics ─► backend stores it ─► (no event)
+web:    first load / ACTUALIZAR / device:presence-updated / socket reconnection
+        ─► GET /devices (coalesced, in order) ─► DeviceDto + DeviceDiagnosticsDto
+        ─► DevicesBloc ─► DeviceBoardCubit ─► board
+                                         └► DeviceDetailCubit ─► detail
+```
+
+* **ACTUALIZAR** — the board's, or the app bar's, which is also the detail's —
+  is the manual way to see a new report: one `GET /devices`. The detail has no
+  button or request of its own. **It reads the last diagnostics stored by the
+  backend; it does not make the tablet measure or send a new one.** The detail
+  says so in a one-line hint.
+* A failed or timed-out refresh keeps the previous diagnostics with the existing
+  *No se pudo actualizar; se muestran los últimos datos recibidos* banner.
+* The ordering of `DevicesBloc` (one GET in flight, coalesced, applied in
+  order) also protects the diagnostics: an older answer cannot overwrite a
+  newer one.
+* No polling, no timer, no new Socket.IO listener (asserted by a test of the
+  realtime client), no `GET /devices/:id`.
+
+### Android execution limits
+
+DEVICE Prompt 48 publishes after the tablet is READY, groups battery changes and
+keeps at least 60 s between publications, and nothing guarantees it runs when
+Android stops or freezes the app. So an old report is not proof of a fault, and
+a recent one is not proof of presence: `isOnline` is the only presence.
+
+### Compatibility
+
+* A backend without BACKEND Prompt 41 omits `diagnostics`: rows have no
+  diagnostics line, the detail shows the informative state, and presence,
+  filters, search and actions are exactly as before (checked in Chrome against
+  `a7f164b`).
+* An app older than DEVICE Prompt 48 never publishes: `diagnostics: null`, same
+  informative state.
+* A partial publication shows only the received values.
+
+### Security
+
+Diagnostics are descriptive. No action is enabled, disabled or hidden by a
+battery level, a charging state, an installed version or a recent report:
+`DeviceBoardEntry.action` and `canTakeRequest` read `isOnline` and the support
+request only. The web never edits diagnostics (no field, no request), sends no
+new credential, and the object carries no token or secret.
+
+### Files
+
+```text
+features/devices/domain/entities/device_diagnostics.dart     domain model
+features/devices/domain/entities/device.dart                 optional field, in props
+features/devices/data/models/device_diagnostics_dto.dart     tolerant parsing
+features/devices/data/models/device_dto.dart                 reads diagnostics
+app/console/device_board/device_diagnostics_presentation.dart labels, bands, age, version
+app/console/device_board/widgets/device_diagnostics_widgets.dart battery icon, row line
+app/console/device_board/widgets/device_board_tile.dart      placement + semantics
+app/console/device_board/widgets/device_board_section.dart   build-time clock to the rows
+app/console/device_detail/widgets/device_detail_view.dart    DIAGNÓSTICO ANDROID, Versión registrada
+docs/backend/ENDPOINTS.md, docs/backend/REALTIME.md           synced from the backend
+```
+
+### Tests
+
+| File | Tests | Covers |
+|---|---|---|
+| `test/features/devices/data/devices_contract_test.dart` | +17 | documented bodies (verbatim), `null`, absent, partial, battery 0 / 100 / absent / invalid / `78.0`, `isCharging` true / false / null / non-boolean, version and build, non-SemVer, malformed text (bidi, zero-width, newline, too long, numbers), `reportedAt` missing or unreadable, non-object, empty object, equality on a diagnostics-only change, `GET /devices/:id` |
+| `test/features/devices/presentation/devices_bloc_test.dart` | +1 | a refresh where only diagnostics changed reaches the state |
+| `test/app/console/device_board/device_diagnostics_presentation_test.dart` | 25 | labels, band edges, bars, charging wording, version label and comparison, notes, every age threshold, future and missing dates, zones, local time, row line, tooltip, semantics, no authority from diagnostics |
+| `test/app/console/device_diagnostics_widget_test.dart` | 34 | whole console: ONLINE / OFFLINE with and without diagnostics, declared vs reported version, ages, partial and empty records, ACTUALIZAR (board and app bar), presence event, quick switch, late answer, network error and timeout, no extra request or polling, actions with any diagnostics, history navigation, search, filters, 1920 / 1000 / 420 px, row height, narrow placement, semantics, read-only, older backend |
+| `test/features/technician_realtime/data/technician_realtime_client_test.dart` | +1 | the events listened to are exactly the previous ones |
+
+`flutter test`: 2425 passed. The tests of WEB Prompts 23–32 are unchanged and
+pass (only the contract fixtures copied from `ENDPOINTS.md` gained the
+documented `diagnostics` lines).
+
+### Validation in Chrome (WEB Prompt 33, 2026-12-14)
+
+Isolated environment, nothing shared touched (no Neon, nothing on `:3000`, no
+tablet, DEVICE not modified). `remote_control_backend` `main` `08c3824`
+exported with `git archive`, its own `npm ci`, on `127.0.0.1:3200` (heartbeat
+5 s / 5 s), over a new disposable embedded PostgreSQL 17.12 on
+`127.0.0.1:55433`, random JWT secrets and a temporary admin. This branch built
+with `--dart-define=BACKEND_BASE_URL=http://127.0.0.1:3200`, served on
+`127.0.0.1:5173`. Seven simulated tablets created, enrolled and authenticated
+through the real contracts (`POST /devices`, `/enrollment`,
+`/device-enrollment/activate`, `/device-auth/login`, Socket.IO `/devices`) and
+publishing with `POST /device/diagnostics`. Every value on screen was checked
+against `GET /devices`. Requests counted with the Resource Timing API.
+
+`reportedAt` is stamped by the backend clock and cannot be sent, so the dates of
+the *old*, *possibly outdated* and *future* cases were shifted directly in the
+disposable database (−30 h, −40 min, +3 h); the values still reached the
+console through `GET /devices`.
+
+| | Scenario | Seen |
+|---|---|---|
+| A | no diagnostics | no row line, rows as before; detail *El servidor no tiene ningún diagnóstico de esta tablet*, no battery or charging invented, *Versión registrada 1.0.0* noted as not verified |
+| B | first report | published `1.4.8 / 48 / 78 / true`: no request and no change for 5 s (no event); ACTUALIZAR → exactly one `GET /devices`, row *78 % · Cargando · App 1.4.8 (48)* under *Online*, same row height; tooltip *Último diagnóstico: 14/12/2026 10:54* (13:54:01Z in UTC−3) |
+| C | battery change | detail open, published `64 / false`: unchanged until the app bar's ACTUALIZAR (one `GET /devices` + one `GET /support-requests`, history not re-read) → *64 % · Batería suficiente*, *No está cargando* with its note |
+| D | versions | declared `1.0.0`, reported `1.4.8 (48)`: both shown, difference not called an error; a later `2.0.0 (200)` against `1.4.8` too; equal versions → *Coincide con la versión registrada* |
+| E | old report | −30 h: row *12 %* (red, 1 bar) *Diagnóstico antiguo*; detail *13/12/2026 04:55*, *Diagnóstico antiguo* and its note. −40 min: *Posiblemente desactualizado*. +3 h: *Antigüedad desconocida* with the clocks note |
+| F | offline | socket closed: the presence event made one `GET /devices` + one `GET /support-requests`; row *Offline* keeping *91 % · Cargando*; detail *La tablet está desconectada: son los últimos valores que publicó* |
+| G | partial | only `batteryLevel: 35`: row *35 %* alone; detail *No disponible* for version, build and charging |
+| H | failed refresh | backend stopped, ACTUALIZAR: *No se pudo actualizar; se muestran los últimos datos recibidos. No se pudo conectar con el servidor*, diagnostics kept, still signed in; backend restarted: the reconnection refreshed, banner gone, diagnostics persisted |
+| I | navigation | PANEL → FICHA → VER HISTORIAL COMPLETO → PANEL: detail as left; back to the board with the same scroll, state and actions |
+| J | responsive | 1920 px window: line under the presence. 420 px (same-origin iframe, the window being maximized): name, presence, action, then diagnostics; no overflow; the detail stacks. A row without action grew one line, fixed in this branch (diagnostics beside the detail button) and re-checked |
+| K | older backend | `a7f164b` on its own disposable database: `GET /devices` without `diagnostics`, `POST /device/diagnostics` → 404; no row line, informative detail, presence Online → Offline in realtime as before |
+| L | security | WAITING requests on a 12 % / old tablet and a 100 % one: TOMAR SOLICITUD enabled on both, disabled on an offline 91 % one; after publishing 100 % / `2.0.0` and 5 %, the same; TOMAR on the first one worked (*ESPERANDO AL USUARIO*). A publication on the tablet whose stored date was in the future answered `applied: false` and the console kept showing what REST had |
+
+Opening a detail made no device request (only the read of its history, as since
+WEB Prompt 31). No application error in the console (only
+browser-extension messages) and no token, password, SDP or ICE in it. Final
+state: every temporary process stopped (backends, simulator, static server,
+PostgreSQL via `pg_ctl`), the isolated backends, databases, secrets and scripts
 deleted.
 
 ## Validation in Chrome (2026-12-09)
