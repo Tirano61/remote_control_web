@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>ICE audit — loopback harness (WEB Prompt 35)</title>
+<style>
+  body { font: 14px/1.4 system-ui, sans-serif; margin: 16px; }
+  table { border-collapse: collapse; margin: 8px 0; }
+  td, th { border: 1px solid #ccc; padding: 4px 8px; text-align: left; vertical-align: top; }
+  pre { background: #f6f6f6; padding: 8px; max-height: 40vh; overflow: auto; }
+  video, canvas { width: 160px; border: 1px solid #999; }
+</style>
+<script src="/ice_audit_lib.js"></script>
+</head>
+<body>
+<h1>ICE audit — loopback harness</h1>
+<p>Two peer connections in this tab, negotiated in the order <code>remote_control_web</code>
+and <code>remote_control_device</code> use: the console creates <code>control</code> (ordered)
+and one <code>recvonly</code> video transceiver, offers, and holds its candidates until the offer
+is "delivered"; the stand-in tablet answers with a canvas track on the offered transceiver
+(<code>setDirection(sendonly)</code> + <code>replaceTrack</code>). The stand-in is Chrome, not
+Android libwebrtc: its host candidates are mDNS-obfuscated like the console's. Results are
+anonymized and posted to the fixture.</p>
+<p><button id="runAll">Run all</button> <span id="status"></span></p>
+<canvas id="source" width="640" height="360"></canvas>
+<video id="sink" muted autoplay playsinline></video>
+<table id="summary"><thead><tr>
+  <th>scenario</th><th>outcome</th><th>connected ms</th><th>first frame ms</th>
+  <th>selected pair (console local → remote)</th><th>RTT ms</th><th>console candidates</th><th>errors</th>
+</tr></thead><tbody></tbody></table>
+<pre id="log"></pre>
+<script>
+'use strict';
+const statusEl = document.getElementById('status');
+const logEl = document.getElementById('log');
+const results = [];
+window.__iceAuditResults = results;
+
+// What dart_webrtc gives the browser: its default constraints merged with the
+// map WebRtcContract.peerConfiguration builds ({iceServers: [...]}).
+const WEB_BASE = { mandatory: {}, optional: [{ DtlsSrtpKeyAgreement: true }] };
+// What remote_control_device passes to flutter_webrtc besides iceServers.
+// Chrome ignores both keys; they are here so the stand-in gets the same map.
+const DEVICE_BASE = { sdpSemantics: 'unified-plan', enableCpuOveruseDetection: false };
+
+// A moving picture, so frames keep being encoded. Drawn by a worker: the
+// timers of an occluded Chrome window are throttled to ~1/s, a worker's are not.
+const canvas = document.getElementById('source');
+const sourceTrack = canvas.captureStream(30).getVideoTracks()[0];
+const offscreen = canvas.transferControlToOffscreen();
+const painter = new Worker(URL.createObjectURL(new Blob([`
+  onmessage = (e) => {
+    const ctx = e.data.getContext('2d');
+    let tick = 0;
+    setInterval(() => {
+      tick++;
+      ctx.fillStyle = 'hsl(' + ((tick * 7) % 360) + ' 60% 50%)';
+      ctx.fillRect(0, 0, 640, 360);
+      ctx.fillStyle = '#fff';
+      ctx.font = '48px sans-serif';
+      ctx.fillText(String(tick), 40, 200);
+    }, 33);
+  };
+`], { type: 'text/javascript' })));
+painter.postMessage(offscreen, [offscreen]);
+
+// Sleeps timed by a worker, for the same reason.
+const clock = new Worker(URL.createObjectURL(new Blob([
+  'onmessage = (e) => setTimeout(() => postMessage(e.data.id), e.data.ms);',
+], { type: 'text/javascript' })));
+const sleeping = new Map();
+let sleepId = 0;
+clock.onmessage = (e) => { sleeping.get(e.data)?.(); sleeping.delete(e.data); };
+const sleep = (ms) => new Promise((resolve) => { const id = ++sleepId; sleeping.set(id, resolve); clock.postMessage({ id, ms }); });
+
+// "Signaling" hop: a message task, not a timer, so an occluded window does not
+// add a second to every hop.
+const hop = () => new Promise((resolve) => {
+  const channel = new MessageChannel();
+  channel.port1.onmessage = () => resolve();
+  channel.port2.postMessage(0);
+});
+
+async function getJson(path) {
+  const response = await fetch(path, { cache: 'no-store' });
+  if (!response.ok) throw new Error(`${path} ${response.status}`);
+  return response.json();
+}
+
+async function scenarios() {
+  const cfg = await getJson('/config');
+  const stun = [{ urls: `stun:${cfg.bind}:${cfg.port}` }];
+  const stunClosed = [{ urls: `stun:${cfg.bind}:${cfg.closedPort}` }];
+  const turn = async (label, { transport = 'udp', expired = false, wrong = false } = {}) => {
+    const c = await getJson(`/turn-credentials?label=${label}&ttl=600${expired ? '&expired=1' : ''}`);
+    const url = c.urls.find((u) => u.endsWith(`transport=${transport}`));
+    return [{ urls: url, username: c.username, credential: wrong ? `x${c.credential}` : c.credential }];
+  };
+  const turnClosed = async (label) => {
+    const c = await getJson(`/turn-credentials?label=${label}&ttl=600`);
+    return [{ urls: `turn:${cfg.bind}:${cfg.closedPort}?transport=udp`, username: c.username, credential: c.credential }];
+  };
+  return [
+    { id: 's01-default-no-ice-servers', console: { iceServers: [] }, peer: { iceServers: [] } },
+    { id: 's02-stun-local', console: { iceServers: stun }, peer: { iceServers: stun } },
+    { id: 's03-stun-unreachable', console: { iceServers: stunClosed }, peer: { iceServers: stunClosed } },
+    { id: 's04-turn-udp-console-relay-only', console: { iceServers: await turn('s04'), policy: 'relay' }, peer: { iceServers: [] } },
+    { id: 's05-turn-tcp-console-relay-only', console: { iceServers: await turn('s05', { transport: 'tcp' }), policy: 'relay' }, peer: { iceServers: [] } },
+    // The stand-in's host candidates are mDNS names, which a relay-only console
+    // cannot install a TURN permission for. With STUN the stand-in also
+    // publishes a srflx candidate carrying its real address, as an Android
+    // tablet's host candidates do.
+    { id: 's04b-turn-udp-console-relay-only-peer-stun', console: { iceServers: await turn('s04b'), policy: 'relay' }, peer: { iceServers: stun } },
+    { id: 's05b-turn-tcp-console-relay-only-peer-stun', console: { iceServers: await turn('s05b', { transport: 'tcp' }), policy: 'relay' }, peer: { iceServers: stun } },
+    { id: 's06-turn-udp-both-relay-only', console: { iceServers: await turn('s06c'), policy: 'relay' }, peer: { iceServers: await turn('s06p'), policy: 'relay' } },
+    { id: 's07-turn-wrong-credential-relay-only', console: { iceServers: await turn('s07', { wrong: true }), policy: 'relay' }, peer: { iceServers: [] } },
+    { id: 's08-turn-expired-credential-relay-only', console: { iceServers: await turn('s08', { expired: true }), policy: 'relay' }, peer: { iceServers: [] } },
+    { id: 's09-turn-unreachable-policy-all', console: { iceServers: await turnClosed('s09') }, peer: { iceServers: [] } },
+    { id: 's10-turn-unreachable-relay-only', console: { iceServers: await turnClosed('s10'), policy: 'relay' }, peer: { iceServers: [] } },
+    { id: 's11-turn-available-policy-all', console: { iceServers: await turn('s11') }, peer: { iceServers: [] } },
+  ];
+}
+
+const config = (base, side) => ({
+  ...base,
+  iceServers: side.iceServers,
+  ...(side.policy ? { iceTransportPolicy: side.policy } : {}),
+});
+
+async function runScenario(s, timeoutMs = 45000) {
+  const anon = IceAudit.makeAnonymizer();
+  const record = { name: s.id, kind: 'loopback', t0: performance.now(), events: [] };
+  const mark = (who, ev, extra = {}) =>
+    record.events.push({ t: Math.round(performance.now() - record.t0), who, ev, ...extra });
+  const consoleConfig = config(WEB_BASE, s.console);
+  const peerConfig = config(DEVICE_BASE, s.peer);
+  record.consoleConfig = IceAudit.describeConfig(consoleConfig, anon);
+  record.peerConfig = IceAudit.describeConfig(peerConfig, anon);
+
+  const c = new RTCPeerConnection(consoleConfig);
+  const p = new RTCPeerConnection(peerConfig);
+  IceAudit.instrument(c, 'console', record, anon);
+  IceAudit.instrument(p, 'peer', record, anon);
+
+  // Trickle with the same holds the applications apply.
+  const consoleOut = [], peerOut = [], consoleIn = [], peerIn = [];
+  let offerDelivered = false, answerDelivered = false, peerHasRemote = false, consoleHasRemote = false;
+  const later = (fn) => { hop().then(fn); };
+  const applyAll = async (pc, queue, ready) => {
+    while (ready() && queue.length) {
+      try { await pc.addIceCandidate(queue.shift()); } catch { mark(pc === c ? 'console' : 'peer', 'remote-candidate-rejected'); }
+    }
+  };
+  const flushConsole = () => { while (offerDelivered && consoleOut.length) { const cand = consoleOut.shift(); later(() => { peerIn.push(cand); applyAll(p, peerIn, () => peerHasRemote); }); } };
+  const flushPeer = () => { while (answerDelivered && peerOut.length) { const cand = peerOut.shift(); later(() => { consoleIn.push(cand); applyAll(c, consoleIn, () => consoleHasRemote); }); } };
+  c.addEventListener('icecandidate', (e) => { if (e.candidate && e.candidate.candidate) { consoleOut.push(e.candidate.toJSON()); flushConsole(); } });
+  p.addEventListener('icecandidate', (e) => { if (e.candidate && e.candidate.candidate) { peerOut.push(e.candidate.toJSON()); flushPeer(); } });
+
+  // First frame = first decoded frame in getStats(). Painting is not used: an
+  // occluded Chrome window paints (and fires requestVideoFrameCallback) late.
+  let dcOpenAt = null, firstFrameAt = null, firstPaintAt = null;
+  const dc = c.createDataChannel('control', { ordered: true });
+  dc.addEventListener('open', () => { dcOpenAt = Math.round(performance.now() - record.t0); mark('console', 'control-open'); });
+  c.addTransceiver('video', { direction: 'recvonly' });
+  const sink = document.getElementById('sink');
+  c.addEventListener('track', (e) => {
+    sink.srcObject = new MediaStream([e.track]);
+    sink.requestVideoFrameCallback(() => { firstPaintAt = Math.round(performance.now() - record.t0); });
+  });
+  const pollFrames = async () => {
+    if (firstFrameAt != null || c.connectionState === 'closed') return;
+    const report = await c.getStats();
+    report.forEach((s) => {
+      if (firstFrameAt == null && s.type === 'inbound-rtp' && s.kind === 'video' && s.framesDecoded > 0) {
+        firstFrameAt = Math.round(performance.now() - record.t0);
+        mark('console', 'first-decoded-frame');
+      }
+    });
+  };
+  let framesPolling = true;
+  (async () => { while (framesPolling) { await pollFrames().catch(() => {}); await sleep(100); } })();
+
+  const offer = await c.createOffer();
+  await c.setLocalDescription(offer);
+  later(async () => {
+    await p.setRemoteDescription(offer);
+    peerHasRemote = true;
+    offerDelivered = true;
+    mark('peer', 'offer-applied');
+    flushConsole();
+    await applyAll(p, peerIn, () => peerHasRemote);
+    const transceiver = p.getTransceivers().find((t) => t.receiver.track && t.receiver.track.kind === 'video');
+    transceiver.direction = 'sendonly';
+    await transceiver.sender.replaceTrack(sourceTrack);
+    const answer = await p.createAnswer();
+    await p.setLocalDescription(answer);
+    later(async () => {
+      await c.setRemoteDescription(answer);
+      consoleHasRemote = true;
+      answerDelivered = true;
+      mark('console', 'answer-applied');
+      flushPeer();
+      await applyAll(c, consoleIn, () => consoleHasRemote);
+    });
+  });
+
+  const deadline = performance.now() + timeoutMs;
+  let outcome = 'timeout';
+  while (performance.now() < deadline) {
+    if (c.connectionState === 'connected' && dcOpenAt != null && firstFrameAt != null) { outcome = 'connected'; break; }
+    if (c.connectionState === 'failed' || p.connectionState === 'failed') { outcome = 'failed'; break; }
+    await sleep(100);
+  }
+  framesPolling = false;
+  record.outcome = outcome;
+  record.outcomeAt = Math.round(performance.now() - record.t0);
+  record.firstPaintAt = firstPaintAt;
+  const firstOf = (who, ev, state) => record.events.find((e) => e.who === who && e.ev === ev && (!state || e.state === state))?.t ?? null;
+  record.milestones = {
+    consoleConnected: firstOf('console', 'connection', 'connected'),
+    consoleIceConnected: firstOf('console', 'ice', 'connected'),
+    consoleFailed: firstOf('console', 'connection', 'failed'),
+    consoleGatheringComplete: firstOf('console', 'gathering', 'complete'),
+    peerGatheringComplete: firstOf('peer', 'gathering', 'complete'),
+    controlOpen: dcOpenAt,
+    firstFrame: firstFrameAt,
+  };
+  if (outcome === 'connected') await sleep(1500);
+  const first = await IceAudit.summarizeStats(c, anon);
+  if (outcome === 'connected') {
+    await sleep(2000);
+    const second = await IceAudit.summarizeStats(c, anon);
+    record.consoleRates = IceAudit.rates(first, second);
+    record.consoleStats = second;
+  } else {
+    record.consoleStats = first;
+  }
+  record.peerStats = await IceAudit.summarizeStats(p, anon);
+  delete record.t0;
+  c.close();
+  p.close();
+  return record;
+}
+
+function row(r) {
+  const tr = document.createElement('tr');
+  const pair = r.consoleStats?.selectedPair;
+  const side = (x) => (x ? `${x.candidateType}/${x.protocol}${x.relayProtocol ? '/' + x.relayProtocol : ''} ${x.address ?? ''}` : '—');
+  const rtt = pair?.currentRoundTripTime != null ? Math.round(pair.currentRoundTripTime * 1000) : '—';
+  const errors = r.events.filter((e) => e.ev === 'candidate-error').map((e) => `${e.who}:${e.errorCode}`).join(' ');
+  const cells = [r.name, r.outcome, r.milestones.consoleConnected ?? '—', r.milestones.firstFrame ?? '—',
+    pair ? `${side(pair.local)} → ${side(pair.remote)}` : '—', rtt,
+    JSON.stringify(r.consoleStats?.localCandidates ?? {}), errors || '—'];
+  for (const value of cells) { const td = document.createElement('td'); td.textContent = value; tr.appendChild(td); }
+  document.querySelector('#summary tbody').appendChild(tr);
+}
+
+async function runAll(filter) {
+  const list = (await scenarios()).filter((s) => !filter || filter.some((f) => s.id.startsWith(f)));
+  for (const s of list) {
+    statusEl.textContent = `running ${s.id}…`;
+    let record;
+    try {
+      record = await runScenario(s);
+    } catch (error) {
+      record = { name: s.id, kind: 'loopback', outcome: 'harness-error', error: String(error), events: [], milestones: {} };
+    }
+    results.push(record);
+    row(record);
+    logEl.textContent += `${s.id}: ${record.outcome}\n`;
+    await fetch('/results', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...record, userAgent: navigator.userAgent }) });
+  }
+  statusEl.textContent = 'done';
+  window.__iceAuditDone = true;
+}
+
+document.getElementById('runAll').addEventListener('click', () => runAll());
+const run = new URLSearchParams(location.search).get('run');
+if (run) runAll(run === 'all' ? null : run.split(','));
+</script>
+</body>
+</html>
