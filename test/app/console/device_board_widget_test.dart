@@ -1,17 +1,20 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:remote_control_web/app/composition_root.dart';
 import 'package:remote_control_web/app/console/device_board/device_board_cubit.dart';
 import 'package:remote_control_web/app/console/device_board/widgets/device_board_section.dart';
+import 'package:remote_control_web/app/console/device_board/widgets/device_board_tile.dart';
 import 'package:remote_control_web/app/remote_control_app.dart';
 import 'package:remote_control_web/core/config/app_config.dart';
 import 'package:remote_control_web/core/error/failure.dart';
 import 'package:remote_control_web/core/presentation/widgets/presence_indicator.dart';
 import 'package:remote_control_web/features/auth/data/repositories/auth_repository_impl.dart';
 import 'package:remote_control_web/features/auth/presentation/pages/login_page.dart';
+import 'package:remote_control_web/features/devices/domain/entities/device_diagnostics.dart';
 import 'package:remote_control_web/features/remote_session/domain/entities/remote_session_ended_by.dart';
 import 'package:remote_control_web/features/remote_session/domain/entities/remote_session_status.dart';
 import 'package:remote_control_web/features/signaling/data/technician_signaling_client_impl.dart';
@@ -911,6 +914,106 @@ void main() {
         }
       });
     }
+  });
+
+  /// WEB Prompt 34: on a narrow row the action shared the free space with a
+  /// spacer, so it got half of it and "TOMAR SOLICITUD" broke over several
+  /// lines at 420 px (seen in Chrome). The label must stay on one line and
+  /// inside the row; the action itself and what it does are unchanged.
+  group('P34. narrow row actions stay on one line', () {
+    /// What the T10A published in that run: a full diagnostics line under
+    /// the action, as on the real row.
+    DeviceDiagnostics buildDiagnostics() => DeviceDiagnostics(
+      appVersion: '1.4.34',
+      appBuildNumber: '434',
+      batteryLevel: 100,
+      isCharging: true,
+      reportedAt: DateTime.now().toUtc().subtract(const Duration(minutes: 2)),
+    );
+
+    int lineCount(WidgetTester tester, Finder text) {
+      final paragraph = tester.renderObject<RenderParagraph>(text);
+      final length = paragraph.text.toPlainText().length;
+      return paragraph
+          .getBoxesForSelection(
+            TextSelection(baseOffset: 0, extentOffset: length),
+          )
+          .map((box) => box.top.round())
+          .toSet()
+          .length;
+    }
+
+    void expectOneLineInsideTile(WidgetTester tester, String label) {
+      final text = inTile(deviceId, find.text(label));
+      expect(text, findsOneWidget);
+      expect(lineCount(tester, text), 1, reason: '$label wrapped');
+      final tileRect = tester.getRect(tile(deviceId));
+      final textRect = tester.getRect(text);
+      expect(textRect.left, greaterThanOrEqualTo(tileRect.left));
+      expect(textRect.right, lessThanOrEqualTo(tileRect.right));
+    }
+
+    // 400 px is the narrowest width the console is laid out for (group 20).
+    for (final width in const [420.0, 400.0, 360.0]) {
+      testWidgets('TOMAR SOLICITUD at ${width.toInt()} px', (tester) async {
+        devices.devices = [
+          buildDevice(
+            name: 'Tablet con un nombre largo de la línea de envasado',
+            diagnostics: buildDiagnostics(),
+          ),
+        ];
+        supportRequests.requests = [buildSupportRequest()];
+        await pumpConsole(tester, size: Size(width, 900));
+
+        expect(tester.takeException(), isNull);
+        expectOneLineInsideTile(tester, 'TOMAR SOLICITUD');
+
+        // Still the same assignment, from the same button.
+        final assign = find.byKey(
+          const ValueKey('board_assign_button_$requestId'),
+        );
+        await tester.ensureVisible(assign);
+        await settleUi(tester);
+        await tester.tap(assign);
+        await settleUi(tester);
+        expect(supportRequests.assignedIds, [requestId]);
+      });
+    }
+
+    // The test font is wider than the console's: at 420 px it needs a little
+    // shrinking here, while in Chrome the label fits at 420 px as it is.
+    testWidgets('a compact row with room draws the label at its own size', (
+      tester,
+    ) async {
+      devices.devices = [buildDevice(diagnostics: buildDiagnostics())];
+      supportRequests.requests = [buildSupportRequest()];
+      await pumpConsole(tester, size: const Size(480, 900));
+      expect(
+        tester.getSize(tile(deviceId)).width,
+        lessThan(DeviceBoardTile.compactBreakpoint),
+      );
+
+      final text = inTile(deviceId, find.text('TOMAR SOLICITUD'));
+      final paragraph = tester.renderObject<RenderParagraph>(text);
+      // Drawn at its own size: no scale between layout and screen.
+      expect(tester.getRect(text).width, closeTo(paragraph.size.width, 0.5));
+    });
+
+    testWidgets('INICIAR ASISTENCIA at 420 px', (tester) async {
+      acceptedByMe();
+      await pumpConsole(tester, size: const Size(420, 900));
+
+      expect(tester.takeException(), isNull);
+      expectOneLineInsideTile(tester, 'INICIAR ASISTENCIA');
+    });
+
+    testWidgets('VER ASISTENCIA at 420 px', (tester) async {
+      activeAssistance();
+      await pumpConsole(tester, size: const Size(420, 900));
+
+      expect(tester.takeException(), isNull);
+      expectOneLineInsideTile(tester, 'VER ASISTENCIA');
+    });
   });
 
   group('21. dispose', () {
