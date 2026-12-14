@@ -97,6 +97,9 @@ class _Board extends StatelessWidget {
     final cubit = context.read<DeviceBoardCubit>();
     final visible = state.visible;
     final total = state.entries.length;
+    // The age of each row's diagnostics is measured when the board is built
+    // — on every change of the list — and not continuously: no timer.
+    final now = DateTime.now();
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -147,6 +150,7 @@ class _Board extends StatelessWidget {
                 onOpenDetail: onOpenDetail == null
                     ? null
                     : () => onOpenDetail!(entry.id),
+                now: now,
               ),
           ],
         ],

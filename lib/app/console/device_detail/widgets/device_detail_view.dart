@@ -17,8 +17,11 @@ import '../../../../features/remote_session_history/presentation/format/history_
 import '../../../../features/remote_session_history/presentation/widgets/device_history_section.dart';
 import '../../../../features/support/domain/entities/support_request.dart';
 import '../../device_board/device_board_entry.dart';
+import '../../device_board/device_diagnostics_presentation.dart';
 import '../../device_board/device_presence_timestamps.dart';
+import '../../device_board/widgets/activity_summary_bar.dart';
 import '../../device_board/widgets/device_assistance_widgets.dart';
+import '../../device_board/widgets/device_diagnostics_widgets.dart';
 import '../../live_assistance_notice.dart';
 import '../device_detail_cubit.dart';
 
@@ -226,6 +229,12 @@ class _DeviceContent extends StatelessWidget {
       now: now,
       onViewAssistance: onViewAssistance,
     );
+    final diagnostics = _DiagnosticsSection(
+      device: entry.device,
+      calendar: calendar,
+      now: now,
+      isCurrent: state.isCurrent,
+    );
     final data = _DataSection(
       device: entry.device,
       calendar: calendar,
@@ -263,6 +272,8 @@ class _DeviceContent extends StatelessWidget {
                 children: [
                   status,
                   const SizedBox(height: 20),
+                  diagnostics,
+                  const SizedBox(height: 20),
                   data,
                   const SizedBox(height: 20),
                   history,
@@ -277,7 +288,13 @@ class _DeviceContent extends StatelessWidget {
                   flex: 5,
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [status, const SizedBox(height: 20), data],
+                    children: [
+                      status,
+                      const SizedBox(height: 20),
+                      diagnostics,
+                      const SizedBox(height: 20),
+                      data,
+                    ],
                   ),
                 ),
                 const SizedBox(width: 20),
@@ -641,6 +658,180 @@ class _StatusRow extends StatelessWidget {
   }
 }
 
+/// What the tablet itself last published (BACKEND Prompt 41): installed
+/// version, battery, charging state, and when the server received it.
+///
+/// Read-only and descriptive, from the same `GET /devices` as the rest of the
+/// detail: no request of its own, no field to edit — the values can only come
+/// from the authenticated Android app. It is kept apart from the presence and
+/// the presence dates: a recent report does not mean the tablet is connected,
+/// and nothing here enables an action.
+class _DiagnosticsSection extends StatelessWidget {
+  const _DiagnosticsSection({
+    required this.device,
+    required this.calendar,
+    required this.now,
+    required this.isCurrent,
+  });
+
+  final Device device;
+  final LocalCalendar calendar;
+
+  /// When the detail was built: the age of the report is measured against it.
+  final DateTime now;
+
+  /// [device] is the row of the last `GET /devices`; otherwise it is the last
+  /// one seen, and nothing is said about the tablet now.
+  final bool isCurrent;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final muted = theme.textTheme.bodySmall?.copyWith(
+      color: scheme.onSurfaceVariant,
+    );
+    final diagnostics = device.diagnostics;
+
+    final hint = Padding(
+      padding: const EdgeInsets.only(top: 10),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(Icons.info_outline, size: 16, color: scheme.onSurfaceVariant),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Text(
+              kDiagnosticsRefreshHint,
+              key: const Key('device_detail_diagnostics_hint'),
+              style: muted,
+            ),
+          ),
+        ],
+      ),
+    );
+
+    if (diagnostics == null) {
+      return ConsoleSection(
+        key: const Key('device_detail_diagnostics'),
+        title: 'DIAGNÓSTICO ANDROID',
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(
+                  Icons.monitor_heart_outlined,
+                  size: 20,
+                  color: scheme.onSurfaceVariant,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    kNoDiagnosticsMessage,
+                    key: const Key('device_detail_diagnostics_none'),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 4),
+            Text(kNoDiagnosticsNote, style: muted),
+            hint,
+          ],
+        ),
+      );
+    }
+
+    final level = diagnostics.batteryLevel;
+    final band = BatteryLevelBand.of(level);
+    final isCharging = diagnostics.isCharging;
+    final version = diagnostics.appVersion;
+    final freshness = DiagnosticsFreshness.of(diagnostics.reportedAt, now);
+
+    return ConsoleSection(
+      key: const Key('device_detail_diagnostics'),
+      title: 'DIAGNÓSTICO ANDROID',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _DataField(
+            fieldKey: 'diag_app_version',
+            label: 'Versión instalada',
+            value: version == null
+                ? kDiagnosticsUnavailable
+                : installedVersionLabel(diagnostics)!,
+            note: installedVersionNote(device),
+            isMissing: version == null,
+          ),
+          _DataField(
+            fieldKey: 'diag_build_number',
+            label: 'Número de compilación',
+            value: diagnostics.appBuildNumber ?? kDiagnosticsUnavailable,
+            isMissing: diagnostics.appBuildNumber == null,
+          ),
+          _DataField(
+            fieldKey: 'diag_battery',
+            label: 'Batería',
+            value: level == null
+                ? kDiagnosticsUnavailable
+                : '${batteryLevelLabel(level)} · ${band!.label}',
+            leading: level == null
+                ? null
+                : BatteryLevelIcon(
+                    key: const Key('device_detail_battery_icon'),
+                    level: level,
+                    size: 20,
+                  ),
+            isMissing: level == null,
+          ),
+          _DataField(
+            fieldKey: 'diag_charging',
+            label: 'Estado de carga',
+            value: chargingLabel(isCharging),
+            note: isCharging == false ? kNotChargingNote : null,
+            leading: isCharging == true
+                ? Icon(Icons.bolt, size: 18, color: scheme.onSurfaceVariant)
+                : null,
+            isMissing: isCharging == null,
+          ),
+          _DataField(
+            fieldKey: 'diag_reported_at',
+            label: kLastDiagnosticsLabel,
+            value: diagnosticsReportedAtLabel(calendar, diagnostics.reportedAt),
+            note: diagnosticsReportedAtNote(device, isCurrent: isCurrent),
+            isMissing: diagnostics.reportedAt == null,
+          ),
+          _DataField(
+            fieldKey: 'diag_age',
+            label: 'Antigüedad',
+            value: freshness.label,
+            note: freshness.note,
+            leading: Icon(
+              switch (freshness) {
+                DiagnosticsFreshness.recent => Icons.check_circle_outline,
+                DiagnosticsFreshness.possiblyOutdated => Icons.schedule,
+                DiagnosticsFreshness.old => Icons.warning_amber_rounded,
+                DiagnosticsFreshness.aheadOfClock ||
+                DiagnosticsFreshness.unknown => Icons.help_outline,
+              },
+              key: const Key('device_detail_diagnostics_age_icon'),
+              size: 18,
+              color: switch (freshness) {
+                DiagnosticsFreshness.recent => kOnlineColor,
+                DiagnosticsFreshness.possiblyOutdated ||
+                DiagnosticsFreshness.old => kIntermediateBatteryColor,
+                _ => scheme.onSurfaceVariant,
+              },
+            ),
+          ),
+          hint,
+        ],
+      ),
+    );
+  }
+}
+
 /// Everything `GET /devices` says about the device, and nothing it does not.
 class _DataSection extends StatelessWidget {
   const _DataSection({
@@ -701,10 +892,15 @@ class _DataSection extends StatelessWidget {
                 : 'No informada',
             isMissing: device.androidVersion?.trim().isNotEmpty != true,
           ),
+          // Declared, not verified: what is installed is what the tablet
+          // reports in DIAGNÓSTICO ANDROID.
           _DataField(
             fieldKey: 'app_version',
-            label: 'Versión de la app',
+            label: 'Versión registrada',
             value: or(device.appVersion, 'No informada'),
+            note:
+                'Declarada al activar la tablet o editada por un técnico; la '
+                'tablet no la verifica.',
             isMissing: device.appVersion?.trim().isNotEmpty != true,
           ),
           _DataField(
@@ -770,6 +966,7 @@ class _DataField extends StatelessWidget {
     this.isMissing = false,
     this.copyable = false,
     this.small = false,
+    this.leading,
   });
 
   final String fieldKey;
@@ -779,6 +976,9 @@ class _DataField extends StatelessWidget {
   final bool isMissing;
   final bool copyable;
   final bool small;
+
+  /// An icon before the value, repeating it visually — never replacing it.
+  final Widget? leading;
 
   @override
   Widget build(BuildContext context) {
@@ -792,6 +992,7 @@ class _DataField extends StatelessWidget {
     );
     final valueWidget = Row(
       children: [
+        if (leading != null) ...[leading!, const SizedBox(width: 6)],
         Expanded(
           child: SelectableText(
             value,
