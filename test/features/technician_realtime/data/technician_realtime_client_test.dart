@@ -1067,4 +1067,32 @@ void main() {
       expect(received, 0);
     });
   });
+
+  group('device diagnostics (WEB Prompt 33)', () {
+    test('34. no listener added: diagnostics have no event', () async {
+      await client.connect();
+      final gateway = factory.last;
+      gateway.completeHandshake();
+
+      // Exactly the server events the console already listened to, once
+      // each. Diagnostics reach the console through GET /devices only.
+      expect(gateway.eventRegistrations, {
+        SignalingContract.offerEvent: 1,
+        SignalingContract.answerEvent: 1,
+        SignalingContract.iceCandidateEvent: 1,
+        TechnicianRealtimeContract.remoteSessionPeerJoinedEvent: 1,
+        TechnicianRealtimeContract.remoteSessionActiveEvent: 1,
+        TechnicianRealtimeContract.remoteSessionClosedEvent: 1,
+        TechnicianRealtimeContract.supportRequestUpdatedEvent: 1,
+        TechnicianRealtimeContract.supportRequestQueueUpdatedEvent: 1,
+        TechnicianRealtimeContract.devicePresenceUpdatedEvent: 1,
+      });
+      expect(
+        gateway.eventRegistrations.keys.where(
+          (event) => event.contains('diagnostic'),
+        ),
+        isEmpty,
+      );
+    });
+  });
 }
