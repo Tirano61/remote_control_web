@@ -237,8 +237,23 @@ class DeviceBoardTile extends StatelessWidget {
                             const SizedBox(height: 10),
                             Row(
                               children: [
-                                if (action != null) Flexible(child: action),
-                                if (diagnosticsBesideDetail)
+                                // The action takes the whole free line, not
+                                // half of it beside a spacer: that broke
+                                // "TOMAR SOLICITUD" over several lines at
+                                // 420 px. Where even the line is too short,
+                                // the button shrinks instead of wrapping.
+                                if (action != null)
+                                  Expanded(
+                                    child: Align(
+                                      alignment: Alignment.centerLeft,
+                                      child: FittedBox(
+                                        fit: BoxFit.scaleDown,
+                                        alignment: Alignment.centerLeft,
+                                        child: action,
+                                      ),
+                                    ),
+                                  )
+                                else if (diagnosticsBesideDetail)
                                   Expanded(child: diagnostics)
                                 else
                                   const Spacer(),

@@ -311,6 +311,11 @@ The device detail reuses this feature with a second, short-lived
 * Header: labelled switch when the title has ≥ 520 px, icons below, the switch
   alone under 230 px.
 * No overflow at 1600, 1000 and 420 px (widget tests) nor at 420 px in Chrome.
+* The **VER DETALLE** button of a table row shrinks instead of being cut when
+  its column is narrower than it, which happened close to the breakpoints (the
+  device detail at a ~775 px window showed *VER DETALL*; WEB Prompt 34). With
+  room it is drawn as before. Checked between 640 and 1600 px
+  (`history_results_layout_test.dart`) and in Chrome at 775 and 1568 px.
 
 ## Limitations
 

@@ -376,6 +376,8 @@ DESHABILITADO and without any action as soon as the board re-reads.
 * The history uses a table from 640 px of block width (no device columns),
   cards below.
 * No overflow at 1600, 1000 and 420 px (widget tests) nor at 420 px in Chrome.
+* Its table rows never cut **VER DETALLE** (WEB Prompt 34, see
+  [REMOTE_SESSION_HISTORY.md](REMOTE_SESSION_HISTORY.md#responsive)).
 
 ### Limitations
 
@@ -841,6 +843,28 @@ browser-extension messages) and no token, password, SDP or ICE in it. Final
 state: every temporary process stopped (backends, simulator, static server,
 PostgreSQL via `pg_ctl`), the isolated backends, databases, secrets and scripts
 deleted.
+
+## Narrow rows: the action on one line (WEB Prompt 34)
+
+Below 620 px a row stacks identity, presence and then the action beside the
+VER FICHA chevron. The action used to share that line with a spacer, both
+flexible, so it got half of the free width: at 420 px **TOMAR SOLICITUD**
+broke into three lines in Chrome (*TOMAR / SOLICITU / D*), and INICIAR
+ASISTENCIA and VER ASISTENCIA did the same in widget tests (4 to 8 lines,
+and a 35 px overflow at 320 px).
+
+The action now takes the whole free line, aligned left; only on a line too
+short even for that does it shrink (`FittedBox`, scale down) instead of
+wrapping. It is the same button with the same key and the same handler: the
+assignment, the start of an assistance and VER ASISTENCIA are unchanged, and
+none of them depends on the width. A row without an action is unchanged too.
+
+Checked in Chrome at 420 px (same-origin iframe) with a real `WAITING` request
+of the T10A: one line, drawn at its own size; at 1568 px the wide row is as
+before. Regression tests in `device_board_widget_test.dart`, group
+*P34. narrow row actions stay on one line* (420, 400 and 360 px; INICIAR and
+VER ASISTENCIA at 420 px). The validation of WEB Prompt 34 is in
+[INTEGRATED_E2E_VALIDATION.md](INTEGRATED_E2E_VALIDATION.md).
 
 ## Validation in Chrome (2026-12-09)
 
