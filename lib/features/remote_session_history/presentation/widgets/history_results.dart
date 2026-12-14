@@ -214,10 +214,16 @@ class _TableRow extends StatelessWidget {
               _Columns.action,
               Align(
                 alignment: Alignment.centerRight,
-                child: TextButton(
-                  key: Key('history_detail_button_${entry.id}'),
-                  onPressed: onViewDetail,
-                  child: const Text('VER DETALLE', softWrap: false),
+                // Near the breakpoints the column is narrower than the
+                // button, which cut it to "VER DETALL": it shrinks instead.
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerRight,
+                  child: TextButton(
+                    key: Key('history_detail_button_${entry.id}'),
+                    onPressed: onViewDetail,
+                    child: const Text('VER DETALLE', softWrap: false),
+                  ),
                 ),
               ),
             ),
