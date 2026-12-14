@@ -89,6 +89,8 @@ docs/REMOTE_SESSION_HISTORY.md     Historial de asistencias: filters, roles,
                                    dates, pagination, duration, detail
 docs/SESSION_LIFECYCLE.md          Remote session lifecycle decisions
 docs/WEBRTC.md                     WebRTC decisions of the technician side
+docs/INTEGRATED_E2E_VALIDATION.md  Diagnostics, video, control, navigation and
+                                   Wi-Fi loss together on the T10A (Prompt 34)
 ```
 
 The copy of `REALTIME.md` in this repository does not document `peerJoined`
