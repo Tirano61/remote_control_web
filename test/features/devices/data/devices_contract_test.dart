@@ -4,6 +4,8 @@ import 'package:remote_control_web/core/config/app_config.dart';
 import 'package:remote_control_web/core/network/api_exception.dart';
 import 'package:remote_control_web/core/network/dio_api_client.dart';
 import 'package:remote_control_web/features/devices/data/datasources/devices_remote_data_source.dart';
+import 'package:remote_control_web/features/devices/domain/entities/device.dart';
+import 'package:remote_control_web/features/devices/domain/entities/device_diagnostics.dart';
 
 import '../../../support/recording_api.dart';
 
@@ -23,6 +25,13 @@ const String devicesResponseBody = '''
     "isOnline": true,
     "lastConnectedAt": "2026-03-12T07:58:41.512Z",
     "lastDisconnectedAt": "2026-03-11T18:02:13.087Z",
+    "diagnostics": {
+      "appVersion": "1.4.0",
+      "appBuildNumber": "42",
+      "batteryLevel": 78,
+      "isCharging": true,
+      "reportedAt": "2026-03-12T07:58:44.903Z"
+    },
     "createdAt": "2026-03-11T09:14:02.000Z",
     "updatedAt": "2026-03-11T09:20:31.000Z"
   }
@@ -30,7 +39,8 @@ const String devicesResponseBody = '''
 ''';
 
 /// `POST /devices` → Response 201 of the same document: both presence
-/// timestamps `null`, the device has never connected.
+/// timestamps `null`, the device has never connected; `diagnostics` `null`,
+/// it has never published any.
 const String createdDeviceResponseBody = '''
 {
   "id": "550e8400-e29b-41d4-a716-446655440000",
@@ -44,13 +54,14 @@ const String createdDeviceResponseBody = '''
   "isOnline": false,
   "lastConnectedAt": null,
   "lastDisconnectedAt": null,
+  "diagnostics": null,
   "createdAt": "2026-03-11T09:14:02.000Z",
   "updatedAt": "2026-03-11T09:14:02.000Z"
 }
 ''';
 
 /// A device object as a backend older than BACKEND Prompt 40 sent it: no
-/// presence timestamps at all.
+/// presence timestamps and no `diagnostics` at all.
 const String deviceResponseBody = '''
 {
   "id": "550e8400-e29b-41d4-a716-446655440000",
@@ -231,6 +242,275 @@ void main() {
       });
     });
 
+    group('diagnostics (BACKEND Prompt 41)', () {
+      /// One device whose `diagnostics` property is [diagnostics], verbatim.
+      String withDiagnostics(String diagnostics) =>
+          '[{"id":"a","publicId":"111-222-333","isActive":true,'
+          '"isOnline":true,"appVersion":"1.0.0","diagnostics":$diagnostics}]';
+
+      Future<Device> readSingle(String body) async {
+        final (:dataSource, adapter: _) = buildDataSource(body: body);
+        return (await dataSource.fetchDevices(token: 'jwt')).single;
+      }
+
+      const reportedAt = '"reportedAt":"2026-12-14T12:00:00.000Z"';
+
+      test('1/12/13/15. the documented object, every field as sent', () async {
+        final device = (await buildDataSource(
+          body: devicesResponseBody,
+        ).dataSource.fetchDevices(token: 'jwt')).single;
+
+        expect(
+          device.diagnostics,
+          DeviceDiagnostics(
+            appVersion: '1.4.0',
+            appBuildNumber: '42',
+            batteryLevel: 78,
+            isCharging: true,
+            reportedAt: DateTime.utc(2026, 3, 12, 7, 58, 44, 903),
+          ),
+        );
+        expect(device.diagnostics!.reportedAt!.isUtc, isTrue);
+        // 14. The declared version is a different field, left untouched.
+        expect(device.appVersion, '1.0.0');
+        // Not presence, not a record change.
+        expect(device.isOnline, isTrue);
+        expect(device.updatedAt, DateTime.utc(2026, 3, 11, 9, 20, 31));
+      });
+
+      test('2. null: the tablet never published', () async {
+        final device = await readSingle('[$createdDeviceResponseBody]');
+
+        expect(device.diagnostics, isNull);
+        expect(device.publicId, '384-729-142');
+      });
+
+      test('3/42. absent: a backend older than the contract', () async {
+        final device = await readSingle('[$deviceResponseBody]');
+
+        expect(device.diagnostics, isNull);
+        expect(device.publicId, '384-729-142');
+        expect(device.isOnline, isFalse);
+        expect(device.appVersion, '1.0.0');
+      });
+
+      test('4/44. partial: only the readings received', () async {
+        final device = await readSingle(
+          withDiagnostics(
+            '{"appVersion":null,"appBuildNumber":null,"batteryLevel":40,'
+            '"isCharging":null,$reportedAt}',
+          ),
+        );
+
+        expect(
+          device.diagnostics,
+          DeviceDiagnostics(
+            batteryLevel: 40,
+            reportedAt: DateTime.utc(2026, 12, 14, 12),
+          ),
+        );
+        expect(device.diagnostics!.hasReadings, isTrue);
+      });
+
+      test('5-6. 0 and 100 are levels, not missing values', () async {
+        final empty = await readSingle(
+          withDiagnostics('{"batteryLevel":0,$reportedAt}'),
+        );
+        final full = await readSingle(
+          withDiagnostics('{"batteryLevel":100,$reportedAt}'),
+        );
+
+        expect(empty.diagnostics!.batteryLevel, 0);
+        expect(full.diagnostics!.batteryLevel, 100);
+      });
+
+      test('7. a level not sent is null, never 0', () async {
+        final device = await readSingle(
+          withDiagnostics('{"isCharging":false,$reportedAt}'),
+        );
+
+        expect(device.diagnostics!.batteryLevel, isNull);
+        expect(device.diagnostics!.isCharging, isFalse);
+      });
+
+      test('8. an invalid level is null, the other fields survive', () async {
+        for (final level in [
+          '"78"',
+          '78.5',
+          '-1',
+          '101',
+          'true',
+          '[78]',
+          '{"value":78}',
+        ]) {
+          final device = await readSingle(
+            withDiagnostics(
+              '{"batteryLevel":$level,"isCharging":true,'
+              '"appVersion":"1.4.8",$reportedAt}',
+            ),
+          );
+
+          expect(device.diagnostics!.batteryLevel, isNull, reason: level);
+          expect(device.diagnostics!.isCharging, isTrue, reason: level);
+          expect(device.diagnostics!.appVersion, '1.4.8', reason: level);
+          expect(
+            device.diagnostics!.reportedAt,
+            DateTime.utc(2026, 12, 14, 12),
+            reason: level,
+          );
+        }
+      });
+
+      test('a level with no fractional part reads the same on every '
+          'platform', () async {
+        final device = await readSingle(
+          withDiagnostics('{"batteryLevel":78.0,$reportedAt}'),
+        );
+
+        expect(device.diagnostics!.batteryLevel, 78);
+      });
+
+      test('9-11. isCharging true, false and null as sent', () async {
+        for (final (json, expected) in [
+          ('true', true),
+          ('false', false),
+          ('null', null),
+        ]) {
+          final device = await readSingle(
+            withDiagnostics(
+              '{"isCharging":$json,"batteryLevel":50,$reportedAt}',
+            ),
+          );
+          expect(device.diagnostics!.isCharging, expected, reason: json);
+        }
+      });
+
+      test('an isCharging that is not a JSON boolean is unknown, '
+          'not false', () async {
+        for (final value in ['"true"', '"false"', '1', '0', '"CHARGING"']) {
+          final device = await readSingle(
+            withDiagnostics(
+              '{"isCharging":$value,"batteryLevel":50,$reportedAt}',
+            ),
+          );
+          expect(device.diagnostics!.isCharging, isNull, reason: value);
+          expect(device.diagnostics!.batteryLevel, 50, reason: value);
+        }
+      });
+
+      test('12-13. versions that are not SemVer are kept as text', () async {
+        final device = await readSingle(
+          withDiagnostics(
+            '{"appVersion":"2026.12 beta","appBuildNumber":"1.4.0-beta.2+7",'
+            '$reportedAt}',
+          ),
+        );
+
+        expect(device.diagnostics!.appVersion, '2026.12 beta');
+        expect(device.diagnostics!.appBuildNumber, '1.4.0-beta.2+7');
+      });
+
+      test('a malformed version or build is never shown', () async {
+        final longVersion = 'v' * 65;
+        for (final (version, build) in [
+          ('""', '""'),
+          ('"   "', '"4 2"'),
+          ('"1.4.8\\u202E"', '42'),
+          ('"1.4\\u200B.8"', '"48\\n"'),
+          ('"1.4.8\\nfalso"', '"${'4' * 33}"'),
+          ('"$longVersion"', '"48;drop"'),
+          ('148', 'true'),
+        ]) {
+          final device = await readSingle(
+            withDiagnostics(
+              '{"appVersion":$version,"appBuildNumber":$build,'
+              '"batteryLevel":64,$reportedAt}',
+            ),
+          );
+          expect(device.diagnostics!.appVersion, isNull, reason: version);
+          expect(device.diagnostics!.appBuildNumber, isNull, reason: build);
+          expect(device.diagnostics!.batteryLevel, 64, reason: version);
+        }
+      });
+
+      test('16. no readable reportedAt: the readings are kept', () async {
+        for (final value in [
+          '"reportedAt":null',
+          '"reportedAt":"ayer"',
+          '"reportedAt":1765713600000',
+          '"other":1',
+        ]) {
+          final device = await readSingle(
+            withDiagnostics('{"batteryLevel":30,"isCharging":false,$value}'),
+          );
+          expect(device.diagnostics, isNotNull, reason: value);
+          expect(device.diagnostics!.reportedAt, isNull, reason: value);
+          expect(device.diagnostics!.batteryLevel, 30, reason: value);
+          expect(device.diagnostics!.isCharging, isFalse, reason: value);
+        }
+      });
+
+      test('a diagnostics value that is not an object is no diagnostics, '
+          'and the list is still read', () async {
+        for (final value in [
+          '"78 %"',
+          '78',
+          'true',
+          '[]',
+          '[{"batteryLevel":5}]',
+        ]) {
+          final (:dataSource, adapter: _) = buildDataSource(
+            body:
+                '[{"id":"a","publicId":"111-222-333","isActive":true,'
+                '"isOnline":true,"diagnostics":$value},'
+                '{"id":"b","publicId":"444-555-666","isActive":true,'
+                '"isOnline":false,"diagnostics":{"batteryLevel":12,'
+                '$reportedAt}}]',
+          );
+
+          final devices = await dataSource.fetchDevices(token: 'jwt');
+
+          expect(devices, hasLength(2), reason: value);
+          expect(devices.first.diagnostics, isNull, reason: value);
+          expect(devices.last.diagnostics!.batteryLevel, 12, reason: value);
+        }
+      });
+
+      test('an empty object is kept: the backend has a record, nothing is '
+          'readable in it', () async {
+        final device = await readSingle(withDiagnostics('{}'));
+
+        expect(device.diagnostics, const DeviceDiagnostics());
+        expect(device.diagnostics!.hasReadings, isFalse);
+      });
+
+      test('26. a diagnostics change alone is a new device value', () async {
+        // Equality drives every rebuild of the board and of the detail: a
+        // refresh where only the battery moved must not be swallowed.
+        final before = (await buildDataSource(
+          body: devicesResponseBody,
+        ).dataSource.fetchDevices(token: 'jwt')).single;
+        final after = (await buildDataSource(
+          body: devicesResponseBody.replaceFirst(
+            '"batteryLevel": 78',
+            '"batteryLevel": 77',
+          ),
+        ).dataSource.fetchDevices(token: 'jwt')).single;
+        final dated = (await buildDataSource(
+          body: devicesResponseBody.replaceFirst(
+            '2026-03-12T07:58:44.903Z',
+            '2026-03-12T08:30:00.000Z',
+          ),
+        ).dataSource.fetchDevices(token: 'jwt')).single;
+
+        expect(after, isNot(before));
+        expect(after.diagnostics!.batteryLevel, 77);
+        expect(dated, isNot(before));
+        expect(after.isOnline, before.isOnline);
+        expect(after.lastConnectedAt, before.lastConnectedAt);
+      });
+    });
+
     test('accepts a device created with an empty body (null fields)', () async {
       final (:dataSource, adapter: _) = buildDataSource(
         body: '[{"id":"a","publicId":"111-222-333","name":null,'
@@ -348,6 +628,24 @@ void main() {
       expect(
         device.lastDisconnectedAt,
         DateTime.utc(2026, 3, 11, 18, 2, 13, 87),
+      );
+    });
+
+    test('carries diagnostics like a list element', () async {
+      final (:dataSource, adapter: _) = buildDataSource(
+        body: devicesResponseBody.trim().substring(
+          1,
+          devicesResponseBody.trim().length - 1,
+        ),
+      );
+
+      final device = await dataSource.fetchDevice(id: 'x', token: 'jwt');
+
+      expect(device.diagnostics!.appVersion, '1.4.0');
+      expect(device.diagnostics!.batteryLevel, 78);
+      expect(
+        device.diagnostics!.reportedAt,
+        DateTime.utc(2026, 3, 12, 7, 58, 44, 903),
       );
     });
 

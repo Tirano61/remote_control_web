@@ -1,5 +1,6 @@
 import '../../../../core/network/api_exception.dart';
 import '../../domain/entities/device.dart';
+import 'device_diagnostics_dto.dart';
 
 /// Maps the device payload of `remote_control_backend` into [Device].
 ///
@@ -39,6 +40,9 @@ class DeviceDto {
       // omits both, and the device is still listed.
       lastConnectedAt: _optionalDate(json['lastConnectedAt']),
       lastDisconnectedAt: _optionalDate(json['lastDisconnectedAt']),
+      // BACKEND Prompt 41. Optional too: absent, `null` or malformed is no
+      // diagnostics, and the device is still listed.
+      diagnostics: DeviceDiagnosticsDto.fromJson(json['diagnostics']),
     );
   }
 
