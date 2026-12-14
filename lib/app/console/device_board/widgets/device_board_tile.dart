@@ -28,8 +28,9 @@ import 'device_diagnostics_widgets.dart';
 /// When the tablet published diagnostics, one more small line gives its
 /// battery, charging state and installed version — only the values known —
 /// and warns when the report is not recent. It sits under the presence on a
-/// wide row and last, after the action, on a narrow one: it is secondary
-/// information, and like the dates it enables nothing.
+/// wide row and last, after the action, on a narrow one — beside the detail
+/// button when there is no action: it is secondary information, and like the
+/// dates it enables nothing.
 class DeviceBoardTile extends StatelessWidget {
   const DeviceBoardTile({
     required this.entry,
@@ -220,6 +221,12 @@ class DeviceBoardTile extends StatelessWidget {
                 child: LayoutBuilder(
                   builder: (context, constraints) {
                     if (constraints.maxWidth < compactBreakpoint) {
+                      // Without an action, the diagnostics share the line of
+                      // the detail button instead of adding one below it.
+                      final diagnosticsBesideDetail =
+                          action == null &&
+                          openDetail != null &&
+                          diagnostics != null;
                       return Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
@@ -231,12 +238,16 @@ class DeviceBoardTile extends StatelessWidget {
                             Row(
                               children: [
                                 if (action != null) Flexible(child: action),
-                                const Spacer(),
+                                if (diagnosticsBesideDetail)
+                                  Expanded(child: diagnostics)
+                                else
+                                  const Spacer(),
                                 ?openDetail,
                               ],
                             ),
                           ],
-                          if (diagnostics != null) ...[
+                          if (diagnostics != null &&
+                              !diagnosticsBesideDetail) ...[
                             const SizedBox(height: 8),
                             diagnostics,
                           ],

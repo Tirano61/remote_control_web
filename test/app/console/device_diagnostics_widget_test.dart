@@ -935,6 +935,28 @@ void main() {
       expect(presence.bottom, lessThan(action.top));
       expect(summary.top, greaterThan(action.bottom - 1));
     });
+
+    testWidgets('40. narrow without an action: beside the detail button, the '
+        'row does not grow', (tester) async {
+      devices.devices = [
+        buildDevice(diagnostics: full()),
+        buildDevice(id: deviceB, publicId: '384-729-142'),
+      ];
+      await pumpConsole(tester, size: const Size(420, 900));
+
+      final detailButton = tester.getRect(
+        find.byKey(const ValueKey('device_open_detail_$deviceId')),
+      );
+      final summary = tester.getRect(rowDiagnostics(deviceId));
+      expect(summary.right, lessThanOrEqualTo(detailButton.left + 1));
+      expect(summary.center.dy, greaterThan(detailButton.top));
+      expect(summary.center.dy, lessThan(detailButton.bottom));
+      expect(
+        tester.getSize(tile(deviceId)).height,
+        tester.getSize(tile(deviceB)).height,
+      );
+      expect(tester.takeException(), isNull);
+    });
   });
 
   group('41, 45. accessibility and read-only', () {
