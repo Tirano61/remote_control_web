@@ -18,6 +18,18 @@ measurements and limits in [WEBRTC_WATCHDOG.md](WEBRTC_WATCHDOG.md). The rest of
 this document describes the code as it was audited and is left as written; the
 passages this supersedes are marked *(Prompt 36)*.
 
+**Update (WEB Prompt 37, 2026-12-15).** Steps 2, 4 and 5 of the plan (section 17)
+are done: the backend issues STUN/TURN servers and temporary credentials per
+session and participant (BACKEND Prompt 42), and the tablet (DEVICE Prompt 49) and
+the console ask for them before every peer connection. Sections 3, 6 and 7 describe
+what was there before: the console no longer has a fixed configuration, its model
+has credentials and a policy, and it reads `getStats()` for a diagnosis the
+technician can open. Relayed connections were measured against coturn over UDP and
+TCP. See [ICE_TURN_INTEGRATION.md](ICE_TURN_INTEGRATION.md). Still open: a TURN
+server on the internet (step 1), `turns:`, and the end to end runs on different
+networks (step 6). Until that server exists, **the table of section 10 stands as it
+is in its first column**.
+
 ---
 
 ## 1. Executive summary

@@ -1,5 +1,10 @@
 # Establishment watchdog (WEB Prompt 36)
 
+**Update (WEB Prompt 37, 2026-12-15).** A negotiation now begins by asking the
+backend for its ICE servers, and that has a phase of its own, `configuration`.
+What changed here is marked *(Prompt 37)*; the rest is as it was. See
+[ICE_TURN_INTEGRATION.md](ICE_TURN_INTEGRATION.md).
+
 No WebRTC negotiation of the console may wait for ever. This document says what
 is watched, for how long, what happens when the time runs out, and how it was
 tested.
@@ -86,14 +91,15 @@ One watchdog per negotiation, one timer per watchdog. The timer is for the
 **phase** the negotiation is in, because each one waits for something different:
 
 ```text
-             starts when                          has      out of time
-offer        the negotiation begins, before       20 s     failure
-             the peer connection exists
-answer       the offer was relayed                30 s*    reported, nothing
+               starts when                        has      out of time
+configuration  the negotiation begins             10 s     failure (Prompt 37)
+offer          the ICE servers are known, before  20 s     failure
+               the peer connection exists
+answer         the offer was relayed              30 s*    reported, nothing
                                                            torn down
-transport    an answer was taken (ICE, DTLS)      20 s     failure
-channel      connected, control not open yet      20 s     failure
-established  connected + control open             —        never watched again
+transport      an answer was taken (ICE, DTLS)    20 s     failure
+channel        connected, control not open yet    20 s     failure
+established    connected + control open           —        never watched again
 ```
 
 \* 10 s for an offer made by the recovery. This is the answer deadline of
@@ -101,7 +107,14 @@ Prompts 24 and 27, with the same times and the same meaning: the watchdog
 absorbed its timer instead of adding one next to it.
 
 * **Start.** Before `createPeerConnection`, so that it depends on no event at
-  all: `new` for ever runs out of time like anything else.
+  all: `new` for ever runs out of time like anything else. *(Prompt 37: and
+  before the request of the ICE servers, so that one that hangs does too.)*
+* **The configuration has its own time** *(Prompt 37)*, and the offer starts with
+  all of its own when it is there: a slow backend must not leave ICE with what is
+  left. The request gives up by itself at 8 s, with a reason; the 10 s are what
+  makes sure that the negotiation ends whatever a request does. Out of time here
+  is `WebRtcFailed(iceConfigurationUnavailable)` and not a stall: there was no
+  connection that could have stalled.
 * **Why not one time for the whole attempt.** The tablet answers once Android's
   screen sharing consent was answered: a person reading a dialog. 20 s from the
   offer would close that negotiation under their finger (scenario I: an answer
@@ -252,6 +265,7 @@ webrtc recovery budget exhausted <session>
 
 | `stall` | Stuck where |
 |---|---|
+| `configurationPending` | the ICE servers never came, and no failure either *(Prompt 37)* |
 | `offerNotRelayed` | creating the peer connection, the offer or its relay |
 | `noLocalCandidates` | ICE `new`, nothing gathered: the relay refused or unreachable |
 | `iceNotStarted` | ICE `new` with local candidates |
@@ -339,6 +353,7 @@ How to run them: `tool/webrtc_watchdog/README.md`.
 * **An answer of a replaced offer** can still be taken by the new one: there is
   no negotiation id in the contract. It costs one attempt (scenario I).
 * **No cause is fixed.** It turns an endless wait into a bounded, visible one. A
-  network that needs a relay still needs TURN.
+  network that needs a relay still needs TURN. *(Prompt 37: the console uses it
+  when the backend has one.)*
 * **The tablet** was not used: both ends were Chrome. Its own watchdogs are out
   of scope here.

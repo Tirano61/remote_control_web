@@ -71,4 +71,6 @@ curl 127.0.0.1:3014 -d '{"do":"newDevice"}'     # the steps are at the top of th
 ```
 
 Accessibility, the assistance and Android's screen sharing are accepted by a person on
-the tablet. Nothing here presses them.
+the tablet. Nothing here presses them. The backend gives a `CONNECTING` session 120 s;
+`{"do":"backend", …, "env":{"REMOTE_SESSION_CONNECTING_TTL_MS":"900000"}}` gives that
+person more.

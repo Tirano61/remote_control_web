@@ -8,10 +8,11 @@
 //        --bind <LAN address> --out <dir> --accounts <json it writes>
 //   curl 127.0.0.1:3014 -d '{"do":"console"}'
 //
-//   backend {stun, turn, ttlSeconds}  restarts it with another configuration
+//   backend {stun, turn, ttlSeconds, env}  restarts it with another configuration
 //   newDevice                  a device and its enrollment code, to be typed in
-//   assign | session           takes the WAITING request; creates the session
-//                              once the tablet's user accepted
+//   assign                     takes the WAITING request
+//   start {minutes}            waits for the tablet's user to accept, and presses
+//                              INICIAR ASISTENCIA on the console
 //   relay {on}                 the console only through its relay, or not
 //   ice {fail, block}          the next n ice-config answered 503; TURN silent
 //   console | closeConsole     the console, in a headless Chrome of its own
@@ -128,13 +129,17 @@ const actions = {
     await call('POST', `/support-requests/${waiting.id}/assign`, { token: tech.token });
     return 'assigned';
   },
-  async session({ minutes = 5 }) {
-    await until('the user to accept', async () =>
-      (await call('GET', `/support-requests/${saved.requestId}`, { token: tech.token })).status === 'ACCEPTED', minutes * 60000);
-    const session = await call('POST', '/remote-sessions', { token: tech.token, body: { supportRequestId: saved.requestId } });
-    saved.sessionId = session.id;
+  async start({ minutes = 5 }) {
+    // The console itself starts it, with its own button, as soon as it can.
+    await until('the user to accept', async () => (await c.text()).includes('INICIAR ASISTENCIA'), minutes * 60000);
+    await c.press('INICIAR ASISTENCIA');
+    const { remoteSession } = await until('the session', async () => {
+      const current = await call('GET', '/remote-sessions/current', { token: tech.token });
+      return current?.remoteSession ? current : null;
+    }, 15000);
+    saved.sessionId = remoteSession.id;
     save();
-    return session.status;
+    return remoteSession.status;
   },
   async relay({ on }) { gate.rewrite = on ? relayOnly : null; return on ? 'relay only' : 'as the backend says'; },
   async ice({ fail, block }) {
