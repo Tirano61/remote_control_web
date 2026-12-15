@@ -224,7 +224,6 @@ void main() {
               protocol: WebRtcTransportProtocol.tcp,
             ),
           );
-        expect(h.state.isAvailable, isTrue);
         expect(h.state.route, WebRtcTransportRoute.relay);
         expect(h.state.protocol, WebRtcTransportProtocol.tcp);
         expect(h.state.roundTripTime, const Duration(milliseconds: 5));
@@ -239,10 +238,9 @@ void main() {
           ..next(_sample())
           ..next(null);
         expect(h.state, WebRtcTransportState.unavailable);
-        expect(h.state.isAvailable, isFalse);
         // And it goes on asking: it may say it later.
         h.next(_sample());
-        expect(h.state.isAvailable, isTrue);
+        expect(h.state.route, WebRtcTransportRoute.direct);
       });
     });
 

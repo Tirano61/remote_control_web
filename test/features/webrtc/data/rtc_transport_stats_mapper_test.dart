@@ -106,6 +106,62 @@ void main() {
     });
   });
 
+  group('peer reflexive candidates', () {
+    for (final (relayProtocol, expected) in [
+      ('udp', WebRtcTransportProtocol.udp),
+      ('tcp', WebRtcTransportProtocol.tcp),
+    ]) {
+      test(
+        'the relay of this browser, over $relayProtocol, that the tablet saw '
+        'at another address (T10A, TURN behind a NAT)',
+        () {
+          final sample = RtcTransportStatsMapper.read([
+            transport(),
+            pair('CP1'),
+            local('L1', 'prflx', relayProtocol: relayProtocol),
+            remote('R1', 'host'),
+          ])!;
+          expect(sample.route, WebRtcTransportRoute.relay);
+          expect(sample.protocol, expected);
+        },
+      );
+    }
+
+    test('this browser behind its own NAT: direct', () {
+      final sample = RtcTransportStatsMapper.read([
+        transport(),
+        pair('CP1'),
+        local('L1', 'prflx'),
+        remote('R1', 'srflx'),
+      ])!;
+      expect(sample.route, WebRtcTransportRoute.direct);
+      expect(sample.protocol, WebRtcTransportProtocol.udp);
+    });
+
+    test('an address the tablet never announced: not known, and the rest is '
+        'still told', () {
+      final sample = RtcTransportStatsMapper.read([
+        transport(),
+        pair('CP1', more: {'currentRoundTripTime': 0.05}),
+        local('L1', 'host'),
+        remote('R1', 'prflx'),
+      ])!;
+      expect(sample.route, isNull);
+      expect(sample.protocol, WebRtcTransportProtocol.udp);
+      expect(sample.roundTripTime, const Duration(milliseconds: 50));
+    });
+
+    test('unless the relay is of this browser', () {
+      final sample = RtcTransportStatsMapper.read([
+        transport(),
+        pair('CP1'),
+        local('L1', 'relay', relayProtocol: 'udp'),
+        remote('R1', 'prflx'),
+      ])!;
+      expect(sample.route, WebRtcTransportRoute.relay);
+    });
+  });
+
   test('a relay candidate that was gathered, and a relay pair that works, say '
       'nothing: the selected one is direct', () {
     final sample = RtcTransportStatsMapper.read([

@@ -14,6 +14,8 @@ final class WebRtcTransportState extends Equatable {
   /// No connection, nobody looking, or the browser does not say.
   static const WebRtcTransportState unavailable = WebRtcTransportState();
 
+  /// `null` also with a connection that works, when nothing tells a direct path
+  /// from a relay of the tablet. The rest is known all the same.
   final WebRtcTransportRoute? route;
   final WebRtcTransportProtocol? protocol;
   final Duration? roundTripTime;
@@ -23,8 +25,6 @@ final class WebRtcTransportState extends Equatable {
 
   /// From 0 to 1, since the connection exists.
   final double? packetLoss;
-
-  bool get isAvailable => route != null;
 
   @override
   List<Object?> get props => [

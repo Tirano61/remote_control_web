@@ -144,7 +144,8 @@ class WebRtcTransportCubit extends Cubit<WebRtcTransportState> {
   void _log(WebRtcTransportSample? sample) {
     final what = sample == null
         ? 'not available'
-        : '${sample.route.name}/${sample.protocol?.name ?? 'unknown'}';
+        : '${sample.route?.name ?? 'unknown'}/'
+              '${sample.protocol?.name ?? 'unknown'}';
     if (what == _logged) return;
     _logged = what;
     // No address and no server: which way, and over what.

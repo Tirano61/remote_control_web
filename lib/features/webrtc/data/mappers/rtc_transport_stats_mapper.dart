@@ -30,17 +30,26 @@ final class RtcTransportStatsMapper {
     final remoteType = remote?.values['candidateType'];
     if (localType is! String || remoteType is! String) return null;
 
-    final isRelayedHere = localType == _relay;
+    // The relay of this browser, also when the tablet sees it at another address:
+    // with the TURN server behind a NAT, ICE calls that same relay `prflx` (peer
+    // reflexive), and only `relayProtocol` still says where it comes from. Seen on
+    // the T10A: every byte through TURN, and not one candidate named `relay`.
+    final relayProtocol = local?.values['relayProtocol'];
+    final isRelayedHere = localType == _relay || relayProtocol is String;
     final video = _inboundVideo(reports);
     return WebRtcTransportSample(
       pairId: pair.id,
       route: isRelayedHere || remoteType == _relay
           ? WebRtcTransportRoute.relay
+          // The same, seen from here: an address the tablet never announced may be
+          // its NAT or its relay behind one. Nothing tells them apart.
+          : remoteType == _peerReflexive
+          ? null
           : WebRtcTransportRoute.direct,
       // Of a relay this browser reserved, `protocol` is always the UDP of the
       // relayed side; how it reaches the server is `relayProtocol`.
       protocol: _protocol(
-        local?.values[isRelayedHere ? 'relayProtocol' : 'protocol'],
+        isRelayedHere ? relayProtocol : local?.values['protocol'],
       ),
       roundTripTime: _seconds(pair.values['currentRoundTripTime']),
       bytesReceived: _count(pair.values['bytesReceived']),
@@ -51,6 +60,7 @@ final class RtcTransportStatsMapper {
   }
 
   static const String _relay = 'relay';
+  static const String _peerReflexive = 'prflx';
 
   static rtc.StatsReport? _selectedPair(List<rtc.StatsReport> reports) {
     // One transport: audio is not negotiated and everything is bundled.

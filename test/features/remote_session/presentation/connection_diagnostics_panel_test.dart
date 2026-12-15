@@ -199,6 +199,24 @@ void main() {
     }
   });
 
+  testWidgets('a route that cannot be told from a relay of the tablet: not '
+      'claimed, and the rest is shown', (tester) async {
+    await pumpConsole(tester);
+    await connect(tester);
+    peers.last.transportSample = const WebRtcTransportSample(
+      pairId: 'CP1',
+      protocol: WebRtcTransportProtocol.udp,
+      roundTripTime: Duration(milliseconds: 50),
+      takenAt: Duration.zero,
+    );
+    await toggle(tester);
+
+    expect(fact(tester, 'state'), 'Estado: Conectado');
+    expect(fact(tester, 'route'), 'Transporte: $kTransportUnavailableLabel');
+    expect(fact(tester, 'protocol'), 'Protocolo: UDP');
+    expect(fact(tester, 'rtt'), 'RTT: 50 ms');
+  });
+
   testWidgets('a browser that does not say it: told so, and not guessed from '
       'the servers', (tester) async {
     ice.onRequest = (id, request) =>

@@ -25,8 +25,8 @@ enum WebRtcTransportProtocol { udp, tcp, tls }
 final class WebRtcTransportSample extends Equatable {
   const WebRtcTransportSample({
     required this.pairId,
-    required this.route,
     required this.takenAt,
+    this.route,
     this.protocol,
     this.roundTripTime,
     this.bytesReceived,
@@ -38,7 +38,9 @@ final class WebRtcTransportSample extends Equatable {
   /// of the same one: the byte count starts from zero on another.
   final String pairId;
 
-  final WebRtcTransportRoute route;
+  /// `null` when the pair does not say: the browser reaches the tablet at an
+  /// address that may be the tablet's own or that of a relay it reserved.
+  final WebRtcTransportRoute? route;
   final WebRtcTransportProtocol? protocol;
   final Duration? roundTripTime;
 
@@ -66,5 +68,6 @@ final class WebRtcTransportSample extends Equatable {
 
   @override
   String toString() =>
-      'WebRtcTransportSample(${route.name}/${protocol?.name ?? 'unknown'})';
+      'WebRtcTransportSample(${route?.name ?? 'unknown'}/'
+      '${protocol?.name ?? 'unknown'})';
 }
