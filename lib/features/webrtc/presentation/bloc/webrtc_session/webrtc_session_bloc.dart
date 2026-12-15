@@ -186,9 +186,9 @@ class WebRtcSessionBloc extends Bloc<WebRtcSessionEvent, WebRtcSessionState> {
   /// timeout: with candidates on both ends and no path, Chrome reports `failed`
   /// 15 s after the answer in loopback and 17–20 s after the offer on the T10A.
   /// Longer than the 10 s a relay waits for its acknowledgement, for the same
-  /// reason. And far longer than a connection that works needs: 0.4 s after the
-  /// answer on a LAN, 0.1 s through a relay over TCP, and a few seconds with
-  /// every round trip of TURN over TLS taking half a second.
+  /// reason. And far longer than the connections measured so far needed: 0.4 s
+  /// after the answer on a LAN, 0.1 s through a relay over TCP. See
+  /// `docs/WEBRTC_WATCHDOG.md`, *Why 20 s*.
   ///
   /// Short enough that what never ends in `failed` does not keep the technician
   /// waiting: that was 87 s on the T10A, and it would have gone on.
