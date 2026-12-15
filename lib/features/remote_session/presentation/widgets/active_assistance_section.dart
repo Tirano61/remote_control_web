@@ -27,6 +27,7 @@ import '../bloc/remote_session/remote_session_bloc.dart';
 import '../bloc/remote_transmission/remote_transmission_cubit.dart';
 import '../presence/session_device_presence.dart';
 import '../transmission/remote_transmission_status.dart';
+import 'connection_diagnostics_panel.dart';
 
 /// "ASISTENCIA REMOTA" block of the console.
 ///
@@ -265,6 +266,11 @@ class _LiveAssistance extends StatelessWidget {
             const SizedBox(height: 6),
             const _RemoteConnectionStatus(),
             _ControlPauseNotice(state: state),
+            // Of this assistance: another one starts closed, and from nothing.
+            ConnectionDiagnosticsPanel(
+              key: ValueKey('connection_diagnostics_${session.id}'),
+              remoteSessionId: session.id,
+            ),
           ],
         ),
       ),
