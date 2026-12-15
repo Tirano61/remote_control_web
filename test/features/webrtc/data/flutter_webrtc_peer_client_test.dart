@@ -18,6 +18,7 @@ import 'package:remote_control_web/features/webrtc/domain/client/webrtc_peer_cli
 import 'package:remote_control_web/features/webrtc/domain/entities/webrtc_connection_state.dart';
 import 'package:remote_control_web/features/webrtc/domain/entities/webrtc_ice_configuration.dart';
 import 'package:remote_control_web/features/webrtc/domain/entities/webrtc_peer_event.dart';
+import 'package:remote_control_web/features/webrtc/domain/entities/webrtc_transport_sample.dart';
 
 /// The `flutter_webrtc` side of WebRTC, tested without a browser.
 ///
@@ -43,7 +44,10 @@ void main() {
         const WebRtcIceConfiguration(),
       );
 
-      expect(configuration, {'iceServers': <Object?>[]});
+      expect(configuration, {
+        'iceServers': <Object?>[],
+        'iceTransportPolicy': 'all',
+      });
     });
 
     test('a configured STUN server reaches the peer connection', () {
@@ -53,8 +57,50 @@ void main() {
 
       expect(configuration, {
         'iceServers': [
-          {'urls': 'stun:stun.example.org:19302'},
+          {
+            'urls': ['stun:stun.example.org:19302'],
+          },
         ],
+        'iceTransportPolicy': 'all',
+      });
+    });
+
+    test('TURN reaches it with its credentials, and the policy as it came', () {
+      final configuration = WebRtcContract.peerConfiguration(
+        const WebRtcIceConfiguration(
+          iceServers: [
+            WebRtcIceServer(['stun:turn.example.net:3478']),
+            WebRtcIceServer(
+              [
+                'turn:turn.example.net:3478?transport=udp',
+                'turns:turn.example.net:443?transport=tcp',
+              ],
+              credentials: WebRtcIceCredentials(
+                username: 'a-username',
+                credential: 'a-credential',
+              ),
+            ),
+          ],
+          transportPolicy: WebRtcIceTransportPolicy.relay,
+        ),
+      );
+
+      // The names and the types of `RTCConfiguration`.
+      expect(configuration, {
+        'iceServers': [
+          {
+            'urls': ['stun:turn.example.net:3478'],
+          },
+          {
+            'urls': [
+              'turn:turn.example.net:3478?transport=udp',
+              'turns:turn.example.net:443?transport=tcp',
+            ],
+            'username': 'a-username',
+            'credential': 'a-credential',
+          },
+        ],
+        'iceTransportPolicy': 'relay',
       });
     });
 
@@ -87,7 +133,7 @@ void main() {
         WebRtcIceConfiguration.fromStunUrl(
           ' stun:host:3478 ',
         ).iceServers.single.urls,
-        'stun:host:3478',
+        ['stun:host:3478'],
       );
     });
   });
@@ -268,8 +314,11 @@ void main() {
 
         expect(configurations.single, {
           'iceServers': [
-            {'urls': 'stun:host:3478'},
+            {
+              'urls': ['stun:host:3478'],
+            },
           ],
+          'iceTransportPolicy': 'all',
         });
       },
     );
@@ -794,6 +843,86 @@ void main() {
       expect(connection.onTrack, isNull);
     });
 
+    group('the transport', () {
+      List<rtc.StatsReport> direct() => [
+        rtc.StatsReport('T', 'transport', 1000, {
+          'selectedCandidatePairId': 'P',
+        }),
+        rtc.StatsReport('P', 'candidate-pair', 1000, {
+          'localCandidateId': 'L',
+          'remoteCandidateId': 'R',
+        }),
+        rtc.StatsReport('L', 'local-candidate', 1000, {
+          'candidateType': 'host',
+          'protocol': 'udp',
+        }),
+        rtc.StatsReport('R', 'remote-candidate', 1000, {
+          'candidateType': 'host',
+        }),
+      ];
+
+      test('is read from the statistics of this peer connection', () async {
+        connection.stats = direct();
+        final session = await createSession();
+
+        final sample = await session.sampleTransport();
+
+        expect(sample!.route, WebRtcTransportRoute.direct);
+        expect(sample.protocol, WebRtcTransportProtocol.udp);
+      });
+
+      test('says nothing when the browser refuses', () async {
+        connection.statsError = StateError('InvalidStateError');
+        final session = await createSession();
+
+        expect(await session.sampleTransport(), isNull);
+      });
+
+      test('says nothing once closed, not even late', () async {
+        final gate = Completer<void>();
+        connection
+          ..stats = direct()
+          ..statsGate = gate.future;
+        final session = await createSession();
+        final late = session.sampleTransport();
+
+        await session.close();
+        gate.complete();
+
+        expect(await late, isNull);
+        connection.calls.clear();
+        expect(await session.sampleTransport(), isNull);
+        expect(connection.calls, isEmpty);
+      });
+    });
+
+    test('what is logged of a TURN configuration names no server and no '
+        'credential', () async {
+      final printed = <String>[];
+      final original = debugPrint;
+      debugPrint = (message, {wrapWidth}) => printed.add(message ?? '');
+      addTearDown(() => debugPrint = original);
+
+      await client.createSession(
+        remoteSessionId: sessionId,
+        configuration: const WebRtcIceConfiguration(
+          iceServers: [
+            WebRtcIceServer(
+              ['turn:turn.example.net:3478?transport=tcp'],
+              credentials: WebRtcIceCredentials(
+                username: 'username-secret',
+                credential: 'credential-secret',
+              ),
+            ),
+          ],
+        ),
+      );
+
+      expect(printed.single, contains('0 STUN, 1 TURN (tcp), policy all'));
+      expect(printed.single, isNot(contains('secret')));
+      expect(printed.single, isNot(contains('example.net')));
+    });
+
     test('closing twice is not an error', () async {
       final session = await createSession();
       await session.openControlChannel();
@@ -929,6 +1058,20 @@ class FakeRtcPeerConnection extends _UnusedRtcApi
 
   @override
   Future<void> dispose() async => disposeCount++;
+
+  List<rtc.StatsReport> stats = [];
+  Object? statsError;
+  Future<void>? statsGate;
+
+  @override
+  Future<List<rtc.StatsReport>> getStats([rtc.MediaStreamTrack? track]) async {
+    calls.add('getStats');
+    final gate = statsGate;
+    if (gate != null) await gate;
+    final error = statsError;
+    if (error != null) throw error;
+    return stats;
+  }
 }
 
 class FakeRtcRtpTransceiver extends _UnusedRtcApi

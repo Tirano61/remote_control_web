@@ -13,6 +13,7 @@ import 'package:remote_control_web/features/webrtc/domain/entities/remote_video_
 import 'package:remote_control_web/features/webrtc/domain/entities/webrtc_connection_state.dart';
 import 'package:remote_control_web/features/webrtc/domain/entities/webrtc_ice_configuration.dart';
 import 'package:remote_control_web/features/webrtc/domain/entities/webrtc_peer_event.dart';
+import 'package:remote_control_web/features/webrtc/domain/entities/webrtc_transport_sample.dart';
 import 'package:remote_control_web/features/webrtc/presentation/remote_screen/remote_video_renderer.dart';
 
 /// Scripted [WebRtcPeerClient].
@@ -106,6 +107,21 @@ class FakeWebRtcPeerSession implements WebRtcPeerSession {
   final List<RemoteControlCommand> refusedTouchMessages = [];
 
   bool get isClosed => closeCount > 0;
+
+  /// What the browser's statistics say, and how often they were asked for.
+  WebRtcTransportSample? transportSample;
+  int sampleTransportCount = 0;
+
+  /// Keeps `sampleTransport` in flight until the test completes it.
+  Future<void>? sampleTransportGate;
+
+  @override
+  Future<WebRtcTransportSample?> sampleTransport() async {
+    sampleTransportCount++;
+    final gate = sampleTransportGate;
+    if (gate != null) await gate;
+    return transportSample;
+  }
 
   /// Whether somebody still listens to this peer connection.
   bool get hasListener => _events.hasListener;

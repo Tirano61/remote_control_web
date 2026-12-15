@@ -41,17 +41,30 @@ class WebRtcContract {
   /// Keys of the map `createPeerConnection` takes.
   static const String iceServersKey = 'iceServers';
   static const String urlsKey = 'urls';
+  static const String usernameKey = 'username';
+  static const String credentialKey = 'credential';
+  static const String iceTransportPolicyKey = 'iceTransportPolicy';
 
-  /// Configuration of the peer connection.
+  /// Configuration of the peer connection: the servers and the policy as the
+  /// backend gave them, under the names `RTCConfiguration` gives them.
   ///
-  /// An empty `iceServers` list is valid and is the default: host candidates
-  /// alone are enough on a LAN, and no public server is contacted unless
-  /// `WEBRTC_STUN_URL` was defined.
+  /// An empty `iceServers` list is valid: host candidates alone are enough on a
+  /// LAN. The map carries the TURN credentials, so it goes to
+  /// `createPeerConnection` and nowhere else.
   static Map<String, dynamic> peerConfiguration(
     WebRtcIceConfiguration configuration,
   ) => {
     iceServersKey: [
-      for (final server in configuration.iceServers) {urlsKey: server.urls},
+      for (final WebRtcIceServer(:urls, :credentials)
+          in configuration.iceServers)
+        {
+          urlsKey: urls,
+          if (credentials != null) ...{
+            usernameKey: credentials.username,
+            credentialKey: credentials.credential,
+          },
+        },
     ],
+    iceTransportPolicyKey: configuration.transportPolicy.name,
   };
 }
