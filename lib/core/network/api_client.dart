@@ -37,10 +37,14 @@ class ApiListResponse {
 ///
 /// Implementations must throw [ApiException] subtypes and nothing else.
 abstract interface class ApiClient {
+  /// [cancelled] gives the request up when it completes: it is aborted if it
+  /// is still under way, and ends as a [NetworkApiException]. It is for callers
+  /// with a deadline of their own, or whose reason to ask may disappear.
   Future<ApiResponse> get(
     String path, {
     String? bearerToken,
     Map<String, dynamic>? queryParameters,
+    Future<void>? cancelled,
   });
 
   /// Same as [get], for endpoints documented as answering a JSON array.
