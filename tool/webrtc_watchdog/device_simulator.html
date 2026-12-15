@@ -1,6 +1,6 @@
 <!doctype html>
 <meta charset="utf-8">
-<title>Device simulator (WEB Prompt 36)</title>
+<title>Device simulator (WEB Prompts 36 and 37)</title>
 <!--
   A stand-in for remote_control_device, for local tests only: it speaks the real
   contract (Socket.IO /devices, remote-session:join, webrtc:*) and answers with a
@@ -46,8 +46,13 @@ const device = window.device = {
   //                  ICE stays checking)
   //   staleAnswer    withholds the answer to the next offer, and sends it as
   //                  the answer to the one after
-  behaviour: { answerDelayMs: 0, candidates: 'normal', staleAnswer: false },
+  //   ice            none | backend (asks GET /device/remote-sessions/:id/
+  //                  ice-config before every peer connection, as the tablet
+  //                  does since DEVICE Prompt 49) | relay (the same, and only
+  //                  through the relay)
+  behaviour: { answerDelayMs: 0, candidates: 'normal', staleAnswer: false, ice: 'none' },
 };
+let api = null;
 let socket = null;
 let current = null;
 let withheld = null;
@@ -55,6 +60,7 @@ let withheld = null;
 const emit = (event, payload) => new Promise((resolve) => socket.emit(event, payload, resolve));
 
 device.connect = ({ backend, token }) => new Promise((resolve) => {
+  api = { backend, token };
   socket = io(`${backend}/devices`, { auth: { token }, transports: ['websocket'], forceNew: true });
   socket.on('connect', async () => {
     if (device.sessionId) await device.join(device.sessionId);
@@ -113,13 +119,24 @@ function flushLocal(peer) {
   }
 }
 
+async function iceConfiguration(behaviour, sessionId) {
+  if (behaviour.ice === 'none' || !behaviour.ice) return { iceServers: [] };
+  const response = await fetch(`${api.backend}/device/remote-sessions/${sessionId}/ice-config`, {
+    headers: { authorization: `Bearer ${api.token}` },
+  });
+  const { iceServers, iceTransportPolicy } = await response.json();
+  return { iceServers, iceTransportPolicy: behaviour.ice === 'relay' ? 'relay' : iceTransportPolicy };
+}
+
 async function onOffer(message) {
   if (message.remoteSessionId !== device.sessionId) return;
   device.offers++;
   const behaviour = { ...device.behaviour };
+  const configuration = await iceConfiguration(behaviour, message.remoteSessionId);
+  if (message.remoteSessionId !== device.sessionId) return;
   // One peer connection at a time, like the tablet: the new offer replaces it.
   if (!(withheld && withheld.peer === current)) device.dropPeer();
-  const pc = new RTCPeerConnection({ iceServers: [] });
+  const pc = new RTCPeerConnection(configuration);
   const peer = current = { pc, behaviour, sessionId: message.remoteSessionId, remote: [], local: [], hasRemote: false, isAnswered: false };
   pc.onconnectionstatechange = () => { if (current === peer) device.connectionState = pc.connectionState; };
   pc.onicecandidate = (e) => { if (e.candidate?.candidate) { peer.local.push(e.candidate); flushLocal(peer); } };

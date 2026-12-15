@@ -9,7 +9,11 @@ blocks the negotiation in the ways the watchdog exists for.
 |---|---|
 | `device_simulator.html` | A stand-in for the tablet: the real contract (`/devices`, `remote-session:join`, `webrtc:*`) and a real answerer that sends a painted canvas. It can answer late, send only addresses nobody owns, or answer an offer with the answer of another one |
 | `scenarios.js` | Creates temporary identities, walks a support request up to a `RemoteSession`, opens the console and runs scenarios A–L; writes one JSON record and the screenshots per scenario |
+| `console_page.js` | The console in a page of its own: its debug log, its requests, what is on screen, a press |
 | `cdp.js` | The little of the DevTools Protocol it needs. No dependency (Node 22+) |
+
+The simulator, `console_page.js` and `cdp.js` are also used by `tool/ice_turn`
+(WEB Prompt 37).
 
 `tool/ice_audit` (WEB Prompt 35) provides the probe that overrides the console's
 `RTCConfiguration` from outside, and the TURN fixture of D and E.
