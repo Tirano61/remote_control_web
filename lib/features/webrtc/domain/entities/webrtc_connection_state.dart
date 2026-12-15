@@ -24,6 +24,25 @@ enum WebRtcPeerConnectionState {
   closed,
 }
 
+/// State of the ICE agent, apart from the peer connection that aggregates it
+/// with DTLS.
+///
+/// The two do not change together and neither order is guaranteed: ICE may be
+/// `connected` while DTLS is still securing the path, and ICE may stay `new`
+/// for ever — it never reaches `failed` — when the peer connection has no local
+/// candidate at all. Nothing is decided on it: it says *where* a negotiation
+/// was stuck.
+enum WebRtcIceConnectionState {
+  /// Nothing to check yet, or nothing to check with (`new`).
+  fresh,
+  checking,
+  connected,
+  completed,
+  disconnected,
+  failed,
+  closed,
+}
+
 /// State of an `RTCDataChannel`.
 ///
 /// Tracked apart from [WebRtcPeerConnectionState] on purpose: a connected peer

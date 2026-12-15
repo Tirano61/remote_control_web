@@ -21,6 +21,7 @@ import '../../../domain/entities/remote_video_track.dart';
 import '../../../domain/entities/webrtc_connection_state.dart';
 import '../../../domain/entities/webrtc_ice_configuration.dart';
 import '../../../domain/entities/webrtc_peer_event.dart';
+import '../../../domain/services/webrtc_negotiation_watchdog.dart';
 
 part 'webrtc_session_event.dart';
 part 'webrtc_session_state.dart';
@@ -55,6 +56,12 @@ part 'webrtc_session_state.dart';
 ///   waits: a new negotiation needs a genuinely new situation — a new socket,
 ///   a new join, a new readiness — not a timer.
 ///
+/// And none waits for ever. Every negotiation has a [WebRtcNegotiationWatchdog]
+/// until it works: ICE may stay `new` without ever failing, and then nothing
+/// else would notice. Out of time it is a failure like any other, released here
+/// and handed to the console's recovery, which reads REST first. The one wait
+/// that ends nothing is the tablet's answer, because a person may be behind it.
+///
 /// Remote control commands travel over the channel of this same negotiation, so
 /// they share its lifetime and its generation: whatever is pending ends with it,
 /// and an acknowledgement from a replaced peer connection is dropped like any
@@ -86,7 +93,11 @@ class WebRtcSessionBloc extends Bloc<WebRtcSessionEvent, WebRtcSessionState> {
     Duration settleDuration = remoteSettleDuration,
     Duration answerDeadline = defaultAnswerDeadline,
     Duration? recoveryAnswerDeadline,
+    Duration establishmentTimeout = defaultEstablishmentTimeout,
+    MonotonicClock? clock,
   }) : _peerClient = peerClient,
+       _establishmentTimeout = establishmentTimeout,
+       _clock = clock,
        _answerDeadline = answerDeadline,
        _recoveryAnswerDeadline =
            recoveryAnswerDeadline ??
@@ -123,7 +134,7 @@ class WebRtcSessionBloc extends Bloc<WebRtcSessionEvent, WebRtcSessionState> {
     on<_WebRtcRemoteActionSettled>(_onRemoteActionSettled);
     on<_WebRtcPeerReported>(_onPeerReported);
     on<_WebRtcSignalingReported>(_onSignalingReported);
-    on<_WebRtcAnswerDeadlineReached>(_onAnswerDeadlineReached);
+    on<_WebRtcWatchdogExpired>(_onWatchdogExpired);
     on<WebRtcAutomaticRecoveryChanged>(_onAutomaticRecoveryChanged);
     on<WebRtcConnectionRetryRequested>(_onConnectionRetryRequested);
     on<WebRtcPeerArrived>(_onPeerArrived);
@@ -166,11 +177,46 @@ class WebRtcSessionBloc extends Bloc<WebRtcSessionEvent, WebRtcSessionState> {
   /// counted from its rejoin: 10 s + the 5 s step still offers within it.
   static const Duration defaultRecoveryAnswerDeadline = Duration(seconds: 10);
 
+  /// How long a negotiation may go without getting anywhere while only
+  /// machines are involved: building and relaying the offer, then ICE and DTLS
+  /// once the answer was taken, then the `control` channel. Each of the three
+  /// has this long; the tablet's answer has [defaultAnswerDeadline] instead.
+  ///
+  /// Long enough to leave the browser its own verdict, which is better than a
+  /// timeout: with candidates on both ends and no path, Chrome reports `failed`
+  /// 15 s after the answer in loopback and 17–20 s after the offer on the T10A.
+  /// Longer than the 10 s a relay waits for its acknowledgement, for the same
+  /// reason. And far longer than a connection that works needs: 0.4 s after the
+  /// answer on a LAN, 0.1 s through a relay over TCP, and a few seconds with
+  /// every round trip of TURN over TLS taking half a second.
+  ///
+  /// Short enough that what never ends in `failed` does not keep the technician
+  /// waiting: that was 87 s on the T10A, and it would have gone on.
+  static const Duration defaultEstablishmentTimeout = Duration(seconds: 20);
+
   final Duration _answerDeadline;
   final Duration _recoveryAnswerDeadline;
+  final Duration _establishmentTimeout;
 
-  /// Started when the backend relayed the offer, for that negotiation only.
-  Timer? _answerDeadlineTimer;
+  /// What the watchdog measures with. The system's, unless a test gives its own.
+  final MonotonicClock? _clock;
+
+  /// The only timer of the current negotiation, until it works.
+  WebRtcNegotiationWatchdog? _watchdog;
+
+  /// Whether the current negotiation has a time running.
+  @visibleForTesting
+  bool get isWatched => _watchdog?.isRunning ?? false;
+
+  /// The negotiations of the session since it last worked, the current one
+  /// included. Only said in the log.
+  int _attempts = 0;
+  String? _attemptsSessionId;
+
+  /// A negotiation of the session ran out of time before it worked, and none
+  /// has worked since. Outlives the negotiation it happened to, so that the
+  /// technician is told what the console is retrying.
+  bool _hasStalled = false;
 
   /// The answer deadline of the current negotiation passed without one.
   bool _isAnswerOverdue = false;
@@ -300,7 +346,7 @@ class WebRtcSessionBloc extends Bloc<WebRtcSessionEvent, WebRtcSessionState> {
     _settleGuard.clear();
     _touch?.end();
     _touch = null;
-    _answerDeadlineTimer?.cancel();
+    _watchdog?.stop();
     await _incomingSubscription.cancel();
     await _connectionRetries.close();
     _generation++;
@@ -338,10 +384,24 @@ class WebRtcSessionBloc extends Bloc<WebRtcSessionEvent, WebRtcSessionState> {
     _generation++;
     final generation = _generation;
     if (state.remoteSessionId != remoteSessionId) _isTabletSilent = false;
+    if (_attemptsSessionId != remoteSessionId) _forgetAttempts();
+    _attemptsSessionId = remoteSessionId;
+    _attempts++;
     await _releaseNegotiation();
+    // Superseded, or over, while the previous one was being released: there is
+    // nothing to prepare, and nothing to watch.
+    if (generation != _generation) return;
 
     emit(
       _withNegotiationFacts(WebRtcPreparing(remoteSessionId: remoteSessionId)),
+    );
+    // Before the peer connection exists, so that whatever blocks is covered:
+    // ICE may never say a word.
+    _watch(
+      generation,
+      answerDeadline: event.isRecovery
+          ? _recoveryAnswerDeadline
+          : _answerDeadline,
     );
 
     try {
@@ -391,6 +451,7 @@ class WebRtcSessionBloc extends Bloc<WebRtcSessionEvent, WebRtcSessionState> {
             remoteSessionId: remoteSessionId,
             reason: WebRtcFailureReason.offerNotDelivered,
             isRecoveryScheduled: _isRecoveryScheduled,
+            hasStalled: _hasStalled,
           ),
         );
         return;
@@ -398,10 +459,7 @@ class WebRtcSessionBloc extends Bloc<WebRtcSessionEvent, WebRtcSessionState> {
 
       logDebug('offer relayed $remoteSessionId');
       _isOfferDelivered = true;
-      _startAnswerDeadline(
-        generation,
-        event.isRecovery ? _recoveryAnswerDeadline : _answerDeadline,
-      );
+      _watchdog?.offerRelayed();
       if (state is WebRtcOffering) {
         emit(
           _withNegotiationFacts(
@@ -419,32 +477,104 @@ class WebRtcSessionBloc extends Bloc<WebRtcSessionEvent, WebRtcSessionState> {
           remoteSessionId: remoteSessionId,
           reason: WebRtcFailureReason.negotiationFailed,
           isRecoveryScheduled: _isRecoveryScheduled,
+          hasStalled: _hasStalled,
         ),
       );
     }
   }
 
-  /// Arms the answer deadline of [generation], once its offer was relayed.
-  void _startAnswerDeadline(int generation, Duration deadline) {
-    _answerDeadlineTimer?.cancel();
-    _answerDeadlineTimer = Timer(deadline, () {
-      if (isClosed) return;
-      add(_WebRtcAnswerDeadlineReached(generation));
-    });
+  /// Starts watching the negotiation [generation], which begins now.
+  void _watch(int generation, {required Duration answerDeadline}) {
+    _watchdog?.stop();
+    _watchdog = WebRtcNegotiationWatchdog(
+      generation: generation,
+      attempt: _attempts,
+      establishmentTimeout: _establishmentTimeout,
+      answerDeadline: answerDeadline,
+      clock: _clock,
+      onExpired: (ticket) {
+        if (isClosed) return;
+        add(_WebRtcWatchdogExpired(generation, ticket));
+      },
+    );
+  }
+
+  /// The time of the current phase is over.
+  ///
+  /// Judged here and not in the timer: what was reported before this event was
+  /// handled counts, so a connection made at the last moment, a `failed` or the
+  /// end of the assistance always wins, and only one of them is acted upon.
+  void _onWatchdogExpired(
+    _WebRtcWatchdogExpired event,
+    Emitter<WebRtcSessionState> emit,
+  ) {
+    final watchdog = _watchdog;
+    if (event.generation != _generation ||
+        watchdog == null ||
+        !watchdog.isDue(event.ticket)) {
+      return;
+    }
+    if (watchdog.phase == WebRtcNegotiationPhase.answer) {
+      _reportAnswerOverdue(emit);
+      return;
+    }
+    _failStalledNegotiation(watchdog, emit);
+  }
+
+  /// The negotiation is going nowhere. Over, and released like one that
+  /// `failed`: a peer connection that never got anywhere has nothing to keep,
+  /// and neither end restarts ICE on an existing one.
+  ///
+  /// Local and nothing more: the `RemoteSession` is as live as it was, no close
+  /// is sent and nobody is asked for anything. Whether there is another attempt
+  /// is the console's decision, after REST.
+  void _failStalledNegotiation(
+    WebRtcNegotiationWatchdog watchdog,
+    Emitter<WebRtcSessionState> emit,
+  ) {
+    final remoteSessionId = state.remoteSessionId;
+    if (remoteSessionId == null) return;
+    final timeout = watchdog.report();
+    logDebug('webrtc negotiation timed out $timeout $remoteSessionId');
+    _generation++;
+    _hasStalled = true;
+    unawaited(_releaseNegotiation(tryCancelTouch: false));
+    emit(
+      WebRtcFailed(
+        remoteSessionId: remoteSessionId,
+        reason: WebRtcFailureReason.establishmentTimedOut,
+        timeout: timeout,
+        isRecoveryScheduled: _isRecoveryScheduled,
+        hasStalled: _hasStalled,
+      ),
+    );
+  }
+
+  /// The negotiation works: what went wrong before it is over.
+  void _onEstablished(String remoteSessionId) {
+    final watchdog = _watchdog;
+    if (watchdog == null) return;
+    logDebug(
+      'webrtc negotiation established gen=${watchdog.generation} '
+      'attempt=${watchdog.attempt} '
+      'after=${watchdog.elapsed.inMilliseconds}ms $remoteSessionId',
+    );
+    _forgetAttempts();
+  }
+
+  void _forgetAttempts() {
+    _attempts = 0;
+    _attemptsSessionId = null;
+    _hasStalled = false;
   }
 
   /// No answer in time. Said, not acted upon: the peer connection stays, and a
   /// late answer is applied to it. Whether a new offer is worth making is the
   /// console's decision, after REST.
-  void _onAnswerDeadlineReached(
-    _WebRtcAnswerDeadlineReached event,
-    Emitter<WebRtcSessionState> emit,
-  ) {
-    if (event.generation != _generation) return;
+  void _reportAnswerOverdue(Emitter<WebRtcSessionState> emit) {
     final session = _session;
     if (session == null || !_isOfferDelivered || _isAnswerAccepted) return;
     if (_isAnswerOverdue) return;
-    _answerDeadlineTimer = null;
     _isAnswerOverdue = true;
     _isTabletSilent = true;
     logDebug('answer overdue ${session.remoteSessionId}');
@@ -539,6 +669,15 @@ class WebRtcSessionBloc extends Bloc<WebRtcSessionEvent, WebRtcSessionState> {
     _activeRemoteSessionId = null;
     _isRecoveryScheduled = false;
     _isTabletSilent = false;
+    _forgetAttempts();
+    final watchdog = _watchdog;
+    if (watchdog != null && !watchdog.isEstablished) {
+      // Said apart from a timeout: nothing was wrong with the connection.
+      logDebug(
+        'webrtc negotiation ended with its session gen=${watchdog.generation} '
+        '${state.remoteSessionId}',
+      );
+    }
     await _releaseNegotiation();
     if (state is WebRtcIdle) return;
     emit(const WebRtcIdle());
@@ -1467,14 +1606,26 @@ class WebRtcSessionBloc extends Bloc<WebRtcSessionEvent, WebRtcSessionState> {
       case LocalIceCandidateGathered(:final candidate):
         // Queued whatever the moment: draining is what decides whether it goes
         // out now, and it keeps the order WebRTC produced them in.
+        _watchdog?.localCandidateGathered();
         _pendingLocalIceCandidates.add(candidate);
         await _drainLocalIceCandidates(event.generation);
 
       case PeerConnectionStateChanged(state: final peerState):
+        if (_watchdog?.peerConnectionChanged(peerState) ?? false) {
+          _onEstablished(remoteSessionId);
+        }
         _applyPeerConnectionState(peerState, remoteSessionId, emit);
+
+      case IceConnectionStateChanged(state: final iceState):
+        // Where it would be stuck, if it is: the peer connection state is the
+        // one that decides.
+        _watchdog?.iceConnectionChanged(iceState);
 
       case ControlChannelStateChanged(state: final channelState):
         _controlChannelState = channelState;
+        if (_watchdog?.controlChannelChanged(channelState) ?? false) {
+          _onEstablished(remoteSessionId);
+        }
         if (channelState != WebRtcDataChannelState.open) {
           // Nothing can carry a cancel any more: the touch ends here, and the
           // tablet abandons it on its own when its channel goes.
@@ -1528,8 +1679,6 @@ class WebRtcSessionBloc extends Bloc<WebRtcSessionEvent, WebRtcSessionState> {
 
       case WebRtcPeerConnectionState.connected:
         // Connected proves an answer was applied: nothing is overdue any more.
-        _answerDeadlineTimer?.cancel();
-        _answerDeadlineTimer = null;
         _isAnswerOverdue = false;
         _isOfferLost = false;
         _isTabletSilent = false;
@@ -1561,6 +1710,7 @@ class WebRtcSessionBloc extends Bloc<WebRtcSessionEvent, WebRtcSessionState> {
             remoteSessionId: remoteSessionId,
             reason: WebRtcFailureReason.connectionFailed,
             isRecoveryScheduled: _isRecoveryScheduled,
+            hasStalled: _hasStalled,
           ),
         );
 
@@ -1599,8 +1749,8 @@ class WebRtcSessionBloc extends Bloc<WebRtcSessionEvent, WebRtcSessionState> {
           return;
         }
         _isAnswerAccepted = true;
-        _answerDeadlineTimer?.cancel();
-        _answerDeadlineTimer = null;
+        // From here on it is ICE's turn, and ICE may never say anything.
+        _watchdog?.answerTaken();
         if (_isOfferLost) {
           // It was not lost after all: whoever held it answered. Applied like
           // any late answer, and nothing replaces it any more.
@@ -1630,6 +1780,7 @@ class WebRtcSessionBloc extends Bloc<WebRtcSessionEvent, WebRtcSessionState> {
               remoteSessionId: message.remoteSessionId,
               reason: WebRtcFailureReason.negotiationFailed,
               isRecoveryScheduled: _isRecoveryScheduled,
+              hasStalled: _hasStalled,
             ),
           );
           return;
@@ -1643,6 +1794,7 @@ class WebRtcSessionBloc extends Bloc<WebRtcSessionEvent, WebRtcSessionState> {
         // Queued unconditionally: before the answer there is no remote
         // description to attach it to, and afterwards the queue is what keeps
         // the candidates in the order they arrived.
+        _watchdog?.remoteCandidateReceived();
         _pendingRemoteIceCandidates.add(candidate);
         await _drainRemoteIceCandidates(_generation);
     }
@@ -1728,8 +1880,8 @@ class WebRtcSessionBloc extends Bloc<WebRtcSessionEvent, WebRtcSessionState> {
     _isOfferDelivered = false;
     _isAnswerAccepted = false;
     _isRemoteDescriptionApplied = false;
-    _answerDeadlineTimer?.cancel();
-    _answerDeadlineTimer = null;
+    _watchdog?.stop();
+    _watchdog = null;
     _isAnswerOverdue = false;
     _isOfferLost = false;
     _pendingLocalIceCandidates.clear();
@@ -1768,6 +1920,7 @@ class WebRtcSessionBloc extends Bloc<WebRtcSessionEvent, WebRtcSessionState> {
           isRecoveryScheduled: _isRecoveryScheduled,
           isTabletSilent: _isTabletSilent,
           isOfferLost: _isOfferLost,
+          hasStalled: _hasStalled,
         ),
         WebRtcOffering(:final remoteSessionId) => WebRtcOffering(
           remoteSessionId: remoteSessionId,
@@ -1778,6 +1931,7 @@ class WebRtcSessionBloc extends Bloc<WebRtcSessionEvent, WebRtcSessionState> {
           isRecoveryScheduled: _isRecoveryScheduled,
           isTabletSilent: _isTabletSilent,
           isOfferLost: _isOfferLost,
+          hasStalled: _hasStalled,
         ),
         WebRtcConnecting(:final remoteSessionId) => WebRtcConnecting(
           remoteSessionId: remoteSessionId,
@@ -1788,6 +1942,7 @@ class WebRtcSessionBloc extends Bloc<WebRtcSessionEvent, WebRtcSessionState> {
           isRecoveryScheduled: _isRecoveryScheduled,
           isTabletSilent: _isTabletSilent,
           isOfferLost: _isOfferLost,
+          hasStalled: _hasStalled,
         ),
         WebRtcConnected(:final remoteSessionId) => WebRtcConnected(
           remoteSessionId: remoteSessionId,
@@ -1798,6 +1953,7 @@ class WebRtcSessionBloc extends Bloc<WebRtcSessionEvent, WebRtcSessionState> {
           isRecoveryScheduled: _isRecoveryScheduled,
           isTabletSilent: _isTabletSilent,
           isOfferLost: _isOfferLost,
+          hasStalled: _hasStalled,
         ),
         WebRtcInterrupted(:final remoteSessionId) => WebRtcInterrupted(
           remoteSessionId: remoteSessionId,
@@ -1808,12 +1964,16 @@ class WebRtcSessionBloc extends Bloc<WebRtcSessionEvent, WebRtcSessionState> {
           isRecoveryScheduled: _isRecoveryScheduled,
           isTabletSilent: _isTabletSilent,
           isOfferLost: _isOfferLost,
+          hasStalled: _hasStalled,
         ),
-        WebRtcFailed(:final remoteSessionId, :final reason) => WebRtcFailed(
-          remoteSessionId: remoteSessionId,
-          reason: reason,
-          isRecoveryScheduled: _isRecoveryScheduled,
-        ),
+        WebRtcFailed(:final remoteSessionId, :final reason, :final timeout) =>
+          WebRtcFailed(
+            remoteSessionId: remoteSessionId,
+            reason: reason,
+            timeout: timeout,
+            isRecoveryScheduled: _isRecoveryScheduled,
+            hasStalled: _hasStalled,
+          ),
         _ => current,
       };
 

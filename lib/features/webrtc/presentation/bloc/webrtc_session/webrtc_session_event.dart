@@ -89,14 +89,17 @@ final class WebRtcConnectionRetryRequested extends WebRtcSessionEvent {
   List<Object?> get props => [remoteSessionId];
 }
 
-/// The answer to the current offer did not arrive in time. Internal.
-final class _WebRtcAnswerDeadlineReached extends WebRtcSessionEvent {
-  const _WebRtcAnswerDeadlineReached(this.generation);
+/// The time the negotiation had for what it is waiting for is over. Internal.
+final class _WebRtcWatchdogExpired extends WebRtcSessionEvent {
+  const _WebRtcWatchdogExpired(this.generation, this.ticket);
 
   final int generation;
 
+  /// Which wait it was: see [WebRtcNegotiationWatchdog.isDue].
+  final int ticket;
+
   @override
-  List<Object?> get props => [generation];
+  List<Object?> get props => [generation, ticket];
 }
 
 /// The signaling room was lost: the socket dropped, the join expired, or the
