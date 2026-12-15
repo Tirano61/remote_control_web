@@ -1413,6 +1413,18 @@ const String kWebRtcStalledNotice =
 /// The peer connection failed and no automatic attempt is left.
 const String kWebRtcFailedNotice = 'No se pudo establecer la conexión remota.';
 
+/// The backend is being asked for the servers the connection may use.
+const String kWebRtcConfiguringNotice =
+    'Obteniendo configuración de conexión...';
+
+/// It could not give them, so there was no connection to try.
+const String kWebRtcConfigurationFailedNotice =
+    'No se pudo obtener la configuración de red.';
+
+/// The same, with another attempt planned.
+const String kWebRtcConfigurationRetryNotice =
+    'No se pudo obtener la configuración de red. Reintentando conexión...';
+
 /// The offer was relayed long ago and the tablet has not answered. Most often
 /// its user is still looking at Android's screen sharing dialog, so it is not
 /// worded as an error.
@@ -1455,6 +1467,10 @@ class _RemoteConnectionStatus extends StatelessWidget {
 
         final message = isEstablished
             ? 'Conexión remota establecida'
+            : hasFailed && state.lacksIceConfiguration
+            ? (isRecovering
+                  ? kWebRtcConfigurationRetryNotice
+                  : kWebRtcConfigurationFailedNotice)
             : isRecovering
             ? (state.hasStalled
                   ? kWebRtcStalledNotice
@@ -1465,6 +1481,8 @@ class _RemoteConnectionStatus extends StatelessWidget {
             ? kWebRtcUnansweredNotice
             : state.hasStalled
             ? kWebRtcStalledNotice
+            : state is WebRtcConfiguring
+            ? kWebRtcConfiguringNotice
             : 'Conectando con el dispositivo...';
 
         return Column(
@@ -1537,6 +1555,7 @@ class _RemoteConnectionStatus extends StatelessWidget {
   }
 
   static String _peerLabel(WebRtcSessionState state) => switch (state) {
+    WebRtcConfiguring() => 'configurando',
     WebRtcPreparing() => 'preparando',
     WebRtcOffering() => 'ofreciendo',
     WebRtcConnecting() => 'conectando',

@@ -4,9 +4,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:remote_control_web/features/signaling/domain/entities/signaling_relay_result.dart';
 import 'package:remote_control_web/features/technician_realtime/domain/entities/signaling_error_code.dart';
 import 'package:remote_control_web/features/webrtc/domain/entities/webrtc_connection_state.dart';
-import 'package:remote_control_web/features/webrtc/domain/entities/webrtc_ice_configuration.dart';
 import 'package:remote_control_web/features/webrtc/presentation/bloc/webrtc_session/webrtc_session_bloc.dart';
 
+import '../../../support/ice_configuration_test_doubles.dart';
 import '../../../support/webrtc_test_doubles.dart';
 
 Future<void> settle() async {
@@ -36,7 +36,7 @@ void main() {
     bloc = WebRtcSessionBloc(
       peerClient: peers,
       signalingClient: signaling,
-      iceConfiguration: const WebRtcIceConfiguration(),
+      iceConfigurations: FakeIceConfigurationSource(),
     );
     heldRelay = Completer<void>();
   });

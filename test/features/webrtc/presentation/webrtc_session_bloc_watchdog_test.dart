@@ -5,10 +5,10 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:remote_control_web/features/signaling/data/technician_signaling_client_impl.dart';
 import 'package:remote_control_web/features/webrtc/domain/entities/webrtc_connection_state.dart';
-import 'package:remote_control_web/features/webrtc/domain/entities/webrtc_ice_configuration.dart';
 import 'package:remote_control_web/features/webrtc/domain/services/webrtc_negotiation_watchdog.dart';
 import 'package:remote_control_web/features/webrtc/presentation/bloc/webrtc_session/webrtc_session_bloc.dart';
 
+import '../../../support/ice_configuration_test_doubles.dart';
 import '../../../support/webrtc_test_doubles.dart';
 
 const _sessionId = '3d1b9e64-9a0f-4c88-9d0a-6f2a5c7e8b10';
@@ -26,7 +26,7 @@ class _Harness {
     bloc = WebRtcSessionBloc(
       peerClient: peers,
       signalingClient: signaling,
-      iceConfiguration: const WebRtcIceConfiguration(),
+      iceConfigurations: FakeIceConfigurationSource(),
       clock: () => time.elapsed,
     );
     subscription = bloc.stream.listen(states.add);
