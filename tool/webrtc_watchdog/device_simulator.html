@@ -1,0 +1,171 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Device simulator (WEB Prompt 36)</title>
+<!--
+  A stand-in for remote_control_device, for local tests only: it speaks the real
+  contract (Socket.IO /devices, remote-session:join, webrtc:*) and answers with a
+  real RTCPeerConnection, sending a painted canvas as its screen.
+
+  It is driven from outside through `window.device`. It never prints nor stores
+  a token, an SDP or a candidate.
+-->
+<canvas id="screen" width="600" height="960"></canvas>
+<script src="/socket.io.js"></script>
+<script>
+'use strict';
+const painter = new Worker(URL.createObjectURL(new Blob([`
+  onmessage = ({ data: canvas }) => {
+    const ctx = canvas.getContext('2d');
+    let tick = 0;
+    setInterval(() => {
+      tick++;
+      ctx.fillStyle = 'hsl(' + (tick * 2) % 360 + ' 60% 35%)';
+      ctx.fillRect(0, 0, 600, 960);
+      ctx.fillStyle = '#fff';
+      ctx.font = '48px sans-serif';
+      ctx.fillText('DISPOSITIVO SIMULADO', 24, 120);
+      ctx.fillText(String(tick), 24, 220);
+    }, 50);
+  };`], { type: 'text/javascript' })));
+const canvas = document.getElementById('screen');
+const screenTrack = canvas.captureStream(20).getVideoTracks()[0];
+const offscreen = canvas.transferControlToOffscreen();
+painter.postMessage(offscreen, [offscreen]);
+
+const device = window.device = {
+  sessionId: null,
+  joined: false,
+  offers: 0,
+  answers: 0,
+  acknowledged: 0,
+  connectionState: 'none',
+  // How it behaves with the next offers.
+  //   answerDelayMs  a person reading Android's consent dialog
+  //   candidates     normal | none | unreachable (keeps sending TEST-NET-1
+  //                  addresses nobody owns, and ignores the console's, so that
+  //                  ICE stays checking)
+  //   staleAnswer    withholds the answer to the next offer, and sends it as
+  //                  the answer to the one after
+  behaviour: { answerDelayMs: 0, candidates: 'normal', staleAnswer: false },
+};
+let socket = null;
+let current = null;
+let withheld = null;
+
+const emit = (event, payload) => new Promise((resolve) => socket.emit(event, payload, resolve));
+
+device.connect = ({ backend, token }) => new Promise((resolve) => {
+  socket = io(`${backend}/devices`, { auth: { token }, transports: ['websocket'], forceNew: true });
+  socket.on('connect', async () => {
+    if (device.sessionId) await device.join(device.sessionId);
+    resolve(true);
+  });
+  socket.on('disconnect', () => { device.joined = false; });
+  socket.on('webrtc:offer', onOffer);
+  socket.on('webrtc:ice-candidate', (message) => {
+    const peer = current;
+    if (!peer || message.remoteSessionId !== device.sessionId) return;
+    if (peer.behaviour.candidates === 'unreachable') return;
+    peer.remote.push({ candidate: message.candidate, sdpMid: message.sdpMid, sdpMLineIndex: message.sdpMLineIndex });
+    flushRemote(peer);
+  });
+  socket.on('remote-session:closed', (message) => {
+    if (message.remoteSessionId === device.sessionId) device.leave();
+  });
+});
+
+device.join = async (sessionId) => {
+  device.sessionId = sessionId;
+  const ack = await emit('remote-session:join', { remoteSessionId: sessionId });
+  device.joined = ack?.joined === true;
+  return device.joined;
+};
+
+device.leave = () => {
+  device.sessionId = null;
+  device.joined = false;
+  withheld = null;
+  device.dropPeer();
+};
+
+// The connection dies on the tablet's side: the console finds out through ICE.
+device.dropPeer = () => {
+  const peer = current;
+  current = null;
+  if (!peer) return;
+  clearInterval(peer.trickle);
+  peer.pc.close();
+  device.connectionState = 'closed';
+};
+
+device.dropSocket = () => socket.io.engine.close();
+
+async function flushRemote(peer) {
+  if (!peer.hasRemote) return;
+  while (peer.remote.length) await peer.pc.addIceCandidate(peer.remote.shift()).catch(() => {});
+}
+
+function flushLocal(peer) {
+  if (!peer.isAnswered || peer.behaviour.candidates !== 'normal') return;
+  while (peer.local.length) {
+    const c = peer.local.shift();
+    emit('webrtc:ice-candidate', { remoteSessionId: peer.sessionId, candidate: c.candidate, sdpMid: c.sdpMid, sdpMLineIndex: c.sdpMLineIndex });
+  }
+}
+
+async function onOffer(message) {
+  if (message.remoteSessionId !== device.sessionId) return;
+  device.offers++;
+  const behaviour = { ...device.behaviour };
+  // One peer connection at a time, like the tablet: the new offer replaces it.
+  if (!(withheld && withheld.peer === current)) device.dropPeer();
+  const pc = new RTCPeerConnection({ iceServers: [] });
+  const peer = current = { pc, behaviour, sessionId: message.remoteSessionId, remote: [], local: [], hasRemote: false, isAnswered: false };
+  pc.onconnectionstatechange = () => { if (current === peer) device.connectionState = pc.connectionState; };
+  pc.onicecandidate = (e) => { if (e.candidate?.candidate) { peer.local.push(e.candidate); flushLocal(peer); } };
+  pc.ondatachannel = (e) => {
+    e.channel.onmessage = ({ data }) => {
+      const command = JSON.parse(data);
+      device.acknowledged++;
+      e.channel.send(JSON.stringify({ v: 1, type: 'ack', id: command.id, ok: true }));
+    };
+  };
+  await pc.setRemoteDescription({ type: 'offer', sdp: message.sdp });
+  peer.hasRemote = true;
+  flushRemote(peer);
+  const transceiver = pc.getTransceivers().find((t) => t.receiver.track?.kind === 'video');
+  transceiver.direction = 'sendonly';
+  await transceiver.sender.replaceTrack(screenTrack);
+  const answer = await pc.createAnswer();
+  await pc.setLocalDescription(answer);
+
+  if (behaviour.staleAnswer) {
+    if (!withheld) { withheld = { peer, sdp: answer.sdp }; return; }
+    const old = withheld;
+    withheld = null;
+    device.behaviour = { ...device.behaviour, staleAnswer: false };
+    await new Promise((r) => setTimeout(r, 300));
+    device.answers++;
+    await emit('webrtc:answer', { remoteSessionId: peer.sessionId, sdp: old.sdp });
+    old.peer.pc.close();
+    return;
+  }
+
+  if (behaviour.answerDelayMs) await new Promise((r) => setTimeout(r, behaviour.answerDelayMs));
+  if (current !== peer || !device.sessionId) return;
+  device.answers++;
+  await emit('webrtc:answer', { remoteSessionId: peer.sessionId, sdp: answer.sdp });
+  peer.isAnswered = true;
+  flushLocal(peer);
+  if (behaviour.candidates === 'unreachable') {
+    let host = 1;
+    const send = () => emit('webrtc:ice-candidate', {
+      remoteSessionId: peer.sessionId,
+      candidate: `candidate:${host} 1 udp 2122260223 192.0.2.${host++} 40000 typ host`,
+      sdpMid: '0', sdpMLineIndex: 0,
+    });
+    send();
+    peer.trickle = setInterval(send, 4000);
+  }
+}
+</script>
