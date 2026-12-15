@@ -159,7 +159,9 @@ final class RemoteTransmissionMonitor {
       return webRtc.isRecoveryScheduled
           ? (
               RemoteTransmissionPhase.recovering,
-              RemoteTransmissionCause.connectionFailed,
+              webRtc.hasStalled
+                  ? RemoteTransmissionCause.connectionStalled
+                  : RemoteTransmissionCause.connectionFailed,
             )
           : (
               RemoteTransmissionPhase.unavailable,
@@ -223,7 +225,9 @@ final class RemoteTransmissionMonitor {
     if (!isFlowing && _isDisturbed) {
       return (
         RemoteTransmissionPhase.recovering,
-        RemoteTransmissionCause.renegotiating,
+        webRtc.hasStalled
+            ? RemoteTransmissionCause.connectionStalled
+            : RemoteTransmissionCause.renegotiating,
       );
     }
     return _available;

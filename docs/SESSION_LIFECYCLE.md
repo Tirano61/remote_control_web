@@ -348,7 +348,8 @@ answered in the middle of FINALIZAR keeps the session ended.
 ## WebRTC failure
 
 ```text
-RTCPeerConnectionState.failed (or the offer not relayed)
+RTCPeerConnectionState.failed (or the offer not relayed, or out of time:
+see "A negotiation that never fails" below)
   peer connection, channel and track released at once
   recovery attempt planned (its place in the schedule)
 attempt's time comes
@@ -390,6 +391,22 @@ While an attempt is planned the console says *Se perdió la conexión con el
 dispositivo. Reintentando...*; once the schedule is spent, *No se pudo
 establecer la conexión remota.* Both offer **REINTENTAR CONEXIÓN**, which goes
 through REST like every automatic attempt.
+
+### A negotiation that never fails (Prompt 36)
+
+ICE may stay `new` or `checking` without ever reporting `failed`, and the
+recovery above then never started. Each negotiation now has a watchdog until it
+works (`connected` + `control` open): 20 s to build and relay the offer, 20 s
+from the answer to `connected`, 20 s for the channel. The wait for the answer
+keeps its own deadline (*Unanswered offer*), because a person may be deciding.
+
+Out of time it is a failure like any other — released, then the same schedule,
+REST first, the same single attempt at a time — and nothing else: the
+`RemoteSession` is not closed, no new one is created, nobody is asked for
+consent by the console, and remote control still waits for its own authority.
+The console says *No se pudo establecer la conexión de video. Reintentando...*
+until one works. With a path that never exists the run is over about two and a
+half minutes after the loss. Details: [WEBRTC_WATCHDOG.md](WEBRTC_WATCHDOG.md).
 
 What the tablet does with the new offer is the tablet's decision. It reuses its
 running screen capture for a short window (20 s) after its peer connection went
@@ -589,6 +606,9 @@ remote-session:peer-joined, after this socket joined, for the held session
 | offer made by the recovery (failure, unanswered, lost, REINTENTAR) | 30 s | **10 s** (`defaultRecoveryAnswerDeadline`) |
 | lost offer, tablet back in the room | deadline + step | **at once**, REST first |
 | schedule `[0, 5, 15, 30] s`, 4 attempts | — | unchanged; given back by an arrival |
+
+Since Prompt 36 an answered offer has 20 s more to connect
+(`defaultEstablishmentTimeout`).
 
 The 10 s deadline is the fallback when the event does not come. A tablet that
 still holds its capture answers in about 0.5 s (T10A); one that needs a new
@@ -1410,5 +1430,7 @@ Debug only, identifiers only: `remote session closed <id> endedBy=<value>`,
 `transmission <phase>/<cause> <id>`, `device rejoined signaling <id>`,
 `offer lost, the device rejoined after it <id>`, `webrtc offer lost <id>`,
 `webrtc recovery brought forward <id>`, `lost negotiation replaced <id>`,
-`answer to an offer taken for lost <id>`. No token, SDP, ICE
+`answer to an offer taken for lost <id>`,
+`webrtc negotiation established|timed out|ended with its session gen=<n> … <id>`
+([WEBRTC_WATCHDOG.md](WEBRTC_WATCHDOG.md#log)). No token, SDP, ICE
 candidate, coordinate or text.

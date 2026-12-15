@@ -10,6 +10,14 @@ UTC−3). Inspected at `remote_control_backend` `main` `08c3824`,
 `0dff16a` (WEB Prompt 34 merged). No production code was changed in any
 repository; the tooling used is in `tool/ice_audit/`.
 
+**Update (WEB Prompt 36, 2026-12-15).** The gap of T4, s07, s08 and s10 — a
+negotiation that stays in ICE `new` without ever failing — is closed in the
+console: every negotiation now has a watchdog, 20 s once the answer was taken,
+and what runs out of time goes through the existing recovery. Decisions,
+measurements and limits in [WEBRTC_WATCHDOG.md](WEBRTC_WATCHDOG.md). The rest of
+this document describes the code as it was audited and is left as written; the
+passages this supersedes are marked *(Prompt 36)*.
+
 ---
 
 ## 1. Executive summary
@@ -46,7 +54,10 @@ repository; the tooling used is in `tool/ice_audit/`.
   unreachable TURN), ICE never leaves `new`. It never reaches `failed`, so the
   console's recovery never starts: on the T10A the console stayed on
   *Recuperando transmisión…* for 87 s until the test ended it. Today this
-  cannot happen (host candidates always exist); with TURN it can.
+  cannot happen (host candidates always exist); with TURN it can. *(Prompt 36:
+  closed; it now runs out of time after 20 s and is retried. And it could
+  happen already: an answer with no candidate behind it also leaves ICE in
+  `new`.)*
 * **Recommendation**: a TURN service with **ephemeral credentials issued by
   `remote_control_backend` per `RemoteSession` and per participant**, over TLS
   on 443 as well as UDP/TCP 3478; ICE configuration fetched at runtime by both
@@ -440,7 +451,9 @@ Decisions behind it:
   STUN-only or host-only as today — a degraded mode the console should name.
 * **Watchdog** in the console: once the answer is applied, no `connected`
   within N s (≈30 s; failing connections fail in 17–20 s) is a failure for the
-  recovery schedule. It closes the gap of T4/s07/s08/s10.
+  recovery schedule. It closes the gap of T4/s07/s08/s10. *(Prompt 36: done,
+  with 20 s after the answer, and covering the offer and the `control` channel
+  too.)*
 * **Diagnostics** in the console, from `getStats()`: *Directa* / *Relay
   (UDP|TCP|TLS)*, RTT, received bitrate, packet loss, and counts of relay
   errors (`401` credential, `701` unreachable). Never addresses, ports,
@@ -470,7 +483,7 @@ checking their branches and merged prompts.
    `RemoteSession` and participant; environment; authorization tests;
    `ENDPOINTS.md`, Postman.
 3. **WEB** (may precede 2): connecting watchdog for a negotiation that never
-   reaches `connected`, with tests.
+   reaches `connected`, with tests. *(Prompt 36: done.)*
 4. **DEVICE**: secure consumption of the per-session ICE configuration;
    diagnostics through `getStats()`.
 5. **WEB**: secure consumption of the per-session ICE configuration;
@@ -487,6 +500,7 @@ checking their branches and merged prompts.
 
 * Deploying TURN without the watchdog turns a rejected or unreachable TURN
   under relay-only policy into a silent, endless *Recuperando transmisión…*.
+  *(Prompt 36: the console has it. The tablet's side was not examined.)*
 * Credentials with a TTL shorter than an assistance: refreshes are rejected
   and the relayed connection drops mid-session.
 * A TURN host without `denied-peer-ip` becomes a proxy into its own network.

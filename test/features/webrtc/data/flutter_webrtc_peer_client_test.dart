@@ -115,6 +115,32 @@ void main() {
       expect(expected, hasLength(rtc.RTCPeerConnectionState.values.length));
     });
 
+    test('every ICE state is modelled, and the one that is not a state is '
+        'not', () {
+      const expected = {
+        rtc.RTCIceConnectionState.RTCIceConnectionStateNew:
+            WebRtcIceConnectionState.fresh,
+        rtc.RTCIceConnectionState.RTCIceConnectionStateChecking:
+            WebRtcIceConnectionState.checking,
+        rtc.RTCIceConnectionState.RTCIceConnectionStateConnected:
+            WebRtcIceConnectionState.connected,
+        rtc.RTCIceConnectionState.RTCIceConnectionStateCompleted:
+            WebRtcIceConnectionState.completed,
+        rtc.RTCIceConnectionState.RTCIceConnectionStateDisconnected:
+            WebRtcIceConnectionState.disconnected,
+        rtc.RTCIceConnectionState.RTCIceConnectionStateFailed:
+            WebRtcIceConnectionState.failed,
+        rtc.RTCIceConnectionState.RTCIceConnectionStateClosed:
+            WebRtcIceConnectionState.closed,
+        rtc.RTCIceConnectionState.RTCIceConnectionStateCount: null,
+      };
+
+      expected.forEach((raw, mapped) {
+        expect(RtcStateMapper.iceConnectionState(raw), mapped);
+      });
+      expect(expected, hasLength(rtc.RTCIceConnectionState.values.length));
+    });
+
     test('every data channel state is modelled', () {
       const expected = {
         rtc.RTCDataChannelState.RTCDataChannelConnecting:
@@ -363,6 +389,26 @@ void main() {
       expect(
         events.single,
         const PeerConnectionStateChanged(WebRtcPeerConnectionState.connected),
+      );
+    });
+
+    test('ICE states are published apart, and only the real ones', () async {
+      final session = await createSession();
+      final events = <WebRtcPeerEvent>[];
+      session.events.listen(events.add);
+
+      connection.onIceConnectionState!(
+        rtc.RTCIceConnectionState.RTCIceConnectionStateChecking,
+      );
+      // Carried over from the native enum: not a state at all.
+      connection.onIceConnectionState!(
+        rtc.RTCIceConnectionState.RTCIceConnectionStateCount,
+      );
+      await Future<void>.delayed(Duration.zero);
+
+      expect(
+        events.single,
+        const IceConnectionStateChanged(WebRtcIceConnectionState.checking),
       );
     });
 
@@ -730,6 +776,7 @@ void main() {
         // Detached: a callback firing during the teardown reaches nobody.
         expect(connection.onIceCandidate, isNull);
         expect(connection.onConnectionState, isNull);
+        expect(connection.onIceConnectionState, isNull);
         expect(session.events.isBroadcast, isTrue);
         expect(() => session.events.listen((_) {}), returnsNormally);
       },
@@ -800,6 +847,9 @@ class FakeRtcPeerConnection extends _UnusedRtcApi
 
   @override
   Function(rtc.RTCPeerConnectionState state)? onConnectionState;
+
+  @override
+  Function(rtc.RTCIceConnectionState state)? onIceConnectionState;
 
   @override
   Function(rtc.RTCTrackEvent event)? onTrack;

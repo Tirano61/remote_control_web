@@ -73,6 +73,7 @@ class FlutterWebRtcPeerSession implements WebRtcPeerSession {
     _connection
       ..onIceCandidate = _onIceCandidate
       ..onConnectionState = _onConnectionState
+      ..onIceConnectionState = _onIceConnectionState
       ..onTrack = _onTrack;
   }
 
@@ -232,6 +233,7 @@ class FlutterWebRtcPeerSession implements WebRtcPeerSession {
     _connection
       ..onIceCandidate = null
       ..onConnectionState = null
+      ..onIceConnectionState = null
       ..onTrack = null;
     // The remote track belongs to the peer connection being closed; letting
     // go of it is all this side has to do.
@@ -265,6 +267,12 @@ class FlutterWebRtcPeerSession implements WebRtcPeerSession {
     final mapped = RtcStateMapper.peerConnectionState(state);
     logDebug('peer connection ${mapped.name} $remoteSessionId');
     _emit(PeerConnectionStateChanged(mapped));
+  }
+
+  void _onIceConnectionState(rtc.RTCIceConnectionState state) {
+    final mapped = RtcStateMapper.iceConnectionState(state);
+    if (mapped == null) return;
+    _emit(IceConnectionStateChanged(mapped));
   }
 
   void _onTrack(rtc.RTCTrackEvent event) {

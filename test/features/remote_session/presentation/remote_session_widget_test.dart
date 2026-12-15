@@ -748,6 +748,71 @@ void main() {
       await settleUi(tester);
     });
 
+    testWidgets('an attempt that gets nowhere is named, while it is retried '
+        'and once nothing is left (Prompt 36)', (tester) async {
+      String status() =>
+          tester.widget<Text>(find.byKey(const Key('webrtc_status'))).data!;
+      Future<void> relayAndAnswer() async {
+        realtime.answerRelayAck({
+          'delivered': true,
+          'remoteSessionId': remoteSessionId,
+        });
+        await settleUi(tester);
+        realtime.emitSignalingEvent('webrtc:answer', {
+          'remoteSessionId': remoteSessionId,
+          'from': 'DEVICE',
+          'sdp': 'v=0 answer',
+        });
+        await settleUi(tester);
+      }
+
+      await pumpNegotiating(tester);
+      await establish(tester);
+      peers.last.emitPeerState(WebRtcPeerConnectionState.failed);
+      await settleUi(tester);
+      await relayAndAnswer();
+      expect(status(), 'Conectando con el dispositivo...');
+
+      const attempts =
+          TechnicianConsoleCoordinator.maxAutomaticWebRtcRecoveriesPerSession;
+      for (var attempt = 1; attempt < attempts; attempt++) {
+        await tester.pump(WebRtcSessionBloc.defaultEstablishmentTimeout);
+        await settleUi(tester);
+        // Out of time, the next attempt planned: no endless "Recuperando".
+        expect(status(), kWebRtcStalledNotice);
+        expect(
+          find.descendant(
+            of: find.byKey(const Key('remote_transmission_placeholder')),
+            matching: find.text(kWebRtcStalledNotice),
+          ),
+          findsOneWidget,
+        );
+        expect(find.byKey(const Key('webrtc_retry_button')), findsOneWidget);
+        await tester.pump(
+          TechnicianConsoleCoordinator.defaultWebRtcRecoveryDelays[attempt],
+        );
+        await settleUi(tester);
+        await relayAndAnswer();
+        // Under way, and still said.
+        expect(status(), kWebRtcStalledNotice);
+        expect(find.text(kTransmissionRecoveringNotice), findsNothing);
+      }
+      await tester.pump(WebRtcSessionBloc.defaultEstablishmentTimeout);
+      await settleUi(tester);
+
+      expect(status(), kWebRtcFailedNotice);
+      expect(find.text(kTransmissionUnavailableTitle), findsOneWidget);
+      expect(find.text(kWebRtcStalledNotice), findsNothing);
+      expect(find.byKey(const Key('webrtc_retry_button')), findsOneWidget);
+      // The assistance is as live as it was.
+      expect(find.text('FINALIZAR ASISTENCIA'), findsOneWidget);
+      expect(remoteSessions.closedIds, isEmpty);
+      // No diagnosis reaches the technician.
+      for (final word in ['stall', 'ICE', 'TURN', 'noLocalCandidates']) {
+        expect(find.textContaining(word), findsNothing);
+      }
+    });
+
     testWidgets('a failure past the recovery budget stays on screen', (
       tester,
     ) async {

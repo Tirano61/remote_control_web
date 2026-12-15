@@ -12,6 +12,11 @@ enum WebRtcFailureReason {
 
   /// ICE gave up: `RTCPeerConnectionState.failed`.
   connectionFailed,
+
+  /// It neither worked nor failed in the time it had: see
+  /// [WebRtcNegotiationWatchdog]. A local verdict about this attempt, never
+  /// about the session.
+  establishmentTimedOut,
 }
 
 /// State of the WebRTC negotiation with the tablet.
@@ -156,6 +161,12 @@ sealed class WebRtcSessionState extends Equatable {
   /// happen until the technician asks for it.
   bool get isRecoveryScheduled => false;
 
+  /// A negotiation of this session ran out of time before it worked, and none
+  /// has worked since: what is going on now is a retry of that. Kept across the
+  /// negotiations that replace one another, and cleared by the first one that
+  /// works or by the end of the session.
+  bool get hasStalled => false;
+
   /// Whether the technician may ask for a new connection attempt now.
   bool get canRetryConnection =>
       this is WebRtcFailed || isAnswerOverdue || isOfferLost;
@@ -188,6 +199,7 @@ sealed class WebRtcNegotiation extends WebRtcSessionState {
     this.isRecoveryScheduled = false,
     this.isTabletSilent = false,
     this.isOfferLost = false,
+    this.hasStalled = false,
   });
 
   @override
@@ -215,6 +227,9 @@ sealed class WebRtcNegotiation extends WebRtcSessionState {
   final bool isOfferLost;
 
   @override
+  final bool hasStalled;
+
+  @override
   bool get hasNegotiation => true;
 
   @override
@@ -227,6 +242,7 @@ sealed class WebRtcNegotiation extends WebRtcSessionState {
     isRecoveryScheduled,
     isTabletSilent,
     isOfferLost,
+    hasStalled,
   ];
 }
 
@@ -241,6 +257,7 @@ final class WebRtcPreparing extends WebRtcNegotiation {
     super.isRecoveryScheduled,
     super.isTabletSilent,
     super.isOfferLost,
+    super.hasStalled,
   });
 }
 
@@ -255,6 +272,7 @@ final class WebRtcOffering extends WebRtcNegotiation {
     super.isRecoveryScheduled,
     super.isTabletSilent,
     super.isOfferLost,
+    super.hasStalled,
   });
 }
 
@@ -272,6 +290,7 @@ final class WebRtcConnecting extends WebRtcNegotiation {
     super.isRecoveryScheduled,
     super.isTabletSilent,
     super.isOfferLost,
+    super.hasStalled,
   });
 }
 
@@ -291,6 +310,7 @@ final class WebRtcConnected extends WebRtcNegotiation {
     super.isRecoveryScheduled,
     super.isTabletSilent,
     super.isOfferLost,
+    super.hasStalled,
   });
 
   @override
@@ -314,6 +334,7 @@ final class WebRtcInterrupted extends WebRtcNegotiation {
     super.isRecoveryScheduled,
     super.isTabletSilent,
     super.isOfferLost,
+    super.hasStalled,
   });
 
   @override
@@ -333,6 +354,8 @@ final class WebRtcFailed extends WebRtcSessionState {
     required this.remoteSessionId,
     required this.reason,
     this.isRecoveryScheduled = false,
+    this.hasStalled = false,
+    this.timeout,
   });
 
   @override
@@ -340,11 +363,24 @@ final class WebRtcFailed extends WebRtcSessionState {
 
   final WebRtcFailureReason reason;
 
+  /// Where it was stuck, for [WebRtcFailureReason.establishmentTimedOut] only.
+  /// A diagnosis: nothing is decided on it and the technician is not shown it.
+  final WebRtcNegotiationTimeout? timeout;
+
   @override
   final bool isRecoveryScheduled;
 
   @override
-  List<Object?> get props => [remoteSessionId, reason, isRecoveryScheduled];
+  final bool hasStalled;
+
+  @override
+  List<Object?> get props => [
+    remoteSessionId,
+    reason,
+    timeout,
+    isRecoveryScheduled,
+    hasStalled,
+  ];
 }
 
 /// The peer connection reported `closed`.
