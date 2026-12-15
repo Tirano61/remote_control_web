@@ -87,6 +87,9 @@ class FakeWebRtcPeerSession implements WebRtcPeerSession {
   /// Keeps `addRemoteIceCandidate` in flight until the test completes it.
   Future<void>? addIceCandidateGate;
 
+  /// Keeps [close] in flight, as a browser that takes its time would.
+  Future<void>? closeGate;
+
   /// Every command handed to the `control` channel, in order.
   final List<RemoteControlCommand> sentRemoteControlCommands = [];
 
@@ -103,6 +106,9 @@ class FakeWebRtcPeerSession implements WebRtcPeerSession {
   final List<RemoteControlCommand> refusedTouchMessages = [];
 
   bool get isClosed => closeCount > 0;
+
+  /// Whether somebody still listens to this peer connection.
+  bool get hasListener => _events.hasListener;
 
   @override
   Stream<WebRtcPeerEvent> get events => _events.stream;
@@ -171,6 +177,8 @@ class FakeWebRtcPeerSession implements WebRtcPeerSession {
     // whose last listener was cancelled never completes, which would freeze a
     // release that a real event loop completes at once.
     if (!_events.isClosed) unawaited(_events.close());
+    final gate = closeGate;
+    if (gate != null) await gate;
   }
 
   // --- test helpers -------------------------------------------------------
@@ -188,6 +196,9 @@ class FakeWebRtcPeerSession implements WebRtcPeerSession {
 
   void emitPeerState(WebRtcPeerConnectionState state) =>
       _emit(PeerConnectionStateChanged(state));
+
+  void emitIceState(WebRtcIceConnectionState state) =>
+      _emit(IceConnectionStateChanged(state));
 
   void emitControlChannelState(WebRtcDataChannelState state) =>
       _emit(ControlChannelStateChanged(state));

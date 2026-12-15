@@ -620,6 +620,10 @@ void _retryReads(BuildContext context) {
       title: kTransmissionUnavailableTitle,
       body: kTransmissionUnavailableNotice,
     ),
+  RemoteTransmissionCause.connectionStalled => (
+    title: kTransmissionRecoveringTitle,
+    body: kWebRtcStalledNotice,
+  ),
   RemoteTransmissionCause.reconnecting ||
   RemoteTransmissionCause.awaitingDevice ||
   RemoteTransmissionCause.renegotiating ||
@@ -1401,6 +1405,11 @@ class _ControlPauseNotice extends StatelessWidget {
 const String kWebRtcRecoveringNotice =
     'Se perdió la conexión con el dispositivo. Reintentando...';
 
+/// The last attempt ran out of time before it worked, and another one is
+/// planned or under way. Not "lost": it was never there.
+const String kWebRtcStalledNotice =
+    'No se pudo establecer la conexión de video. Reintentando...';
+
 /// The peer connection failed and no automatic attempt is left.
 const String kWebRtcFailedNotice = 'No se pudo establecer la conexión remota.';
 
@@ -1447,11 +1456,15 @@ class _RemoteConnectionStatus extends StatelessWidget {
         final message = isEstablished
             ? 'Conexión remota establecida'
             : isRecovering
-            ? kWebRtcRecoveringNotice
+            ? (state.hasStalled
+                  ? kWebRtcStalledNotice
+                  : kWebRtcRecoveringNotice)
             : hasFailed
             ? kWebRtcFailedNotice
             : isUnanswered
             ? kWebRtcUnansweredNotice
+            : state.hasStalled
+            ? kWebRtcStalledNotice
             : 'Conectando con el dispositivo...';
 
         return Column(

@@ -110,6 +110,10 @@ They fail independently, so they are tracked independently. In particular:
 * **a failed peer connection is renegotiated, within a budget,** only after
   `GET /remote-sessions/current` confirms the same session is still live. See
   [SESSION_LIFECYCLE.md](SESSION_LIFECYCLE.md#webrtc-failure);
+* **a negotiation that neither connects nor fails runs out of time.** ICE may
+  stay `new` for ever; each negotiation has a watchdog until it works, and what
+  it gives up on is recovered like a failure. See
+  [WEBRTC_WATCHDOG.md](WEBRTC_WATCHDOG.md);
 * **a connected peer connection is not a live picture.** The tablet may hold
   its frames back while ICE stays connected (`remote_control_device`
   Prompt 40) and says nothing about it; what the console can tell the
@@ -514,6 +518,7 @@ sign out
 a new negotiation
 RTCPeerConnectionState.failed / closed
 signaling lost before the peer connection was established
+the negotiation out of time (Prompt 36)
 sign out after a revocation (401 on check-status, REST or the handshake)
 ```
 

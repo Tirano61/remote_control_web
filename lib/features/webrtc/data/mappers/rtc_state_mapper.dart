@@ -27,6 +27,28 @@ class RtcStateMapper {
       WebRtcPeerConnectionState.closed,
   };
 
+  /// `null` for `RTCIceConnectionStateCount`, which is not a state: the plugin
+  /// carries it over from the native enum.
+  static WebRtcIceConnectionState? iceConnectionState(
+    rtc.RTCIceConnectionState state,
+  ) => switch (state) {
+    rtc.RTCIceConnectionState.RTCIceConnectionStateNew =>
+      WebRtcIceConnectionState.fresh,
+    rtc.RTCIceConnectionState.RTCIceConnectionStateChecking =>
+      WebRtcIceConnectionState.checking,
+    rtc.RTCIceConnectionState.RTCIceConnectionStateConnected =>
+      WebRtcIceConnectionState.connected,
+    rtc.RTCIceConnectionState.RTCIceConnectionStateCompleted =>
+      WebRtcIceConnectionState.completed,
+    rtc.RTCIceConnectionState.RTCIceConnectionStateDisconnected =>
+      WebRtcIceConnectionState.disconnected,
+    rtc.RTCIceConnectionState.RTCIceConnectionStateFailed =>
+      WebRtcIceConnectionState.failed,
+    rtc.RTCIceConnectionState.RTCIceConnectionStateClosed =>
+      WebRtcIceConnectionState.closed,
+    rtc.RTCIceConnectionState.RTCIceConnectionStateCount => null,
+  };
+
   static WebRtcDataChannelState dataChannelState(
     rtc.RTCDataChannelState state,
   ) => switch (state) {

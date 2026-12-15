@@ -14,6 +14,9 @@ const _otherSessionId = '9a0f3d1b-4c88-9e64-6f2a-5c7e8b103d1b';
 const _deadline = WebRtcSessionBloc.defaultAnswerDeadline;
 
 /// A BLoC on a clock the test moves, with a backend that relays every offer.
+///
+/// Only the answer deadline plays here: what happens to a negotiation stuck
+/// anywhere else is `webrtc_session_bloc_watchdog_test.dart`.
 class _Harness {
   _Harness(this.time)
     : peers = FakeWebRtcPeerClient(),
@@ -23,6 +26,7 @@ class _Harness {
       peerClient: peers,
       signalingClient: signaling,
       iceConfiguration: const WebRtcIceConfiguration(),
+      establishmentTimeout: const Duration(days: 1),
     );
     retries = bloc.connectionRetries.listen(retried.add);
   }

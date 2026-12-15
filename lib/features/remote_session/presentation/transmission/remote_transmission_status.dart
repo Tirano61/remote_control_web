@@ -69,6 +69,11 @@ enum RemoteTransmissionCause {
 
   /// `RTCPeerConnectionState.failed`, or an offer that was not relayed.
   connectionFailed,
+
+  /// The last attempts to connect again ran out of time without working
+  /// ([WebRtcSessionState.hasStalled]), and another one is under way or
+  /// planned: "recovering" alone would promise a progress there is not.
+  connectionStalled,
 }
 
 final class RemoteTransmissionStatus extends Equatable {

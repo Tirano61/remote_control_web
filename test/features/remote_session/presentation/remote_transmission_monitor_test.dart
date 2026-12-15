@@ -270,6 +270,69 @@ void main() {
       );
     });
 
+    test('an attempt that ran out of time says so, through its retries and '
+        'until one works (Prompt 36)', () {
+      final console = Console()
+        ..setWebRtc(
+          const WebRtcFailed(
+            remoteSessionId: remoteSessionId,
+            reason: WebRtcFailureReason.establishmentTimedOut,
+            isRecoveryScheduled: true,
+            hasStalled: true,
+          ),
+        );
+      expectStatus(
+        console.status,
+        RemoteTransmissionPhase.recovering,
+        RemoteTransmissionCause.connectionStalled,
+      );
+
+      // Retrying is not progress: it does not go back to plain "recovering".
+      for (final retry in const [
+        WebRtcPreparing(remoteSessionId: remoteSessionId, hasStalled: true),
+        WebRtcConnecting(remoteSessionId: remoteSessionId, hasStalled: true),
+      ]) {
+        console.setWebRtc(retry);
+        expectStatus(
+          console.status,
+          RemoteTransmissionPhase.recovering,
+          RemoteTransmissionCause.connectionStalled,
+        );
+      }
+
+      console.setWebRtc(
+        const WebRtcFailed(
+          remoteSessionId: remoteSessionId,
+          reason: WebRtcFailureReason.establishmentTimedOut,
+          hasStalled: true,
+        ),
+      );
+      expectStatus(
+        console.status,
+        RemoteTransmissionPhase.unavailable,
+        RemoteTransmissionCause.connectionFailed,
+      );
+
+      console.setWebRtc(connected());
+      expectStatus(console.status, RemoteTransmissionPhase.available);
+    });
+
+    test('a tablet offline is said before a stalled attempt', () {
+      final console = Console()
+        ..presence(isOnline: false)
+        ..setWebRtc(
+          const WebRtcConnecting(
+            remoteSessionId: remoteSessionId,
+            hasStalled: true,
+          ),
+        );
+      expectStatus(
+        console.status,
+        RemoteTransmissionPhase.interrupted,
+        RemoteTransmissionCause.deviceOffline,
+      );
+    });
+
     test('ICE disconnected wins over a socket that dropped too', () {
       final console = Console()
         ..dropSocket()

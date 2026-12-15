@@ -48,6 +48,20 @@ final class PeerConnectionStateChanged extends WebRtcPeerEvent {
   String toString() => 'PeerConnectionStateChanged(${state.name})';
 }
 
+/// `onIceConnectionState`. A diagnosis, never a decision: see
+/// [WebRtcIceConnectionState].
+final class IceConnectionStateChanged extends WebRtcPeerEvent {
+  const IceConnectionStateChanged(this.state);
+
+  final WebRtcIceConnectionState state;
+
+  @override
+  List<Object?> get props => [state];
+
+  @override
+  String toString() => 'IceConnectionStateChanged(${state.name})';
+}
+
 /// `onDataChannelState` of the `control` channel.
 final class ControlChannelStateChanged extends WebRtcPeerEvent {
   const ControlChannelStateChanged(this.state);

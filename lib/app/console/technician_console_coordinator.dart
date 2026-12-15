@@ -81,8 +81,9 @@ const String kSignedOutPendingCloseNotice =
 ///   read since the socket came back,
 ///   socket connected                 -> remote control may be used
 /// another session replaces the held  -> the old peer connection is released
-/// WebRTC failed, session still live  -> GET current, then one new offer,
-///                                       on a bounded, spaced schedule
+/// WebRTC failed, or out of time      -> GET current, then one new offer,
+///   without ever working, session       on a bounded, spaced schedule
+///   still live
 /// offer unanswered past its deadline -> the same, replacing only that
 ///                                       negotiation; a late answer still
 ///                                       counts while nothing replaced it
