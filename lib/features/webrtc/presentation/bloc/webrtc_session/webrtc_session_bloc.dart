@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../../core/logging/debug_log.dart';
+import '../../../../../core/time/monotonic_clock.dart';
 import '../../../../remote_control/domain/entities/normalized_remote_point.dart';
 import '../../../../remote_control/domain/entities/remote_control_ack.dart';
 import '../../../../remote_control/domain/entities/remote_control_command.dart';
@@ -17,10 +18,13 @@ import '../../../../signaling/domain/client/technician_signaling_client.dart';
 import '../../../../signaling/domain/entities/remote_signaling_message.dart';
 import '../../../../signaling/domain/entities/webrtc_ice_candidate.dart';
 import '../../../domain/client/webrtc_peer_client.dart';
+import '../../../domain/entities/ice_configuration_answer.dart';
 import '../../../domain/entities/remote_video_track.dart';
 import '../../../domain/entities/webrtc_connection_state.dart';
 import '../../../domain/entities/webrtc_ice_configuration.dart';
 import '../../../domain/entities/webrtc_peer_event.dart';
+import '../../../domain/entities/webrtc_transport_sample.dart';
+import '../../../domain/services/ice_configuration_source.dart';
 import '../../../domain/services/webrtc_negotiation_watchdog.dart';
 
 part 'webrtc_session_event.dart';
@@ -37,7 +41,8 @@ part 'webrtc_session_state.dart';
 /// The sequence, once the console says everything is ready:
 ///
 /// ```text
-/// createSession -> control channel -> video recvonly
+/// ice-config of the session -> nothing of WebRTC exists before it
+///   -> createSession -> control channel -> video recvonly
 ///   -> createOffer + setLocalDescription
 ///   -> webrtc:offer -> delivered -> flush local ICE
 ///   -> webrtc:answer -> setRemoteDescription -> flush remote ICE
@@ -55,6 +60,13 @@ part 'webrtc_session_state.dart';
 /// * **nothing is retried in a loop.** A failure releases the resources and
 ///   waits: a new negotiation needs a genuinely new situation — a new socket,
 ///   a new join, a new readiness — not a timer.
+///
+/// The ICE servers are asked for by every negotiation, once, after the console
+/// decided that there is one to make: they say which way the packets may go and
+/// authorize nothing. Without an answer there is no peer connection — it is a
+/// failure like any other, and never a reason to try with fewer servers than the
+/// backend would have given. What arrives for a negotiation that was replaced or
+/// whose session ended meanwhile creates nothing.
 ///
 /// And none waits for ever. Every negotiation has a [WebRtcNegotiationWatchdog]
 /// until it works: ICE may stay `new` without ever failing, and then nothing
@@ -87,16 +99,18 @@ class WebRtcSessionBloc extends Bloc<WebRtcSessionEvent, WebRtcSessionState> {
   WebRtcSessionBloc({
     required WebRtcPeerClient peerClient,
     required TechnicianSignalingClient signalingClient,
-    required WebRtcIceConfiguration iceConfiguration,
+    required IceConfigurationSource iceConfigurations,
     RemoteControlCommandIdGenerator? commandIdGenerator,
     Duration remoteCommandMargin = defaultRemoteCommandMargin,
     Duration settleDuration = remoteSettleDuration,
     Duration answerDeadline = defaultAnswerDeadline,
     Duration? recoveryAnswerDeadline,
     Duration establishmentTimeout = defaultEstablishmentTimeout,
+    Duration configurationTimeout = defaultConfigurationTimeout,
     MonotonicClock? clock,
   }) : _peerClient = peerClient,
        _establishmentTimeout = establishmentTimeout,
+       _configurationTimeout = configurationTimeout,
        _clock = clock,
        _answerDeadline = answerDeadline,
        _recoveryAnswerDeadline =
@@ -105,7 +119,7 @@ class WebRtcSessionBloc extends Bloc<WebRtcSessionEvent, WebRtcSessionState> {
                ? answerDeadline
                : defaultRecoveryAnswerDeadline),
        _signalingClient = signalingClient,
-       _iceConfiguration = iceConfiguration,
+       _iceConfigurations = iceConfigurations,
        _commandIdGenerator =
            commandIdGenerator ?? SequentialRemoteControlCommandIdGenerator(),
        _pendingCommands = PendingRemoteCommands(margin: remoteCommandMargin),
@@ -146,7 +160,7 @@ class WebRtcSessionBloc extends Bloc<WebRtcSessionEvent, WebRtcSessionState> {
 
   final WebRtcPeerClient _peerClient;
   final TechnicianSignalingClient _signalingClient;
-  final WebRtcIceConfiguration _iceConfiguration;
+  final IceConfigurationSource _iceConfigurations;
   final RemoteControlCommandIdGenerator _commandIdGenerator;
 
   /// How long a command waits for its acknowledgement beyond the work the tablet
@@ -194,9 +208,19 @@ class WebRtcSessionBloc extends Bloc<WebRtcSessionEvent, WebRtcSessionState> {
   /// waiting: that was 87 s on the T10A, and it would have gone on.
   static const Duration defaultEstablishmentTimeout = Duration(seconds: 20);
 
+  /// How long a negotiation may be without its ICE configuration.
+  ///
+  /// The source ends on its own before that (8 s,
+  /// `RemoteSessionIceConfigurations.defaultTimeout`) and says why. This is what
+  /// makes sure of it: whatever a request does, the negotiation it holds back
+  /// ends. Its own time, and not part of [defaultEstablishmentTimeout]: a slow
+  /// backend must not leave ICE with what is left.
+  static const Duration defaultConfigurationTimeout = Duration(seconds: 10);
+
   final Duration _answerDeadline;
   final Duration _recoveryAnswerDeadline;
   final Duration _establishmentTimeout;
+  final Duration _configurationTimeout;
 
   /// What the watchdog measures with. The system's, unless a test gives its own.
   final MonotonicClock? _clock;
@@ -341,15 +365,18 @@ class WebRtcSessionBloc extends Bloc<WebRtcSessionEvent, WebRtcSessionState> {
 
   @override
   Future<void> close() async {
-    // Before anything is awaited: a deadline must not outlive this call.
+    // Before anything is awaited: a deadline must not outlive this call, and
+    // nothing still on its way may start anything — an ICE configuration that
+    // arrives now would otherwise get a peer connection nobody closes.
+    _generation++;
     _pendingCommands.clear();
     _settleGuard.clear();
     _touch?.end();
     _touch = null;
     _watchdog?.stop();
+    _iceConfigurations.forget();
     await _incomingSubscription.cancel();
     await _connectionRetries.close();
-    _generation++;
     await _releaseNegotiation();
     return super.close();
   }
@@ -393,10 +420,12 @@ class WebRtcSessionBloc extends Bloc<WebRtcSessionEvent, WebRtcSessionState> {
     if (generation != _generation) return;
 
     emit(
-      _withNegotiationFacts(WebRtcPreparing(remoteSessionId: remoteSessionId)),
+      _withNegotiationFacts(
+        WebRtcConfiguring(remoteSessionId: remoteSessionId),
+      ),
     );
-    // Before the peer connection exists, so that whatever blocks is covered:
-    // ICE may never say a word.
+    // Before anything is asked for or created, so that whatever blocks is
+    // covered: a request may hang, and ICE may never say a word.
     _watch(
       generation,
       answerDeadline: event.isRecovery
@@ -404,10 +433,31 @@ class WebRtcSessionBloc extends Bloc<WebRtcSessionEvent, WebRtcSessionState> {
           : _answerDeadline,
     );
 
+    final outcome = await _iceConfigurations.obtain(remoteSessionId);
+    // Replaced, out of time, or the session, the room or the user is gone: what
+    // arrived is for nobody, credentials included.
+    if (generation != _generation) return;
+    final WebRtcIceConfiguration configuration;
+    switch (outcome) {
+      case IceConfigurationReady():
+        configuration = outcome.configuration;
+      case IceConfigurationDenied(:final reason):
+        await _failWithoutConfiguration(remoteSessionId, emit, refusal: reason);
+        return;
+      case IceConfigurationNotObtained() || IceConfigurationAbandoned():
+        await _failWithoutConfiguration(remoteSessionId, emit);
+        return;
+    }
+
+    emit(
+      _withNegotiationFacts(WebRtcPreparing(remoteSessionId: remoteSessionId)),
+    );
+    _watchdog?.configurationObtained();
+
     try {
       final session = await _peerClient.createSession(
         remoteSessionId: remoteSessionId,
-        configuration: _iceConfiguration,
+        configuration: configuration,
       );
       if (generation != _generation) {
         // Abandoned while the peer connection was being created.
@@ -483,12 +533,42 @@ class WebRtcSessionBloc extends Bloc<WebRtcSessionEvent, WebRtcSessionState> {
     }
   }
 
+  /// There is no configuration to build a peer connection with, so there is
+  /// none. The console decides what follows: it reads REST, and plans another
+  /// attempt unless the backend refused this one.
+  Future<void> _failWithoutConfiguration(
+    String remoteSessionId,
+    Emitter<WebRtcSessionState> emit, {
+    IceConfigurationRefusal? refusal,
+  }) async {
+    logDebug(
+      'negotiation without ice configuration '
+      '(${refusal?.name ?? 'unavailable'}) $remoteSessionId',
+    );
+    _generation++;
+    final generation = _generation;
+    await _releaseNegotiation();
+    if (generation != _generation) return;
+    emit(
+      WebRtcFailed(
+        remoteSessionId: remoteSessionId,
+        reason: refusal == null
+            ? WebRtcFailureReason.iceConfigurationUnavailable
+            : WebRtcFailureReason.iceConfigurationRefused,
+        iceRefusal: refusal,
+        isRecoveryScheduled: _isRecoveryScheduled,
+        hasStalled: _hasStalled,
+      ),
+    );
+  }
+
   /// Starts watching the negotiation [generation], which begins now.
   void _watch(int generation, {required Duration answerDeadline}) {
     _watchdog?.stop();
     _watchdog = WebRtcNegotiationWatchdog(
       generation: generation,
       attempt: _attempts,
+      configurationTimeout: _configurationTimeout,
       establishmentTimeout: _establishmentTimeout,
       answerDeadline: answerDeadline,
       clock: _clock,
@@ -536,13 +616,19 @@ class WebRtcSessionBloc extends Bloc<WebRtcSessionEvent, WebRtcSessionState> {
     if (remoteSessionId == null) return;
     final timeout = watchdog.report();
     logDebug('webrtc negotiation timed out $timeout $remoteSessionId');
+    // Without a configuration there was no connection that could stall: it is
+    // told as what it is, the backend that did not answer.
+    final hadConfiguration =
+        watchdog.phase != WebRtcNegotiationPhase.configuration;
     _generation++;
-    _hasStalled = true;
+    if (hadConfiguration) _hasStalled = true;
     unawaited(_releaseNegotiation(tryCancelTouch: false));
     emit(
       WebRtcFailed(
         remoteSessionId: remoteSessionId,
-        reason: WebRtcFailureReason.establishmentTimedOut,
+        reason: hadConfiguration
+            ? WebRtcFailureReason.establishmentTimedOut
+            : WebRtcFailureReason.iceConfigurationUnavailable,
         timeout: timeout,
         isRecoveryScheduled: _isRecoveryScheduled,
         hasStalled: _hasStalled,
@@ -652,8 +738,9 @@ class WebRtcSessionBloc extends Bloc<WebRtcSessionEvent, WebRtcSessionState> {
       return;
     }
     // An incomplete negotiation still depends on signaling — the answer and
-    // the remaining candidates would never arrive.
-    if (_session == null) return;
+    // the remaining candidates would never arrive. The same for one that has no
+    // peer connection yet: its offer would reach a room this socket left.
+    if (!state.hasNegotiation) return;
 
     _generation++;
     await _releaseNegotiation();
@@ -666,6 +753,8 @@ class WebRtcSessionBloc extends Bloc<WebRtcSessionEvent, WebRtcSessionState> {
     Emitter<WebRtcSessionState> emit,
   ) async {
     _generation++;
+    // The authority its credentials were issued under is gone with it.
+    _iceConfigurations.forget();
     _activeRemoteSessionId = null;
     _isRecoveryScheduled = false;
     _isTabletSilent = false;
@@ -681,6 +770,22 @@ class WebRtcSessionBloc extends Bloc<WebRtcSessionEvent, WebRtcSessionState> {
     await _releaseNegotiation();
     if (state is WebRtcIdle) return;
     emit(const WebRtcIdle());
+  }
+
+  /// How the connection of [remoteSessionId] travels right now, when there is
+  /// one that works. For the technician to read; nothing here uses it.
+  Future<WebRtcTransportSample?> readTransport(String remoteSessionId) async {
+    final session = _session;
+    final generation = _generation;
+    if (session == null ||
+        session.remoteSessionId != remoteSessionId ||
+        !state.isConnected) {
+      return null;
+    }
+    final sample = await session.sampleTransport();
+    // Replaced or lost while the browser answered: it is about nothing on
+    // screen any more.
+    return generation == _generation && state.isConnected ? sample : null;
   }
 
   /// A click on the picture.
@@ -1877,6 +1982,8 @@ class WebRtcSessionBloc extends Bloc<WebRtcSessionEvent, WebRtcSessionState> {
     final session = _session;
     _peerSubscription = null;
     _session = null;
+    // Cancelled if it is still under way: nobody waits for it any more.
+    _iceConfigurations.abandon();
     _isOfferDelivered = false;
     _isAnswerAccepted = false;
     _isRemoteDescriptionApplied = false;
@@ -1911,6 +2018,13 @@ class WebRtcSessionBloc extends Bloc<WebRtcSessionEvent, WebRtcSessionState> {
   /// returned unchanged.
   WebRtcSessionState _withNegotiationFacts(WebRtcSessionState current) =>
       switch (current) {
+        WebRtcConfiguring(:final remoteSessionId) => WebRtcConfiguring(
+          remoteSessionId: remoteSessionId,
+          remoteControl: _remoteControlOf(remoteSessionId),
+          isRecoveryScheduled: _isRecoveryScheduled,
+          isTabletSilent: _isTabletSilent,
+          hasStalled: _hasStalled,
+        ),
         WebRtcPreparing(:final remoteSessionId) => WebRtcPreparing(
           remoteSessionId: remoteSessionId,
           controlChannelState: _controlChannelState,
@@ -1966,11 +2080,17 @@ class WebRtcSessionBloc extends Bloc<WebRtcSessionEvent, WebRtcSessionState> {
           isOfferLost: _isOfferLost,
           hasStalled: _hasStalled,
         ),
-        WebRtcFailed(:final remoteSessionId, :final reason, :final timeout) =>
+        WebRtcFailed(
+          :final remoteSessionId,
+          :final reason,
+          :final timeout,
+          :final iceRefusal,
+        ) =>
           WebRtcFailed(
             remoteSessionId: remoteSessionId,
             reason: reason,
             timeout: timeout,
+            iceRefusal: iceRefusal,
             isRecoveryScheduled: _isRecoveryScheduled,
             hasStalled: _hasStalled,
           ),

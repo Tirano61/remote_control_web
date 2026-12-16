@@ -392,6 +392,25 @@ dispositivo. Reintentando...*; once the schedule is spent, *No se pudo
 establecer la conexión remota.* Both offer **REINTENTAR CONEXIÓN**, which goes
 through REST like every automatic attempt.
 
+### Without ICE servers (Prompt 37)
+
+Every negotiation, the first one and each recovery, asks the backend for its ICE
+servers before anything of WebRTC exists. It changes nothing above:
+
+```text
+the backend cannot answer    WebRtcFailed -> the same schedule, REST first
+the backend refuses          no attempt is planned: what it contradicts is read
+                             again (the session, the user, or both). Only a 401
+                             is also retried, on the same schedule
+the session ends meanwhile   the request is aborted; what arrives late creates
+                             nothing
+```
+
+An assistance is never closed because its servers could not be obtained, and a
+configuration never keeps one alive. Credentials kept from an earlier negotiation
+go with the session: FINALIZAR, any close, a sign out, a revocation. See
+[ICE_TURN_INTEGRATION.md](ICE_TURN_INTEGRATION.md).
+
 ### A negotiation that never fails (Prompt 36)
 
 ICE may stay `new` or `checking` without ever reporting `failed`, and the
@@ -1339,8 +1358,9 @@ of the coordinator tests fail; the old ICE drain fails all 8 of its tests.
   Readiness itself is still idempotent, as the contract asks.
 * **Longer outages** than the schedule (~2 min, plus ~20 s per failing attempt)
   end on *No se pudo establecer la conexión remota.* with REINTENTAR CONEXIÓN.
-* **No TURN.** Networks that never allow UDP between the two ends cannot be
-  recovered by any number of offers.
+* **No TURN server deployed.** The console and the tablet use one when the backend
+  has it (Prompt 37). Until then, networks that never allow UDP between the two
+  ends cannot be recovered by any number of offers.
 * **An unconfirmed close with the socket up.** Without a way to leave the room,
   the backend's automatic close does not start while this console stays
   connected; the session is closed by the console's own retries, the next

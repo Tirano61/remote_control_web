@@ -122,23 +122,17 @@ They fail independently, so they are tracked independently. In particular:
 
 ## ICE configuration
 
-One place, `AppConfig`, one define:
+From the backend, for each negotiation and before its peer connection exists:
+`GET /remote-sessions/:id/ice-config` (WEB Prompt 37). STUN, TURN with temporary
+credentials, both, or an empty list, which is a legitimate answer and the
+connection of always on a LAN.
 
-```bash
-flutter run -d chrome --dart-define=WEBRTC_STUN_URL=stun:stun.l.google.com:19302
-```
-
-With no define the peer connection is created with `iceServers: []`. That is
-the right default for this stage: on a LAN, host candidates alone connect the
-tablet and the browser, and nothing contacts a third party host unless somebody
-asked for it.
-
-**TURN is not implemented, and this will not be enough outside favourable
-networks.** Symmetric NAT, mobile carriers and restrictive corporate firewalls
-all need a relay, so a real deployment will require TURN (coturn or equivalent).
-TURN needs credentials; credentials are secrets and must be issued by
-`remote_control_backend`, so none are hardcoded here and no TURN entry is
-configurable through a `--dart-define` yet.
+Without an answer there is no peer connection: it is a failure the console
+recovers from like any other, never a reason to try with fewer servers than the
+backend would have given. `WEBRTC_STUN_URL` remains as a development aid that only
+counts when the backend answers that it has no server at all. Everything about it
+— validation, credentials, expiry, reuse, refusals, and the transport shown to the
+technician — is in [ICE_TURN_INTEGRATION.md](ICE_TURN_INTEGRATION.md).
 
 ## The `control` data channel
 

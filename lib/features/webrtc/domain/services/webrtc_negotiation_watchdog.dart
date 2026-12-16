@@ -2,19 +2,16 @@ import 'dart:async';
 
 import 'package:equatable/equatable.dart';
 
+import '../../../../core/time/monotonic_clock.dart';
 import '../entities/webrtc_connection_state.dart';
-
-/// Time since some fixed moment, never adjusted: not the wall clock, which the
-/// system may move while a negotiation is under way.
-typedef MonotonicClock = Duration Function();
-
-final Stopwatch _processClock = Stopwatch()..start();
-
-Duration _systemMonotonicClock() => _processClock.elapsed;
 
 /// What a negotiation is waiting for. Each one has its own time, because each
 /// one waits for something different.
 enum WebRtcNegotiationPhase {
+  /// The backend was asked for the ICE servers of this negotiation. Nothing of
+  /// WebRTC exists yet.
+  configuration,
+
   /// The peer connection is being created, the offer built and relayed: this
   /// browser and the backend.
   offer,
@@ -36,6 +33,9 @@ enum WebRtcNegotiationPhase {
 /// Where a negotiation was stuck when its time ran out. For the log and the
 /// tests: the technician is not told.
 enum WebRtcStall {
+  /// The ICE configuration never came: neither an answer nor a failure.
+  configurationPending,
+
   /// The offer was never created or its relay never answered.
   offerNotRelayed,
 
@@ -121,11 +121,12 @@ final class WebRtcNegotiationTimeout extends Equatable {
 /// event that may not come.
 ///
 /// ```text
-/// begins                   offer       establishmentTimeout
-/// offer relayed            answer      answerDeadline
-/// answer taken             transport   establishmentTimeout
-/// connected                channel     establishmentTimeout
-/// connected + control open established nothing, ever again
+/// begins                   configuration  configurationTimeout
+/// configuration obtained   offer          establishmentTimeout
+/// offer relayed            answer         answerDeadline
+/// answer taken             transport      establishmentTimeout
+/// connected                channel        establishmentTimeout
+/// connected + control open established    nothing, ever again
 /// ```
 ///
 /// There is **one timer**, for the phase the negotiation is in. It only
@@ -145,6 +146,7 @@ final class WebRtcNegotiationWatchdog {
   WebRtcNegotiationWatchdog({
     required this.generation,
     required this.attempt,
+    required Duration configurationTimeout,
     required Duration establishmentTimeout,
     required Duration answerDeadline,
     required void Function(int ticket) onExpired,
@@ -152,9 +154,9 @@ final class WebRtcNegotiationWatchdog {
   }) : _establishmentTimeout = establishmentTimeout,
        _answerDeadline = answerDeadline,
        _onExpired = onExpired,
-       _clock = clock ?? _systemMonotonicClock {
+       _clock = clock ?? systemMonotonicClock {
     _startedAt = _clock();
-    _arm(establishmentTimeout);
+    _arm(configurationTimeout);
   }
 
   /// The negotiation it belongs to, and no other.
@@ -171,7 +173,7 @@ final class WebRtcNegotiationWatchdog {
   final MonotonicClock _clock;
   late final Duration _startedAt;
 
-  WebRtcNegotiationPhase _phase = WebRtcNegotiationPhase.offer;
+  WebRtcNegotiationPhase _phase = WebRtcNegotiationPhase.configuration;
   WebRtcPeerConnectionState _peerState = WebRtcPeerConnectionState.fresh;
   WebRtcIceConnectionState _iceState = WebRtcIceConnectionState.fresh;
   bool _isChannelOpen = false;
@@ -197,6 +199,13 @@ final class WebRtcNegotiationWatchdog {
 
   /// Whether the expiry [ticket] is still about what the negotiation waits for.
   bool isDue(int ticket) => !_isStopped && ticket == _ticket;
+
+  /// The ICE servers are known: the peer connection is made now. It has all its
+  /// time, whatever the request took.
+  void configurationObtained() {
+    if (_phase != WebRtcNegotiationPhase.configuration) return;
+    _enter(WebRtcNegotiationPhase.offer, _establishmentTimeout);
+  }
 
   /// The backend relayed the offer: the tablet's turn.
   void offerRelayed() {
@@ -274,6 +283,7 @@ final class WebRtcNegotiationWatchdog {
   );
 
   WebRtcStall get _stall => switch (_phase) {
+    WebRtcNegotiationPhase.configuration => WebRtcStall.configurationPending,
     WebRtcNegotiationPhase.offer => WebRtcStall.offerNotRelayed,
     WebRtcNegotiationPhase.channel ||
     WebRtcNegotiationPhase.established => WebRtcStall.controlChannel,

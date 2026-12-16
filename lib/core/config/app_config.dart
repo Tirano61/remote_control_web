@@ -13,8 +13,10 @@
 ///
 /// When the define is absent, the local development default is used.
 ///
-/// The optional STUN server of the WebRTC peer connection is configured the
-/// same way, and for the same reason: one place, no hardcoded host.
+/// The ICE servers of WebRTC are **not** configured here: the backend gives them
+/// for each negotiation (`GET /remote-sessions/:id/ice-config`), TURN
+/// credentials included. An optional STUN server can still be given to a
+/// development build, and it only counts when the backend has none:
 ///
 /// ```bash
 /// flutter run -d chrome --dart-define=WEBRTC_STUN_URL=stun:stun.l.google.com:19302
@@ -55,10 +57,14 @@ class AppConfig {
   /// Raw base URL as configured, e.g. `http://localhost:3000`.
   final String backendBaseUrl;
 
-  /// Optional STUN server, e.g. `stun:stun.l.google.com:19302`.
+  /// Optional STUN server, e.g. `stun:stun.l.google.com:19302`. A development
+  /// aid.
   ///
-  /// Empty means "no ICE server at all". TURN is not configurable here yet:
-  /// it needs credentials, which are secrets and must come from the backend.
+  /// It is used in one case only: the backend answered `200` with
+  /// `iceServers: []`. One server from the backend is enough for this to be
+  /// ignored — the two are never mixed — and it never covers for a request that
+  /// failed or was refused. There is no define for TURN and there must be none:
+  /// a credential compiled into a web bundle is not a credential.
   final String webRtcStunUrl;
 
   final Duration connectTimeout;

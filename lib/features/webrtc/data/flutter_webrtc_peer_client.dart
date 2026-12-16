@@ -10,15 +10,17 @@ import '../../signaling/domain/entities/webrtc_session_description.dart';
 import '../domain/client/webrtc_peer_client.dart';
 import '../domain/entities/webrtc_ice_configuration.dart';
 import '../domain/entities/webrtc_peer_event.dart';
+import '../domain/entities/webrtc_transport_sample.dart';
 import 'flutter_webrtc_remote_video_track.dart';
 import 'mappers/rtc_ice_candidate_mapper.dart';
 import 'mappers/rtc_state_mapper.dart';
+import 'mappers/rtc_transport_stats_mapper.dart';
 import 'webrtc_contract.dart';
 
 /// Builds a real `RTCPeerConnection` for every negotiation.
 ///
 /// `package:flutter_webrtc` is imported only in this `data` folder: this
-/// adapter, its two mappers, the track handle and the renderer adapter.
+/// adapter, its mappers, the track handle and the renderer adapter.
 /// Everything else — the BLoC, the coordinator, the widgets — sees the ports
 /// and the domain models.
 class FlutterWebRtcPeerClient implements WebRtcPeerClient {
@@ -37,8 +39,7 @@ class FlutterWebRtcPeerClient implements WebRtcPeerClient {
       WebRtcContract.peerConfiguration(configuration),
     );
     logDebug(
-      'peer connection created $remoteSessionId '
-      '(iceServers: ${configuration.iceServers.length})',
+      'peer connection created $remoteSessionId (${configuration.summary})',
     );
     return FlutterWebRtcPeerSession(
       remoteSessionId: remoteSessionId,
@@ -123,8 +124,7 @@ class FlutterWebRtcPeerSession implements WebRtcPeerSession {
 
     final channel = await _connection.createDataChannel(
       WebRtcContract.controlChannelLabel,
-      rtc.RTCDataChannelInit()
-        ..ordered = WebRtcContract.controlChannelOrdered,
+      rtc.RTCDataChannelInit()..ordered = WebRtcContract.controlChannelOrdered,
     );
     if (_isClosed) {
       // The negotiation was abandoned while the channel was being created.
@@ -220,6 +220,19 @@ class FlutterWebRtcPeerSession implements WebRtcPeerSession {
       // The channel closed under this call. Nothing is sent again.
       logDebug('control command not sent ${command.id}');
       return false;
+    }
+  }
+
+  @override
+  Future<WebRtcTransportSample?> sampleTransport() async {
+    if (_isClosed) return null;
+    try {
+      final reports = await _connection.getStats();
+      // Closed meanwhile: whatever it says is about a connection that is gone.
+      return _isClosed ? null : RtcTransportStatsMapper.read(reports);
+    } catch (_) {
+      // The browser refused, or closed the connection under this call.
+      return null;
     }
   }
 

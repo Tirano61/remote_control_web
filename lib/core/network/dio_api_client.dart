@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:dio/dio.dart';
 
 import '../config/app_config.dart';
@@ -32,13 +34,22 @@ class DioApiClient implements ApiClient {
     String path, {
     String? bearerToken,
     Map<String, dynamic>? queryParameters,
-  }) => _send(
-    () => _dio.get<dynamic>(
-      path,
-      queryParameters: _query(queryParameters),
-      options: _options(bearerToken),
-    ),
-  );
+    Future<void>? cancelled,
+  }) {
+    CancelToken? cancelToken;
+    if (cancelled != null) {
+      final token = cancelToken = CancelToken();
+      unawaited(cancelled.then((_) => token.cancel()));
+    }
+    return _send(
+      () => _dio.get<dynamic>(
+        path,
+        queryParameters: _query(queryParameters),
+        options: _options(bearerToken),
+        cancelToken: cancelToken,
+      ),
+    );
+  }
 
   @override
   Future<ApiListResponse> getList(
@@ -116,10 +127,25 @@ class DioApiClient implements ApiClient {
     }).toList(growable: false);
   }
 
+  /// The two documented fields of a `429`, when both are there and make sense.
+  RateLimitedApiException? _rateLimit(int statusCode, dynamic body) {
+    if (statusCode != 429 || body is! Map) return null;
+    final code = body['code'];
+    final retryAfterSeconds = body['retryAfterSeconds'];
+    if (code is! String || retryAfterSeconds is! int || retryAfterSeconds < 1) {
+      return null;
+    }
+    return RateLimitedApiException(
+      code: code,
+      retryAfter: Duration(seconds: retryAfterSeconds),
+    );
+  }
+
   ApiException _mapDioException(DioException error) {
     final statusCode = error.response?.statusCode;
     if (statusCode != null) {
-      return HttpApiException(statusCode);
+      return _rateLimit(statusCode, error.response?.data) ??
+          HttpApiException(statusCode);
     }
     return switch (error.type) {
       // No response arrived: treat everything as "server not reachable", which

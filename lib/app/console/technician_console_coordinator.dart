@@ -21,6 +21,7 @@ import '../../features/technician_realtime/domain/entities/support_request_updat
 import '../../features/technician_realtime/domain/entities/technician_realtime_status.dart';
 import '../../features/technician_realtime/presentation/bloc/signaling_join/signaling_join_bloc.dart';
 import '../../features/technician_realtime/presentation/bloc/technician_realtime/technician_realtime_bloc.dart';
+import '../../features/webrtc/domain/entities/ice_configuration_answer.dart';
 import '../../features/webrtc/presentation/bloc/webrtc_session/webrtc_session_bloc.dart';
 
 /// Shown on the login page after the `/technicians` handshake was rejected.
@@ -82,8 +83,16 @@ const String kSignedOutPendingCloseNotice =
 ///   socket connected                 -> remote control may be used
 /// another session replaces the held  -> the old peer connection is released
 /// WebRTC failed, or out of time      -> GET current, then one new offer,
-///   without ever working, session       on a bounded, spaced schedule
-///   still live
+///   without ever working, or the        on a bounded, spaced schedule
+///   backend could not give its ICE
+///   servers; session still live
+/// ICE servers refused                -> no other attempt on its own: what the
+///                                       refusal contradicts is read again,
+///                                       the session (404, 409), the user
+///                                       (401) or both (403). Only a 401 is
+///                                       also retried, on that schedule: the
+///                                       user may have signed in again in
+///                                       another tab
 /// offer unanswered past its deadline -> the same, replacing only that
 ///                                       negotiation; a late answer still
 ///                                       counts while nothing replaced it
@@ -620,7 +629,12 @@ class TechnicianConsoleCoordinator {
         logDebug(
           'webrtc failed ${state.remoteSessionId} (${state.reason.name})',
         );
-        _scheduleWebRtcRecovery(state.remoteSessionId);
+        final refusal = state.iceRefusal;
+        if (refusal == null) {
+          _scheduleWebRtcRecovery(state.remoteSessionId);
+        } else {
+          _onIceConfigurationRefused(state.remoteSessionId, refusal);
+        }
       }
     } else {
       _isWebRtcFailureSeen = false;
@@ -657,6 +671,39 @@ class TechnicianConsoleCoordinator {
 
     _activateIfEstablished();
     _reconcileAfterCommandRefusal(state.remoteControl.lastCommand);
+  }
+
+  /// The backend refused the ICE servers of a negotiation, so there was none.
+  ///
+  /// It contradicts something the console believes, and nothing here decides
+  /// which of the two is right: whoever owns that belief reads REST again, and
+  /// what it answers ends the assistance or the user session as it always does.
+  /// Until then nothing is offered, and never without those servers.
+  ///
+  /// The same refusal would come back for the same question, so the schedule is
+  /// not used: if REST still shows the session, the technician has REINTENTAR,
+  /// and a new socket or the tablet coming back are new situations as always.
+  void _onIceConfigurationRefused(
+    String remoteSessionId,
+    IceConfigurationRefusal refusal,
+  ) {
+    if (refusal.isAboutUser) {
+      // A `401`, or the console access gone: `GET /auth/check-status` is the
+      // one that says so. It renews the token if it is good, and signs out if
+      // it is not.
+      _userSessionBloc.add(
+        UserSessionVerificationRequested(
+          noticeIfRevoked: _signedOutNotice(kSessionRevokedNotice),
+        ),
+      );
+    }
+    if (refusal == IceConfigurationRefusal.unauthorized) {
+      // It says nothing about the session, and its attempts read REST with the
+      // token stored by then.
+      _scheduleWebRtcRecovery(remoteSessionId);
+      return;
+    }
+    _remoteSessionBloc.add(const RemoteSessionRefreshRequested());
   }
 
   /// `remote-session:peer-joined` reached this socket after it joined: a
