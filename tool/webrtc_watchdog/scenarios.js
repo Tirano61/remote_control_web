@@ -13,6 +13,7 @@ const http = require('node:http');
 const net = require('node:net');
 const path = require('node:path');
 const { launchChrome, sleep } = require('./cdp.js');
+const { openConsole: openConsolePage, until } = require('./console_page.js');
 
 const args = Object.fromEntries(process.argv.slice(2).join(' ').split('--').filter(Boolean)
   .map((a) => { const [k, ...v] = a.trim().split(' '); return [k, v.join(' ')]; }));
@@ -81,92 +82,24 @@ const devicePage = http.createServer((request, response) => {
 // --- the two ends -----------------------------------------------------------
 
 const probe = fs.readFileSync(path.join(__dirname, '../ice_audit/ice_audit_lib.js'), 'utf8');
-const ctx = { shots: 0 };
+const ctx = {};
 
-/// The console, loaded from nothing: what it knows comes from the backend.
+/// The console, with the probe of tool/ice_audit on its peer connections.
 async function openConsole({ override = null } = {}) {
-  const page = await ctx.consoleChrome.newPage();
-  const c = { page, t0: Date.now(), log: [], requests: [], offers: 0 };
-  page.on('Runtime.consoleAPICalled', ({ args: values }) => {
-    const text = values.map((v) => v.value ?? '').join(' ');
-    if (!text.includes('[remote_control_web]')) return;
-    c.log.push({ at: Date.now() - c.t0, text: text.replace('[remote_control_web] ', '').trim() });
+  const c = await openConsolePage({
+    chrome: ctx.consoleChrome,
+    web: WEB,
+    proxyPort: PROXY_PORT,
+    token: ctx.tech.token,
+    out: OUT,
+    shotPrefix: ctx.id,
+    before: `${probe}; IceAudit.installProbe({ override: ${JSON.stringify(override)} });`,
   });
-  page.on('Network.requestWillBeSent', ({ request }) => {
-    if (!request.url.startsWith(`http://127.0.0.1:${PROXY_PORT}/`) || request.method === 'OPTIONS') return;
-    c.requests.push(`${request.method} ${new URL(request.url).pathname}`);
-  });
-  page.on('Network.webSocketFrameSent', ({ response }) => {
-    if (response.payloadData.includes('"webrtc:offer"')) c.offers++;
-  });
-  // The token goes where the application keeps it, as a sign in would leave it.
-  await page.send('Page.navigate', { url: `${WEB}/favicon.png` });
-  await sleep(300);
-  await page.eval(`localStorage.setItem('remote_control_web.user_token', ${JSON.stringify(JSON.stringify(ctx.tech.token))})`);
-  await page.send('Page.addScriptToEvaluateOnNewDocument', {
-    source: `${probe}; IceAudit.installProbe({ override: ${JSON.stringify(override)} });`,
-  });
-  c.t0 = Date.now();
-  await page.send('Page.navigate', { url: `${WEB}/` });
-
+  const { page } = c;
   c.setOverride = (value) => page.eval(`void (__iceAuditProbe.override = ${JSON.stringify(value)})`);
   c.peers = () => page.eval(`__iceAuditProbe.connections.map(({ pc }) => ({ connection: pc.connectionState, ice: pc.iceConnectionState }))`);
   c.openPeers = async () => (await c.peers()).filter((p) => p.connection !== 'closed').length;
   c.selectedPair = () => page.eval(`__iceAuditProbe.sample(1).then((s) => s && { pair: s.selectedPair ?? s.pair ?? null, frames: s.inboundVideo?.framesDecoded ?? 0 })`);
-  // The screen as the technician reads it: Flutter's semantics tree.
-  c.text = () => page.eval(`(() => {
-    const out = [];
-    const walk = (root) => {
-      const placeholder = root.querySelector('flt-semantics-placeholder');
-      if (placeholder) placeholder.click();
-      for (const node of root.querySelectorAll('*')) {
-        if (node.tagName.toLowerCase() === 'flt-semantics') {
-          const label = node.getAttribute('aria-label');
-          if (label) out.push(label);
-          for (const child of node.childNodes) {
-            if (child.nodeType === 3) out.push(child.data);
-            else if (child.tagName === 'SPAN') out.push(child.textContent);
-          }
-        }
-        if (node.shadowRoot) walk(node.shadowRoot);
-      }
-    };
-    walk(document);
-    return out.join('\\n');
-  })()`);
-  c.press = async (label) => {
-    let box = await c.find(label);
-    // Below the fold: the semantics tree only holds what is on screen.
-    for (let i = 0; !box && i < 8; i++) {
-      await page.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: 300, y: 850, deltaX: 0, deltaY: 300 });
-      await sleep(400);
-      box = await c.find(label);
-    }
-    if (!box) throw new Error(`no button: ${label}`);
-    await page.click(box.x, box.y);
-    await sleep(400);
-  };
-  c.find = (label) => page.eval(`(() => {
-      let best = null;
-      const walk = (root) => {
-        for (const node of root.querySelectorAll('*')) {
-          if (node.tagName.toLowerCase() === 'flt-semantics' &&
-              ((node.getAttribute('aria-label') ?? '') + ' ' + node.textContent).includes(${JSON.stringify(label)}) &&
-              (node.getAttribute('role') === 'button' || node.hasAttribute('flt-tappable') || node.getAttribute('role') === 'tab')) {
-            const r = node.getBoundingClientRect();
-            if (!best || r.width * r.height < best.w * best.h) best = { x: r.x + r.width / 2, y: r.y + r.height / 2, w: r.width, h: r.height };
-          }
-          if (node.shadowRoot) walk(node.shadowRoot);
-        }
-      };
-      walk(document);
-      return best && best.y > 0 && best.y < innerHeight ? best : null;
-    })()`);
-  c.saw = (pattern, since = 0) => c.log.find((l) => l.at >= since && pattern.test(l.text));
-  c.all = (pattern) => c.log.filter((l) => pattern.test(l.text));
-  c.reads = () => c.requests.filter((r) => r === 'GET /remote-sessions/current').length;
-  c.now = () => Date.now() - c.t0;
-  c.shot = (name) => page.screenshot(path.join(OUT, `${ctx.id}-${++ctx.shots}-${name}.png`));
   return c;
 }
 
@@ -175,16 +108,6 @@ const device = {
   behave: (b) => device.eval(`void (device.behaviour = { answerDelayMs: 0, candidates: 'normal', staleAnswer: false, ...${JSON.stringify(b)} })`),
   state: () => device.eval(`({ offers: device.offers, answers: device.answers, acknowledged: device.acknowledged, connection: device.connectionState, joined: device.joined })`),
 };
-
-async function until(what, check, timeoutMs = 60000) {
-  const deadline = Date.now() + timeoutMs;
-  for (;;) {
-    const value = await check();
-    if (value) return value;
-    if (Date.now() > deadline) throw new Error(`never happened: ${what}`);
-    await sleep(100);
-  }
-}
 
 /// A new assistance, through the same steps a person takes, up to the session.
 async function newAssistance(behaviour = {}) {
@@ -418,7 +341,7 @@ const scenarios = {
     await c.setOverride(null);
     await until('connected', () => c.saw(ESTABLISHED, stuck.at), 40000);
     check(r, 'recovered while on another page', c.offers === 3 && (await c.openPeers()) === 1, `offers ${c.offers}`);
-    await c.press('VOLVER A LA ASISTENCIA');
+    await c.backToAssistance();
     await until('the assistance back on screen', async () => (await c.text()).includes('Conexión remota establecida'), 10000);
     await sleep(1500);
     await c.shot('back');
@@ -486,7 +409,6 @@ async function finish(c) {
   for (const id of only) {
     const r = { id, checks: [] };
     ctx.id = id;
-    ctx.shots = 0;
     const startedAt = Date.now();
     console.log(`\n${id}`);
     try {

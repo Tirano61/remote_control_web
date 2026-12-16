@@ -51,10 +51,14 @@ import '../features/technician_realtime/data/technician_realtime_client_impl.dar
 import '../features/technician_realtime/domain/client/technician_realtime_client.dart';
 import '../features/technician_realtime/presentation/bloc/signaling_join/signaling_join_bloc.dart';
 import '../features/technician_realtime/presentation/bloc/technician_realtime/technician_realtime_bloc.dart';
+import '../features/webrtc/data/datasources/ice_configuration_remote_data_source.dart';
 import '../features/webrtc/data/flutter_webrtc_peer_client.dart';
 import '../features/webrtc/data/flutter_webrtc_remote_video_renderer.dart';
+import '../features/webrtc/data/repositories/ice_configuration_repository_impl.dart';
 import '../features/webrtc/domain/client/webrtc_peer_client.dart';
 import '../features/webrtc/domain/entities/webrtc_ice_configuration.dart';
+import '../features/webrtc/domain/repositories/ice_configuration_repository.dart';
+import '../features/webrtc/domain/services/remote_session_ice_configurations.dart';
 import '../features/webrtc/presentation/bloc/webrtc_session/webrtc_session_bloc.dart';
 import '../features/webrtc/presentation/remote_screen/remote_video_renderer.dart';
 import 'console/device_board/device_board_cubit.dart';
@@ -77,6 +81,7 @@ class AppDependencies {
     required this.technicianRealtimeClient,
     required this.technicianSignalingClient,
     required this.webRtcPeerClient,
+    required this.iceConfigurationRepository,
     required this.remoteVideoRendererFactory,
     this.localCalendar = const SystemLocalCalendar(),
   });
@@ -141,6 +146,12 @@ class AppDependencies {
       pendingRemoteSessionCloseStore: BrowserPendingRemoteSessionCloseStore(),
       // The only implementation that knows `flutter_webrtc` exists.
       webRtcPeerClient: const FlutterWebRtcPeerClient(),
+      iceConfigurationRepository: IceConfigurationRepositoryImpl(
+        remoteDataSource: IceConfigurationRemoteDataSourceImpl(
+          apiClient: apiClient,
+        ),
+        tokenProvider: tokenProvider,
+      ),
       // The only renderer that knows `RTCVideoRenderer` and `RTCVideoView`.
       remoteVideoRendererFactory: FlutterWebRtcRemoteVideoRenderer.new,
     );
@@ -179,15 +190,14 @@ class AppDependencies {
   /// the whole negotiation is exercised without a browser.
   final WebRtcPeerClient webRtcPeerClient;
 
+  /// `GET /remote-sessions/:id/ice-config`: the STUN/TURN servers of each
+  /// negotiation, with credentials that expire.
+  final IceConfigurationRepository iceConfigurationRepository;
+
   /// Builds the renderer of the tablet's screen, one per remote screen
   /// surface. Replaceable by a fake in tests, where no browser can decode
   /// video.
   final RemoteVideoRendererFactory remoteVideoRendererFactory;
-
-  /// ICE configuration of every peer connection, built once from the single
-  /// place it is configured: `WEBRTC_STUN_URL`, or nothing at all.
-  late final WebRtcIceConfiguration iceConfiguration =
-      WebRtcIceConfiguration.fromStunUrl(config.normalizedWebRtcStunUrl);
 
   late final LogIn logIn = LogIn(repository: authRepository);
   late final RestoreSession restoreSession = RestoreSession(
@@ -276,10 +286,18 @@ class AppDependencies {
   /// No negotiation is triggered here: the coordinator asks for one when the
   /// session, the room and the tablet are all ready, which is the only moment
   /// an offer would reach anybody.
+  ///
+  /// Its ICE configurations are its own: the credentials kept in memory live as
+  /// long as the console of one signed-in technician, and never longer.
   WebRtcSessionBloc createWebRtcSessionBloc() => WebRtcSessionBloc(
     peerClient: webRtcPeerClient,
     signalingClient: technicianSignalingClient,
-    iceConfiguration: iceConfiguration,
+    iceConfigurations: RemoteSessionIceConfigurations(
+      repository: iceConfigurationRepository,
+      whenBackendHasNone: WebRtcIceConfiguration.fromStunUrl(
+        config.normalizedWebRtcStunUrl,
+      ),
+    ),
   );
 
   /// What the console can say about the tablet's screen. It only reads the

@@ -17,6 +17,15 @@ enum WebRtcFailureReason {
   /// [WebRtcNegotiationWatchdog]. A local verdict about this attempt, never
   /// about the session.
   establishmentTimedOut,
+
+  /// The backend could not give the ICE servers: no network, a timeout, a `5xx`,
+  /// a `429`, or an answer that is not the documented one. No peer connection
+  /// was created. Temporary as far as anybody knows.
+  iceConfigurationUnavailable,
+
+  /// The backend refused them: see [WebRtcFailed.iceRefusal]. No peer connection
+  /// was created, and asking again would be refused again.
+  iceConfigurationRefused,
 }
 
 /// State of the WebRTC negotiation with the tablet.
@@ -38,7 +47,8 @@ sealed class WebRtcSessionState extends Equatable {
   WebRtcDataChannelState get controlChannelState =>
       WebRtcDataChannelState.closed;
 
-  /// Whether a peer connection exists for this state.
+  /// Whether a negotiation is under way: its peer connection exists, or its ICE
+  /// configuration was asked for.
   bool get hasNegotiation => false;
 
   /// Whether the peers can exchange data right now.
@@ -188,7 +198,7 @@ final class WebRtcIdle extends WebRtcSessionState {
   const WebRtcIdle();
 }
 
-/// A negotiation with a live peer connection.
+/// A negotiation that is under way.
 sealed class WebRtcNegotiation extends WebRtcSessionState {
   const WebRtcNegotiation({
     required this.remoteSessionId,
@@ -244,6 +254,18 @@ sealed class WebRtcNegotiation extends WebRtcSessionState {
     isOfferLost,
     hasStalled,
   ];
+}
+
+/// The backend was asked for the ICE servers of this negotiation. There is no
+/// peer connection yet, and there will be none without them.
+final class WebRtcConfiguring extends WebRtcNegotiation {
+  const WebRtcConfiguring({
+    required super.remoteSessionId,
+    super.remoteControl,
+    super.isRecoveryScheduled,
+    super.isTabletSilent,
+    super.hasStalled,
+  });
 }
 
 /// The peer connection and the `control` channel are being created.
@@ -356,6 +378,7 @@ final class WebRtcFailed extends WebRtcSessionState {
     this.isRecoveryScheduled = false,
     this.hasStalled = false,
     this.timeout,
+    this.iceRefusal,
   });
 
   @override
@@ -363,9 +386,18 @@ final class WebRtcFailed extends WebRtcSessionState {
 
   final WebRtcFailureReason reason;
 
-  /// Where it was stuck, for [WebRtcFailureReason.establishmentTimedOut] only.
-  /// A diagnosis: nothing is decided on it and the technician is not shown it.
+  /// Where it was stuck, when it ran out of time. A diagnosis: nothing is
+  /// decided on it and the technician is not shown it.
   final WebRtcNegotiationTimeout? timeout;
+
+  /// Why the backend gave no ICE servers, for
+  /// [WebRtcFailureReason.iceConfigurationRefused] only.
+  final IceConfigurationRefusal? iceRefusal;
+
+  /// It never got to have a peer connection, for lack of the ICE servers.
+  bool get lacksIceConfiguration =>
+      reason == WebRtcFailureReason.iceConfigurationUnavailable ||
+      reason == WebRtcFailureReason.iceConfigurationRefused;
 
   @override
   final bool isRecoveryScheduled;
@@ -378,6 +410,7 @@ final class WebRtcFailed extends WebRtcSessionState {
     remoteSessionId,
     reason,
     timeout,
+    iceRefusal,
     isRecoveryScheduled,
     hasStalled,
   ];

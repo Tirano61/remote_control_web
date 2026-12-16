@@ -48,20 +48,24 @@ The Socket.IO URL is **derived from the same define**: the backend serves
 `/technicians` on the same host and port as the HTTP API, so there is no second
 URL to configure.
 
-## ICE / STUN
+## ICE / STUN / TURN
 
-The peer connection takes its ICE servers from a single optional define:
+Nothing to configure here. The backend gives the ICE servers of each negotiation,
+with temporary TURN credentials when it has a TURN server
+(`GET /remote-sessions/:id/ice-config`; its variables are in
+[docs/backend/ICE_TURN_CONFIGURATION.md](docs/backend/ICE_TURN_CONFIGURATION.md)).
+**The backend has to be at its Prompt 42 or later**: without that route the
+console makes no offer. See
+[docs/ICE_TURN_INTEGRATION.md](docs/ICE_TURN_INTEGRATION.md).
+
+For development, a STUN server can be given to a build. It only counts when the
+backend answers that it has none:
 
 ```bash
 flutter run -d chrome --web-port=5173 --dart-define=WEBRTC_STUN_URL=stun:stun.l.google.com:19302
 ```
 
-Without it the peer connection is created with `iceServers: []`, which is what
-LAN testing needs and keeps the browser from contacting any third party host.
-
-TURN is **not** implemented yet. Outside favourable networks — symmetric NAT,
-mobile carriers, restrictive firewalls — a TURN/coturn relay will be required,
-and its credentials will have to be issued by the backend.
+There is no define for TURN: a credential compiled into a web bundle is public.
 
 `--web-port=5173` is not optional during development: CORS for both HTTP and
 Socket.IO is configured on the backend, which allows `http://localhost:5173`.
@@ -81,6 +85,8 @@ flutter build web
 ```text
 docs/backend/ENDPOINTS.md          REST contract (source of truth)
 docs/backend/REALTIME.md           Socket.IO contract (source of truth)
+docs/backend/ICE_TURN_CONFIGURATION.md
+                                   STUN/TURN and its credentials, on the backend
 docs/REALTIME.md                   How the console uses realtime: invalidations,
                                    coalesced refreshes, reconnection
 docs/SECURITY_TOKEN_STORAGE.md     Why the User JWT lives in browser storage
@@ -90,6 +96,9 @@ docs/REMOTE_SESSION_HISTORY.md     Historial de asistencias: filters, roles,
 docs/SESSION_LIFECYCLE.md          Remote session lifecycle decisions
 docs/WEBRTC.md                     WebRTC decisions of the technician side
 docs/WEBRTC_WATCHDOG.md            Why no negotiation waits for ever
+docs/ICE_TURN_INTEGRATION.md       ICE servers per negotiation, TURN credentials,
+                                   the transport shown to the technician
+docs/WEBRTC_CONNECTIVITY_AUDIT.md  What connects across which networks (Prompt 35)
 docs/INTEGRATED_E2E_VALIDATION.md  Diagnostics, video, control, navigation and
                                    Wi-Fi loss together on the T10A (Prompt 34)
 ```

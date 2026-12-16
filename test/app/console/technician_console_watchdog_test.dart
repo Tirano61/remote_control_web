@@ -25,12 +25,12 @@ import 'package:remote_control_web/features/support/presentation/bloc/support_re
 import 'package:remote_control_web/features/technician_realtime/presentation/bloc/signaling_join/signaling_join_bloc.dart';
 import 'package:remote_control_web/features/technician_realtime/presentation/bloc/technician_realtime/technician_realtime_bloc.dart';
 import 'package:remote_control_web/features/webrtc/domain/entities/webrtc_connection_state.dart';
-import 'package:remote_control_web/features/webrtc/domain/entities/webrtc_ice_configuration.dart';
 import 'package:remote_control_web/features/webrtc/domain/services/webrtc_negotiation_watchdog.dart';
 import 'package:remote_control_web/features/webrtc/presentation/bloc/webrtc_session/webrtc_session_bloc.dart';
 
 import '../../support/auth_test_doubles.dart';
 import '../../support/console_test_doubles.dart';
+import '../../support/ice_configuration_test_doubles.dart';
 import '../../support/realtime_test_doubles.dart';
 import '../../support/remote_session_test_doubles.dart';
 import '../../support/webrtc_test_doubles.dart';
@@ -79,7 +79,7 @@ class _Console {
     webRtc = WebRtcSessionBloc(
       peerClient: peers,
       signalingClient: signaling,
-      iceConfiguration: const WebRtcIceConfiguration(),
+      iceConfigurations: FakeIceConfigurationSource(),
       clock: () => time.elapsed,
     );
     webRtc.stream.listen(states.add);

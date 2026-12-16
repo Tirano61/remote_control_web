@@ -7,9 +7,9 @@ import 'package:remote_control_web/features/remote_control/domain/entities/remot
 import 'package:remote_control_web/features/remote_control/domain/entities/remote_control_status.dart';
 import 'package:remote_control_web/features/remote_control/domain/services/remote_control_command_id_generator.dart';
 import 'package:remote_control_web/features/webrtc/domain/entities/webrtc_connection_state.dart';
-import 'package:remote_control_web/features/webrtc/domain/entities/webrtc_ice_configuration.dart';
 import 'package:remote_control_web/features/webrtc/presentation/bloc/webrtc_session/webrtc_session_bloc.dart';
 
+import '../../../support/ice_configuration_test_doubles.dart';
 import '../../../support/webrtc_test_doubles.dart';
 
 const _sessionId = '3d1b9e64-9a0f-4c88-9d0a-6f2a5c7e8b10';
@@ -40,7 +40,7 @@ class _Harness {
     bloc = WebRtcSessionBloc(
       peerClient: peers,
       signalingClient: signaling,
-      iceConfiguration: const WebRtcIceConfiguration(),
+      iceConfigurations: FakeIceConfigurationSource(),
       commandIdGenerator: ids,
     );
   }

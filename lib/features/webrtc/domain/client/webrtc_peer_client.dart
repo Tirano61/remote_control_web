@@ -3,6 +3,7 @@ import '../../../signaling/domain/entities/webrtc_ice_candidate.dart';
 import '../../../signaling/domain/entities/webrtc_session_description.dart';
 import '../entities/webrtc_ice_configuration.dart';
 import '../entities/webrtc_peer_event.dart';
+import '../entities/webrtc_transport_sample.dart';
 
 /// Port that hides WebRTC from the rest of the application.
 ///
@@ -102,6 +103,13 @@ abstract interface class WebRtcPeerSession {
   /// is queued, unless the channel is open right now. What the tablet did with
   /// it arrives later as [RemoteControlAckReceived] on [events].
   Future<bool> sendRemoteControlCommand(RemoteControlCommand command);
+
+  /// How the connection travels right now, from the browser's own statistics.
+  ///
+  /// `null` when there is nothing to say: no pair is selected yet, the browser
+  /// does not name it, or the peer connection is closed. Never throws. A
+  /// diagnosis, never a decision.
+  Future<WebRtcTransportSample?> sampleTransport();
 
   /// Closes the data channel, the peer connection and [events].
   ///

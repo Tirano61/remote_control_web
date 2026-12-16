@@ -3,21 +3,25 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:remote_control_web/features/webrtc/domain/entities/webrtc_connection_state.dart';
 import 'package:remote_control_web/features/webrtc/domain/services/webrtc_negotiation_watchdog.dart';
 
+const _configuration = Duration(seconds: 10);
 const _establishment = Duration(seconds: 20);
 const _answer = Duration(seconds: 30);
 const _instant = Duration(milliseconds: 1);
 
 /// The watchdog alone, on a clock the test moves.
 class _Harness {
-  _Harness(this.time) {
+  _Harness(this.time, {bool hasConfiguration = true}) {
     watchdog = WebRtcNegotiationWatchdog(
       generation: 7,
       attempt: 2,
+      configurationTimeout: _configuration,
       establishmentTimeout: _establishment,
       answerDeadline: _answer,
       clock: () => time.elapsed,
       onExpired: expired.add,
     );
+    // Where every test but the ones about it starts.
+    if (hasConfiguration) watchdog.configurationObtained();
   }
 
   final FakeAsync time;
@@ -47,6 +51,72 @@ void main() {
       h.time.elapse(_instant);
       expect(h.isDue, isTrue);
       expect(h.watchdog.report().stall, WebRtcStall.offerNotRelayed);
+    });
+  });
+
+  group('the configuration', () {
+    void onFreshClock(void Function(_Harness h) body) => fakeAsync((time) {
+      final harness = _Harness(time, hasConfiguration: false);
+      body(harness);
+      harness.watchdog.stop();
+      expect(time.pendingTimers, isEmpty);
+    });
+
+    test('is the first thing waited for, with its own time', () {
+      onFreshClock((h) {
+        expect(h.watchdog.phase, WebRtcNegotiationPhase.configuration);
+        expect(h.timers, 1);
+        h.time.elapse(_configuration - _instant);
+        expect(h.expired, isEmpty);
+        h.time.elapse(_instant);
+        expect(h.isDue, isTrue);
+        expect(h.watchdog.report().stall, WebRtcStall.configurationPending);
+      });
+    });
+
+    test('does not take time from the offer', () {
+      onFreshClock((h) {
+        h.time.elapse(_configuration - _instant);
+        h.watchdog.configurationObtained();
+        expect(h.watchdog.phase, WebRtcNegotiationPhase.offer);
+        expect(h.timers, 1);
+        h.time.elapse(_establishment - _instant);
+        expect(h.expired, isEmpty);
+        h.time.elapse(_instant);
+        expect(h.isDue, isTrue);
+      });
+    });
+
+    test('obtained as its time ran out: the expiry means nothing any more', () {
+      onFreshClock((h) {
+        h.time.elapse(_configuration);
+        expect(h.isDue, isTrue);
+        h.watchdog.configurationObtained();
+        expect(h.isDue, isFalse);
+      });
+    });
+
+    test('said twice, or late, changes nothing', () {
+      onFreshClock((h) {
+        h.watchdog
+          ..configurationObtained()
+          ..offerRelayed()
+          ..configurationObtained();
+        expect(h.watchdog.phase, WebRtcNegotiationPhase.answer);
+        h.watchdog
+          ..stop()
+          ..configurationObtained();
+        expect(h.timers, 0);
+      });
+    });
+
+    test('nothing of the offer can be skipped to without it', () {
+      onFreshClock((h) {
+        h.watchdog
+          ..offerRelayed()
+          ..answerTaken();
+        expect(h.watchdog.phase, WebRtcNegotiationPhase.configuration);
+      });
     });
   });
 

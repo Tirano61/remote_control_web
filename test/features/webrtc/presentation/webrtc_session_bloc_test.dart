@@ -9,9 +9,10 @@ import 'package:remote_control_web/features/remote_control/domain/services/remot
 import 'package:remote_control_web/features/signaling/domain/entities/signaling_relay_result.dart';
 import 'package:remote_control_web/features/technician_realtime/domain/entities/signaling_error_code.dart';
 import 'package:remote_control_web/features/webrtc/domain/entities/webrtc_connection_state.dart';
-import 'package:remote_control_web/features/webrtc/domain/entities/webrtc_ice_configuration.dart';
+import 'package:remote_control_web/features/webrtc/domain/services/ice_configuration_source.dart';
 import 'package:remote_control_web/features/webrtc/presentation/bloc/webrtc_session/webrtc_session_bloc.dart';
 
+import '../../../support/ice_configuration_test_doubles.dart';
 import '../../../support/webrtc_test_doubles.dart';
 
 /// Lets the event loop drain, so the BLoC processes what was queued. Several
@@ -46,11 +47,11 @@ void main() {
   late FakeTechnicianSignalingClient signaling;
   late WebRtcSessionBloc bloc;
 
-  void build({WebRtcIceConfiguration? iceConfiguration}) {
+  void build({IceConfigurationSource? iceConfigurations}) {
     bloc = WebRtcSessionBloc(
       peerClient: peers,
       signalingClient: signaling,
-      iceConfiguration: iceConfiguration ?? const WebRtcIceConfiguration(),
+      iceConfigurations: iceConfigurations ?? FakeIceConfigurationSource(),
     );
   }
 
@@ -327,18 +328,16 @@ void main() {
       expect(bloc.state, isA<WebRtcConnecting>());
     });
 
-    test('the ICE configuration is the one the application was built with', () async {
+    test('the ICE configuration is the one issued for the session', () async {
       await bloc.close();
-      build(
-        iceConfiguration: WebRtcIceConfiguration.fromStunUrl(
-          'stun:stun.example.org:19302',
-        ),
-      );
+      final source = FakeIceConfigurationSource()
+        ..outcome = IceConfigurationReady(turnConfiguration(1));
+      build(iceConfigurations: source);
 
       await negotiate();
 
-      expect(peers.configurations.single.iceServers.single.urls,
-          'stun:stun.example.org:19302');
+      expect(source.asked, [sessionId]);
+      expect(peers.configurations.single, turnConfiguration(1));
     });
 
     test('an empty ICE configuration is valid and is the default', () async {
@@ -989,7 +988,7 @@ void main() {
         bloc = WebRtcSessionBloc(
           peerClient: peers,
           signalingClient: signaling,
-          iceConfiguration: const WebRtcIceConfiguration(),
+          iceConfigurations: FakeIceConfigurationSource(),
           commandIdGenerator: _FixedCommandIds(['custom-id']),
         );
         await ready();
@@ -1081,7 +1080,7 @@ void main() {
         bloc = WebRtcSessionBloc(
           peerClient: peers,
           signalingClient: signaling,
-          iceConfiguration: const WebRtcIceConfiguration(),
+          iceConfigurations: FakeIceConfigurationSource(),
           remoteCommandMargin: margin,
         );
         await ready();
@@ -1320,7 +1319,7 @@ void main() {
         bloc = WebRtcSessionBloc(
           peerClient: peers,
           signalingClient: signaling,
-          iceConfiguration: const WebRtcIceConfiguration(),
+          iceConfigurations: FakeIceConfigurationSource(),
           commandIdGenerator: _FixedCommandIds(['tap-1', 'tap-1']),
         );
       }
@@ -1619,7 +1618,7 @@ void main() {
         bloc = WebRtcSessionBloc(
           peerClient: peers,
           signalingClient: signaling,
-          iceConfiguration: const WebRtcIceConfiguration(),
+          iceConfigurations: FakeIceConfigurationSource(),
           remoteCommandMargin: margin,
         );
         await ready();
@@ -1745,7 +1744,7 @@ void main() {
       bloc = WebRtcSessionBloc(
         peerClient: peers,
         signalingClient: signaling,
-        iceConfiguration: const WebRtcIceConfiguration(),
+        iceConfigurations: FakeIceConfigurationSource(),
         commandIdGenerator: _FixedCommandIds(['swipe-1', 'swipe-1']),
       );
       await ready();
@@ -1786,7 +1785,7 @@ void main() {
       bloc = WebRtcSessionBloc(
         peerClient: peers,
         signalingClient: signaling,
-        iceConfiguration: const WebRtcIceConfiguration(),
+        iceConfigurations: FakeIceConfigurationSource(),
         settleDuration: settleTime,
       );
       await connect();

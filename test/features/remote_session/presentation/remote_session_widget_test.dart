@@ -26,6 +26,7 @@ import 'package:remote_control_web/features/webrtc/presentation/widgets/remote_s
 
 import '../../../support/auth_test_doubles.dart';
 import '../../../support/console_test_doubles.dart';
+import '../../../support/ice_configuration_test_doubles.dart';
 import '../../../support/realtime_test_doubles.dart';
 import '../../../support/webrtc_test_doubles.dart';
 import '../../../support/history_test_doubles.dart';
@@ -100,6 +101,7 @@ void main() {
             transport: realtime,
           ),
           webRtcPeerClient: peers,
+          iceConfigurationRepository: FakeIceConfigurationRepository(),
           remoteVideoRendererFactory: renderers.create,
         ),
       ),
