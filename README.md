@@ -48,6 +48,16 @@ The Socket.IO URL is **derived from the same define**: the backend serves
 `/technicians` on the same host and port as the HTTP API, so there is no second
 URL to configure.
 
+Production builds come from `config/production.json` (`APP_ENVIRONMENT=production`):
+there is no default URL, it has to be `https://`, and a build that breaks the rules
+shows an error instead of the console. GitHub Actions builds, checks and deploys it:
+[docs/GITHUB_ACTIONS_DEPLOYMENT.md](docs/GITHUB_ACTIONS_DEPLOYMENT.md).
+
+```bash
+flutter build web --release --dart-define-from-file=config/production.json \
+  --no-web-resources-cdn --csp     # what infra/web/ci/build-web.sh runs
+```
+
 ## ICE / STUN / TURN
 
 Nothing to configure here. The backend gives the ICE servers of each negotiation,
@@ -101,6 +111,8 @@ docs/ICE_TURN_INTEGRATION.md       ICE servers per negotiation, TURN credentials
 docs/WEBRTC_CONNECTIVITY_AUDIT.md  What connects across which networks (Prompt 35)
 docs/INTEGRATED_E2E_VALIDATION.md  Diagnostics, video, control, navigation and
                                    Wi-Fi loss together on the T10A (Prompt 34)
+docs/GITHUB_ACTIONS_DEPLOYMENT.md  Production build, CI/CD, the VPS, Nginx,
+                                   releases, rollback, browser cache (Prompt 38)
 ```
 
 The copy of `REALTIME.md` in this repository does not document `peerJoined`
