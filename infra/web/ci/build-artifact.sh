@@ -50,7 +50,12 @@ TXT
 
 "$here/check-bundle.sh" "$staging/web" "$backend"
 
-(cd "$staging/web" && find . -type f -printf '%P\n' | sort | xargs -d '\n' sha256sum >.sha256sums)
+# Fuera del directorio: si se escribiera dentro, find podria listar el propio
+# manifiesto a medio escribir.
+(cd "$staging/web" && find . -type f -printf '%P\n' | sort | xargs -d '\n' sha256sum >"$staging/sha256sums")
+mv "$staging/sha256sums" "$staging/web/.sha256sums"
+# La misma comprobacion que hara el servidor.
+(cd "$staging/web" && sha256sum --check --strict --quiet .sha256sums) || die 'el manifiesto no cuadra'
 
 tar --sort=name --owner=0 --group=0 --numeric-owner --mode='u=rwX,go=rX' \
   --mtime="@$(git log -1 --format=%ct)" -C "$staging/web" -cf - . | gzip -n9 >"$output/web.tar.gz"
