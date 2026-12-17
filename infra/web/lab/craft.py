@@ -33,6 +33,9 @@ def manifest(files):
 
 
 class Zeros(io.RawIOBase):
+    def readable(self):
+        return True
+
     def readinto(self, buffer):
         buffer[:] = bytes(len(buffer))
         return len(buffer)

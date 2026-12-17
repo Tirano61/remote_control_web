@@ -252,7 +252,7 @@ same_setup() { "$INFRA/setup-vps.sh" $W/ci.pub >/dev/null 2>&1 && setup_state | 
 check 'repetirlo deja lo mismo' same_setup
 usermod -aG docker rc-web-deploy
 says 'se niega si el usuario tiene otros grupos' 'otros grupos' "$INFRA/setup-vps.sh" $W/ci.pub
-gpasswd -q -d rc-web-deploy docker
+gpasswd -d rc-web-deploy docker >/dev/null
 check 'sin shell propia ni contrasena' bash -c "[ \"\$(getent shadow rc-web-deploy | cut -d: -f2)\" = '*' ]"
 check 'solo su grupo' test "$(id -nG rc-web-deploy)" = rc-web-deploy
 check 'authorized_keys: de root, restrict y el comando' bash -c \
@@ -532,7 +532,8 @@ says 'ni ejecuta otra cosa' 'uso por SSH' ci_ssh id
 says 'ni encadena ordenes' 'uso por SSH' ci_ssh 'status; id'
 says 'ni una segunda linea' 'uso por SSH' ci_ssh $'status\nid'
 says 'ni sale de releases/' 'uso por SSH' ci_ssh 'activate ../../etc'
-says 'ni pide el modo de root' 'uso por SSH' ci_ssh '--admin rollback'
+# Con `--`: sin el, es ssh el que toma --admin por una opcion suya.
+says 'ni pide el modo de root' 'uso por SSH' ci_ssh -- '--admin rollback'
 refuse 'ni copia ficheros (scp)' scp -F /dev/null -i $W/ci -o BatchMode=yes -o UserKnownHostsFile=$W/known \
   rc-web-deploy@127.0.0.1:/etc/passwd $W/stolen
 refuse 'ni sftp' bash -c "echo 'get /etc/passwd $W/stolen2' | sftp -F /dev/null -i $W/ci -o BatchMode=yes -o UserKnownHostsFile=$W/known -b - rc-web-deploy@127.0.0.1"
