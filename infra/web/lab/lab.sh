@@ -86,6 +86,7 @@ grep -q "$SITE" /etc/hosts || echo "127.0.0.1 $SITE api.example.net" >>/etc/host
 section 'CI: instalar Flutter'
 # El repositorio de Windows es de otro usuario: git lo exige explicito.
 as_runner git config --global --add safe.directory "$REPO"
+as_runner git config --global --add safe.directory "$REPO/.git"
 as_runner git clone -q --branch "$BRANCH" "$REPO" $SRC && cd $SRC || exit 1
 as_runner git config user.name lab; as_runner git config user.email lab@example.net
 FLUTTER_VERSION=$(sed -n 's/^  FLUTTER_VERSION: //p' .github/workflows/deploy.yml)
