@@ -163,9 +163,11 @@ section '3. Desarrollo, como siempre'
 as_runner sh -c 'rm -rf build/web && flutter build web --release --no-wasm-dry-run >/dev/null 2>&1'
 check 'sin defines compila contra http://localhost:3000' grep -qF '"http://localhost:3000"' build/web/main.dart.js
 says '  y ese bundle no se empaqueta para produccion' 'URLs de desarrollo' build_artifact $W/dev
+# Production sin URL: el literal de desarrollo puede quedar en el codigo, pero la
+# consola elige la pantalla de error y nunca lo usa (tests, y Chrome en
+# browser-check.js). Lo que se comprueba aqui: que ese bundle no se publica.
 as_runner sh -c 'rm -rf build/web && flutter build web --release --no-wasm-dry-run --dart-define=APP_ENVIRONMENT=production >/dev/null 2>&1'
-refuse 'production sin BACKEND_BASE_URL no compila localhost dentro' grep -qF 'localhost:3000' build/web/main.dart.js
-says '  y tampoco se empaqueta' "no usa $BACKEND_URL" build_artifact $W/nourl
+says 'production sin BACKEND_BASE_URL no se empaqueta' "no usa $BACKEND_URL" build_artifact $W/nourl
 cp -a build/web $W/nourl-web
 
 section '7. Archivos obligatorios y contenido prohibido, en el CI'
@@ -389,7 +391,8 @@ check 'POST: 405' test "$(curl -s -o /dev/null -w '%{http_code}' -X POST https:/
 section '19. Cache del navegador'
 headers() { curl -fsSI "https://$SITE$1" | tr -d '\r'; }
 etag() { headers "$1" | sed -n 's/^[Ee][Tt]ag: //p'; }
-has_header() { headers "$1" | grep -qx "$2"; }
+# Con HTTP/2, curl da los nombres en minusculas.
+has_header() { headers "$1" | grep -qix -- "$2"; }
 for path in / /index.html /flutter_bootstrap.js /flutter.js /flutter_service_worker.js /main.dart.js \
   /version.json /manifest.json /release.txt /canvaskit/chromium/canvaskit.wasm /assets/FontManifest.json; do
   check "$path: Cache-Control no-cache" has_header "$path" 'Cache-Control: no-cache'
@@ -402,7 +405,7 @@ for header in 'Strict-Transport-Security: max-age=31536000' 'X-Frame-Options: DE
   'Referrer-Policy: no-referrer' 'Cross-Origin-Opener-Policy: same-origin'; do
   check "cabecera $header" has_header / "$header"
 done
-csp_report_only() { headers / | grep -q '^Content-Security-Policy-Report-Only: '; }
+csp_report_only() { headers / | grep -qi '^Content-Security-Policy-Report-Only: '; }
 check 'CSP en modo informe' csp_report_only
 check 'las cabeceras tambien en un 404' bash -c "curl -s -D - -o /dev/null https://$SITE/no.js | grep -qi '^x-frame-options: DENY'"
 etag_main_v1=$(etag /main.dart.js) etag_wasm_v1=$(etag /canvaskit/chromium/canvaskit.wasm) etag_index_v1=$(etag /index.html)
