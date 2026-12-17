@@ -83,9 +83,12 @@ const WEBRTC_LOOP = `(async () => {
 
 async function flutterPainted(page) {
   for (let i = 0; i < 60; i++) {
+    // Flutter dibuja dentro de shadow roots: se buscan los <canvas> en todos.
     const painted = await page.eval(`(() => {
       const view = document.querySelector('flutter-view');
-      return !!view && !!view.querySelector('canvas, flt-canvas-container');
+      const canvases = (root) => [...root.querySelectorAll('*')].flatMap((element) =>
+        [...(element.tagName === 'CANVAS' ? [element] : []), ...(element.shadowRoot ? canvases(element.shadowRoot) : [])]);
+      return !!view && canvases(view).some((canvas) => canvas.width > 0 && canvas.height > 0);
     })()`).catch(() => false);
     if (painted) return true;
     await sleep(500);
@@ -150,6 +153,19 @@ async function run(browser, mode) {
   check(`[${mode}] avisos de la CSP`, mode === 'informe' || blocked.length === 0,
     csp.length ? [...new Set(csp)].join(' | ') : 'ninguno');
   check(`[${mode}] sin excepciones de JavaScript`, exceptions.length === 0, exceptions.slice(0, 3).join(' | '));
+
+  // Control: la politica esta de verdad en vigor. Un <script> en linea se bloquea con
+  // la forzada y solo se avisa con la de informe.
+  const control = await page.eval(`new Promise((resolve) => {
+    document.addEventListener('securitypolicyviolation', (e) => resolve({ ran: !!window.__inline, disposition: e.disposition }), { once: true });
+    const script = document.createElement('script');
+    script.textContent = 'window.__inline = true';
+    document.body.appendChild(script);
+    setTimeout(() => resolve({ ran: !!window.__inline, disposition: 'ninguna' }), 3000);
+  })`);
+  check(`[${mode}] (control: la CSP esta en vigor)`, mode === 'forzada'
+    ? !control.ran && control.disposition === 'enforce' : control.ran && control.disposition === 'report',
+  `script en linea ${control.ran ? 'ejecutado' : 'bloqueado'}, ${control.disposition}`);
 
   await page.send('Page.navigate', { url: `${ORIGIN}/dispositivos/132-491-092` });
   check(`[${mode}] recargar una ruta de la aplicacion da la consola`, await flutterPainted(page));

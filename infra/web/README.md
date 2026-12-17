@@ -17,6 +17,7 @@ ci/deploy-over-ssh.sh        uploads and activates it
 ci/verify-public.sh          checks the public site from outside, over HTTPS
 lab/lab.sh                   all of the above in a disposable machine
 lab/craft.py                 artifacts the server must refuse (lab only)
+lab/browser-check.js         the console in Chrome, served by the lab's Nginx
 ```
 
 ## Lab
@@ -56,5 +57,18 @@ LAB_NODE_TARBALL=<node-v24.*-linux-x64.tar.xz> \
   the SHA-256 their publishers give (`releases_linux.json`, `SHASUMS256.txt`).
 * Ports 80 and 443 of the distro: WSL publishes them on the `localhost` of Windows while
   the lab runs.
+
+While the lab is still up (it leaves the last release active), from Windows, with Chrome:
+
+```powershell
+node infra/web/lab/browser-check.js --out <directory> `
+  --invalid \\wsl.localhost\rc-web-deploy-lab\srv\rc-web-lab\nourl-web
+```
+
+It loads the console twice — with the candidate CSP as Nginx sends it (report only), and
+enforced by rewriting the header in the browser — and checks that Flutter starts and
+reloads a route, that no service worker is registered, the hosts it contacts, a WebRTC
+loop (video and data channel) under those headers, and that a production build without
+`BACKEND_BASE_URL` shows its error screen. Screenshots go to `--out`.
 
 `wsl --unregister rc-web-deploy-lab` deletes it, with everything inside.

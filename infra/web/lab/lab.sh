@@ -472,9 +472,13 @@ section '11. Rollback'
 expect 'v3' 0 v3
 expect 'v4' 0 v4
 says 'por SSH no hay rollback' 'uso por SSH' ci_ssh rollback
+etag_main_v4=$(etag /main.dart.js) etag_wasm_v4=$(etag /canvaskit/chromium/canvaskit.wasm)
 check 'como root: a la anterior' /usr/local/sbin/rc-web-deploy rollback
 check '  v3 activa' is_active v3
 check '  y Nginx la sirve' serves v3
+# El navegador tambien vuelve: lo que cambio tiene otro ETag, lo demas sigue en 304.
+check '  main.dart.js de v4 ya no vale: otro ETag' test "$(etag /main.dart.js)" != "$etag_main_v4"
+check '  canvaskit.wasm conserva el suyo' test "$(etag /canvaskit/chromium/canvaskit.wasm)" = "$etag_wasm_v4"
 check 'otra vez: un paso mas atras' /usr/local/sbin/rc-web-deploy rollback
 check '  v2 activa' is_active v2
 check 'a una concreta' /usr/local/sbin/rc-web-deploy rollback "$(sha v4)"
