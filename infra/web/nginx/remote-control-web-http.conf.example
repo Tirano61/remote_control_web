@@ -1,0 +1,23 @@
+# Consola web, puerto 80: certificados de Let's Encrypt y redireccion a HTTPS.
+#
+# No lo instala ningun script. Va PRIMERO, solo, para pedir el certificado (sin el,
+# el fichero HTTPS no carga), y se queda para que certbot lo renueve:
+#   docs/GITHUB_ACTIONS_DEPLOYMENT.md, seccion "Nginx y HTTPS".
+# Desplegar la consola no toca Nginx.
+
+server {
+    listen 80;
+    server_name soporte.balanzashook.com.ar;
+    server_tokens off;
+
+    # `certbot certonly --webroot -w /var/www/letsencrypt`. Solo estos ficheros.
+    location ^~ /.well-known/acme-challenge/ {
+        root /var/www/letsencrypt;
+        default_type text/plain;
+        try_files $uri =404;
+    }
+
+    location / {
+        return 301 https://$host$request_uri;
+    }
+}
