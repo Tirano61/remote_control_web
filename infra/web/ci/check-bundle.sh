@@ -33,9 +33,10 @@ grep -qF 'src="flutter_bootstrap.js"' "$dir/index.html" || fail 'index.html no c
 grep -qF '"useLocalCanvasKit":true' "$dir/flutter_bootstrap.js" ||
   fail 'CanvasKit no se sirve desde el propio sitio (falta --no-web-resources-cdn)'
 grep -qF '"compileTarget":"dart2js"' "$dir/flutter_bootstrap.js" || fail 'no es una compilacion dart2js'
-# web/flutter_bootstrap.js: sin el service worker obsoleto (y sin su version aleatoria).
-! grep -qF 'serviceWorkerSettings' "$dir/flutter_bootstrap.js" ||
-  fail 'flutter_bootstrap.js carga el service worker: falta la plantilla web/flutter_bootstrap.js'
+# web/flutter_bootstrap.js: el cargador sin el service worker obsoleto (ni su version
+# aleatoria). El codigo del cargador menciona serviceWorkerSettings: se mira la llamada.
+grep -qx '_flutter.loader.load();' "$dir/flutter_bootstrap.js" ||
+  fail 'flutter_bootstrap.js no es el de la plantilla web/flutter_bootstrap.js (service worker)'
 
 # Cada fuente que declara FontManifest.json existe.
 python3 -I - "$dir" <<'PY' || fail 'FontManifest.json nombra fuentes que no estan'
