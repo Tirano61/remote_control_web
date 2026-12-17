@@ -1,17 +1,20 @@
-/// Centralised backend configuration.
+/// Backend configuration of the application.
 ///
 /// The backend base URL is the single place where the host of
 /// `remote_control_backend` is defined. It must never be hardcoded anywhere
 /// else in the application.
 ///
-/// It is provided at compile time:
+/// It comes from the compile-time defines, read and checked by
+/// `resolveBuildConfiguration` in `build_configuration.dart`:
 ///
 /// ```bash
+/// # development: no define means http://localhost:3000
 /// flutter run -d chrome --dart-define=BACKEND_BASE_URL=http://localhost:3000
 /// flutter build web --dart-define=BACKEND_BASE_URL=https://w4qb7jsw-3000.brs.devtunnels.ms
-/// ```
 ///
-/// When the define is absent, the local development default is used.
+/// # production: no default at all, https only (docs/GITHUB_ACTIONS_DEPLOYMENT.md)
+/// flutter build web --release --dart-define-from-file=config/production.json
+/// ```
 ///
 /// The ICE servers of WebRTC are **not** configured here: the backend gives them
 /// for each negotiation (`GET /remote-sessions/:id/ice-config`), TURN
@@ -30,29 +33,13 @@ class AppConfig {
     this.sendTimeout = defaultSendTimeout,
   });
 
-  /// Reads the configuration from the compile-time environment.
-  factory AppConfig.fromEnvironment() => const AppConfig(
-    backendBaseUrl: _backendBaseUrlFromEnvironment,
-    webRtcStunUrl: _webRtcStunUrlFromEnvironment,
-  );
-
+  /// What a development build uses when it is given no `BACKEND_BASE_URL`.
+  /// A production build never uses it.
   static const String defaultBackendBaseUrl = 'http://localhost:3000';
 
   static const Duration defaultConnectTimeout = Duration(seconds: 10);
   static const Duration defaultReceiveTimeout = Duration(seconds: 15);
   static const Duration defaultSendTimeout = Duration(seconds: 15);
-
-  static const String _backendBaseUrlFromEnvironment = String.fromEnvironment(
-    'BACKEND_BASE_URL',
-    defaultValue: defaultBackendBaseUrl,
-  );
-
-  /// No default on purpose: with no define the peer connection is configured
-  /// with an empty `iceServers` list, which is what LAN testing needs and what
-  /// keeps the browser from contacting a third party host nobody asked for.
-  static const String _webRtcStunUrlFromEnvironment = String.fromEnvironment(
-    'WEBRTC_STUN_URL',
-  );
 
   /// Raw base URL as configured, e.g. `http://localhost:3000`.
   final String backendBaseUrl;

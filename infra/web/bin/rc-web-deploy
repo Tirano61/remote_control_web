@@ -1,0 +1,393 @@
+#!/bin/bash
+#
+# Recibe, comprueba y activa las releases de la consola web (Flutter Web, ficheros
+# estaticos). Es lo unico que puede ejecutar la clave SSH de GitHub Actions: esta en
+# `command=` de su authorized_keys, sin shell, terminal, tuneles ni copia de ficheros.
+#
+# Por SSH (usuario rc-web-deploy):
+#   upload SHA SHA256   recibe el artefacto por la entrada estandar, lo comprueba y lo
+#                       instala SIN activarlo
+#   activate SHA        cambia `current` a esa release de forma atomica, la comprueba
+#                       y, si falla, vuelve a la anterior
+#   status              release activa, integridad, Nginx, instaladas e historial
+#
+# Como root, en el propio servidor:
+#   rc-web-deploy status
+#   rc-web-deploy rollback        vuelve a la release comprobada anterior a la activa
+#   rc-web-deploy rollback SHA    vuelve a esa release, si alguna vez quedo comprobada
+#
+# `activate` y `rollback` salen con:
+#    0  la release pedida esta activa y comprobada
+#   10  fallo, y la anterior esta activa y comprobada
+#   11  fallo, y la anterior tampoco supera la comprobacion
+#   12  fallo, y no habia otra release a la que volver
+#    1  no se llego a cambiar nada
+#
+# No reinicia nada, no usa sudo y no toca Nginx: solo escribe en $BASE.
+
+set -uo pipefail
+export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin LC_ALL=C
+umask 022
+
+readonly DEPLOY_USER=rc-web-deploy
+readonly BASE=/opt/teamviewer-propio/web
+readonly RELEASES=$BASE/releases
+readonly SHARED=$BASE/shared
+# El sitio y el backend de produccion. Una release construida contra otro backend no
+# se instala: cambiarlo exige volver a ejecutar setup-vps.sh con este fichero.
+readonly SITE=soporte.balanzashook.com.ar
+readonly BACKEND=https://api-soporte.balanzashook.com.ar
+readonly KEEP=5
+readonly MAX_MIB=100
+readonly MAX_UNPACKED_MIB=300
+readonly MAX_FILES=5000
+readonly MIN_FREE_MIB=512
+readonly REQUIRED=(
+  index.html flutter_bootstrap.js flutter.js main.dart.js version.json manifest.json
+  release.txt assets/AssetManifest.bin assets/FontManifest.json
+  canvaskit/canvaskit.js canvaskit/canvaskit.wasm
+  canvaskit/chromium/canvaskit.js canvaskit/chromium/canvaskit.wasm
+)
+# Lo que nunca puede ir en una release: fuentes, mapas, claves, variables, simbolos.
+readonly FORBIDDEN='.*\.(map|dart|pem|key|p12|pfx|symbols)|(.*/)?\.env.*|(.*/)?\.last_build_id'
+# Una URL de desarrollo: la propia maquina o un tunel. (La consola contiene
+# "localhost" y "127." sueltos: son los que su configuracion rechaza.)
+readonly DEV_URL='(https?|wss?)://(localhost|127\.[0-9.]+|0\.0\.0\.0|\[::1\])|devtunnels\.ms|ngrok'
+# Un componente de ruta: sin espacios, sin `..`, sin empezar por punto.
+readonly PART='[A-Za-z0-9_@+-][A-Za-z0-9._@+-]*'
+
+# Si se corta la conexion a mitad de `activate`, hay que terminar igual: quedarse
+# entre el cambio de release y su comprobacion seria lo peor.
+trap '' HUP PIPE
+
+say() { printf '%s  %s\n' "$(date -u +%H:%M:%S)" "$*" 2>/dev/null || :; }
+die() { say "ERROR: $*"; exit 1; }
+
+is_sha() { [[ $1 =~ ^[0-9a-f]{40}$ ]]; }
+
+active() { basename "$(readlink "$BASE/current" 2>/dev/null)" 2>/dev/null; }
+
+record() { # SHA resultado
+  printf '%s %s %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$1" "$2" >>"$SHARED/deployments.log"
+  logger -t rc-web-deploy -- "$1 $2"
+}
+
+lock() {
+  exec 9>"$SHARED/deploy.lock" || die 'no se pudo abrir el cerrojo'
+  flock -n 9 || die 'hay otro despliegue en marcha'
+}
+
+# --- Comprobaciones ----------------------------------------------------------
+
+# Antes de extraer nada: solo ficheros y directorios, con nombres seguros, sin
+# repetir, sin bits especiales y con un tamano razonable.
+inspect_archive() { # FICHERO
+  local names listing count bad total
+  names=$(tar -tzf "$1" 2>/dev/null) || { say 'no es un tar.gz valido'; return 1; }
+  listing=$(tar --numeric-owner -tvzf "$1" 2>/dev/null) || { say 'no es un tar.gz valido'; return 1; }
+  count=$(grep -c . <<<"$names")
+  [ "$count" -le "$MAX_FILES" ] || { say "demasiadas entradas: $count"; return 1; }
+  [ "$(grep -c . <<<"$listing")" = "$count" ] || { say 'el listado no es coherente'; return 1; }
+
+  bad=$(grep -vxE "\./|\./\.sha256sums|\./($PART/)*$PART/?" <<<"$names" | head -n 1)
+  [ -z "$bad" ] || { say "ruta no permitida: $bad"; return 1; }
+  bad=$(sed 's#/$##' <<<"$names" | sort | uniq -d | head -n 1)
+  [ -z "$bad" ] || { say "entrada repetida: $bad"; return 1; }
+  # Enlaces simbolicos (l), enlaces duros (h), dispositivos, FIFOs...
+  bad=$(grep -v '^[-d]' <<<"$listing" | head -n 1)
+  [ -z "$bad" ] || { say "tipo de entrada no permitido: $bad"; return 1; }
+  bad=$(cut -c1-10 <<<"$listing" | grep -E '[sStT]' | head -n 1)
+  [ -z "$bad" ] || { say 'entrada con setuid, setgid o sticky'; return 1; }
+
+  total=$(awk '{ s += $3 } END { printf "%d", s / 1048576 }' <<<"$listing")
+  [ "$total" -le "$MAX_UNPACKED_MIB" ] || { say "ocupa $total MiB descomprimido"; return 1; }
+}
+
+# Que la release es una consola completa, de este commit, contra el backend de
+# produccion, y que cada fichero es el que se construyo. Con `perms`, ademas, que
+# Nginx la puede leer y nadie la puede modificar.
+check_release() { # DIRECTORIO SHA [perms]
+  local dir=$1 sha=$2 file bad
+  # `current` es un enlace: con la barra final, find entra en lo que apunta.
+  [ -d "$dir/" ] || { say 'no existe'; return 1; }
+
+  for file in "${REQUIRED[@]}" .sha256sums; do
+    [ -f "$dir/$file" ] && [ -s "$dir/$file" ] || { say "falta $file"; return 1; }
+  done
+  grep -qx "commit $sha" "$dir/release.txt" || { say "release.txt no es del commit $sha"; return 1; }
+  grep -qx "backend $BACKEND" "$dir/release.txt" ||
+    { say "release.txt no apunta a $BACKEND"; return 1; }
+  grep -qF "\"$BACKEND\"" "$dir/main.dart.js" || { say "main.dart.js no usa $BACKEND"; return 1; }
+  grep -qE "$DEV_URL" "$dir/main.dart.js" "$dir/flutter_bootstrap.js" "$dir/index.html" &&
+    { say 'contiene una URL de desarrollo'; return 1; }
+  grep -qF 'flutter_bootstrap.js' "$dir/index.html" || { say 'index.html no arranca Flutter'; return 1; }
+
+  bad=$(find "$dir/" -mindepth 1 ! -type f ! -type d -printf '%P\n' | head -n 1)
+  [ -z "$bad" ] || { say "no es un fichero ni un directorio: $bad"; return 1; }
+  bad=$(find "$dir/" -mindepth 1 -printf '%P\n' | grep -xE "$FORBIDDEN" | head -n 1)
+  [ -z "$bad" ] || { say "fichero no permitido: $bad"; return 1; }
+
+  # Cada fichero, y solo esos: ni uno de mas, ni uno de menos, ni uno cambiado.
+  (cd "$dir" && sha256sum --check --strict --quiet .sha256sums >/dev/null 2>&1) ||
+    { say 'algun fichero no coincide con .sha256sums'; return 1; }
+  bad=$(diff <(cut -c67- "$dir/.sha256sums" | sort) \
+    <(cd "$dir" && find . -type f ! -name .sha256sums ! -name .artifact-sha256 -printf '%P\n' | sort) |
+    grep '^[<>]' | head -n 1)
+  [ -z "$bad" ] || { say "ficheros distintos de los de .sha256sums: $bad"; return 1; }
+
+  [ "${3:-}" = perms ] || return 0
+  bad=$(find "$dir/" -perm /0222 | head -n 1)
+  [ -z "$bad" ] || { say "se puede modificar: $bad"; return 1; }
+  bad=$(find "$dir/" \( -type f ! -perm -0444 \) -o \( -type d ! -perm -0555 \) | head -n 1)
+  [ -z "$bad" ] || { say "Nginx no lo puede leer: $bad"; return 1; }
+}
+
+# Que Nginx, en este servidor, sirve la release. 0: la sirve. 1: sirve OTRA, que es
+# un fallo. 2: no se pudo comprobar (el sitio todavia no esta configurado, o no hay
+# certificado): no es un fallo del despliegue, y se dice.
+served() { # SHA
+  local body commit attempt
+  for attempt in 1 2 3 4 5; do
+    body=$(curl --noproxy '*' -fsS -m 5 --proto =https -H 'Cache-Control: no-cache' \
+      --resolve "$SITE:443:127.0.0.1" "https://$SITE/release.txt" 2>&1) ||
+      { NGINX_DETAIL=$(tail -n 1 <<<"$body"); return 2; }
+    commit=$(sed -n 's/^commit \([0-9a-f]\{40\}\)$/\1/p' <<<"$body")
+    [ -n "$commit" ] || { NGINX_DETAIL='responde, pero no con una release'; return 2; }
+    [ "$commit" = "$1" ] && return 0
+    [ "$attempt" = 5 ] || sleep 1
+  done
+  NGINX_DETAIL="sirve $commit"
+  return 1
+}
+
+# Despues de cambiar `current`: que apunta donde debe, que lo que hay detras sigue
+# intacto y legible, y que Nginx sirve esa release y no otra.
+verify_live() { # SHA
+  local status
+  [ "$(readlink "$BASE/current")" = "releases/$1" ] || { say 'current no apunta a la release'; return 1; }
+  check_release "$BASE/current" "$1" perms || return 1
+  served "$1"; status=$?
+  case $status in
+    0) say "Nginx sirve $1" ;;
+    1) say "Nginx NO sirve la release activa: $NGINX_DETAIL"; return 1 ;;
+    *) say "Nginx: no comprobado ($NGINX_DETAIL). La release esta activa en el disco; el sitio publico se comprueba aparte" ;;
+  esac
+  return 0
+}
+
+# --- upload ------------------------------------------------------------------
+
+# Un fichero que no cambio conserva la fecha que ya tenia: Nginx da el mismo ETag y el
+# navegador recibe un 304 en vez de volver a descargar, por ejemplo, canvaskit.wasm.
+# Lo demas lleva una fecha posterior a cualquier release anterior, asi que su ETag
+# cambia aunque el tamano coincida.
+stamp() { # DIRECTORIO
+  local dir=$1 now last path
+  now=$(date +%s)
+  last=$(cat "$SHARED/last-install-time" 2>/dev/null || echo 0)
+  [[ $last =~ ^[0-9]+$ ]] || last=0
+  [ "$now" -gt "$last" ] || now=$((last + 1))
+  printf '%s\n' "$now" >"$SHARED/last-install-time"
+  find "$dir" -exec touch -h -d "@$now" {} +
+
+  [ -f "$BASE/current/.sha256sums" ] || return 0
+  comm -12 <(sort "$BASE/current/.sha256sums") <(sort "$dir/.sha256sums") | cut -c67- |
+    while IFS= read -r path; do
+      touch -r "$BASE/current/$path" "$dir/$path"
+    done
+}
+
+upload() {
+  local sha=$1 digest=$2 free staging size
+  lock
+
+  # Restos de una subida que murio de golpe: con el cerrojo, nadie los esta usando.
+  find "$RELEASES" -mindepth 1 -maxdepth 1 -name '.incoming.*' -exec chmod -R u+w {} + -exec rm -rf {} +
+
+  if [ -d "$RELEASES/$sha" ]; then
+    cat >/dev/null
+    # Una release instalada no cambia nunca: puede ser la que se esta sirviendo.
+    [ "$(cat "$RELEASES/$sha/.artifact-sha256" 2>/dev/null)" = "$digest" ] ||
+      die "la release $sha ya esta instalada con otro contenido"
+    say "La release $sha ya estaba instalada"
+    return 0
+  fi
+
+  free=$(df --output=avail -m "$RELEASES" | tail -n 1)
+  [ "$free" -ge "$MIN_FREE_MIB" ] || die "quedan $free MiB libres en el disco"
+
+  staging=$(mktemp -d "$RELEASES/.incoming.XXXXXX") || die 'no se pudo crear el directorio temporal'
+  # shellcheck disable=SC2064
+  trap "chmod -R u+w '$staging' 2>/dev/null; rm -rf '$staging'" EXIT
+
+  head -c $((MAX_MIB * 1024 * 1024 + 1)) >"$staging/artifact.tar.gz"
+  size=$(stat -c %s "$staging/artifact.tar.gz")
+  [ "$size" -le $((MAX_MIB * 1024 * 1024)) ] || die "el artefacto pasa de $MAX_MIB MiB"
+  # Cubre tambien una transferencia cortada.
+  printf '%s  %s\n' "$digest" "$staging/artifact.tar.gz" | sha256sum --check --status ||
+    die 'el artefacto recibido no es el que se construyo'
+
+  inspect_archive "$staging/artifact.tar.gz" || die 'el artefacto no se acepta'
+  mkdir "$staging/release"
+  tar -xzf "$staging/artifact.tar.gz" -C "$staging/release" \
+    --no-same-owner --no-same-permissions --no-overwrite-dir --warning=no-timestamp ||
+    die 'el artefacto no se pudo extraer'
+  check_release "$staging/release" "$sha" || die "la release $sha no se acepta"
+
+  stamp "$staging/release"
+  printf '%s\n' "$digest" >"$staging/release/.artifact-sha256"
+  mv -T "$staging/release" "$RELEASES/$sha" || die 'no se pudo instalar la release'
+  # Sin fiarse de los permisos del archivo: Nginx lee, nadie escribe.
+  if ! find "$RELEASES/$sha" -type d -exec chmod 0555 {} + ||
+    ! find "$RELEASES/$sha" -type f -exec chmod 0444 {} +; then
+    chmod -R u+w "$RELEASES/$sha"; rm -rf "${RELEASES:?}/$sha"
+    die 'no se pudieron fijar los permisos'
+  fi
+  say "Release $sha instalada (no activa)"
+}
+
+# --- activate y rollback -----------------------------------------------------
+
+# Cambio atomico: el enlace nuevo se crea aparte y sustituye a `current` con un
+# rename(2). Nginx ve la release anterior o la nueva, nunca nada a medias.
+switch_to() { # SHA
+  ln -sfn "releases/$1" "$BASE/.current.new" && mv -fT "$BASE/.current.new" "$BASE/current"
+}
+
+# Se conservan la activa y las ultimas $KEEP que funcionaron. Solo tras un despliegue
+# bueno; nunca la activa.
+prune() {
+  local keep release current
+  current=$(active)
+  keep=$(printf '%s\n' "$current"
+    find "$SHARED/verified" -type f -printf '%T@ %f\n' | sort -rn | head -n $KEEP | cut -d' ' -f2)
+  for release in "$RELEASES"/*; do
+    release=$(basename "$release")
+    is_sha "$release" || continue
+    [ "$release" = "$current" ] && continue
+    grep -qx "$release" <<<"$keep" && continue
+    chmod -R u+w "$RELEASES/$release" && rm -rf "${RELEASES:?}/$release" "$SHARED/verified/$release" &&
+      say "Release antigua borrada: $release"
+  done
+}
+
+activate() { # SHA [como se registra]
+  local sha=$1 label=${2:-activa} before previous=
+  [ -f "$RELEASES/$sha/.artifact-sha256" ] || die "la release $sha no esta instalada"
+  # Antes de tocar nada: si lo instalado ya no esta intacto, no se cambia.
+  check_release "$RELEASES/$sha" "$sha" perms ||
+    { record "$sha" rechazada; die "la release $sha no supera las comprobaciones: no se cambia nada"; }
+
+  before=$(active)
+  [ -n "$before" ] && [ "$before" != "$sha" ] && previous=$before
+
+  say "Activando $sha"
+  if switch_to "$sha" && verify_live "$sha"; then
+    # La fecha del marcador es la de la primera vez que funciono: ordena los rollbacks.
+    [ -e "$SHARED/verified/$sha" ] || touch "$SHARED/verified/$sha"
+    record "$sha" "$label"
+    prune
+    say "RESULTADO: $sha activa"
+    return 0
+  fi
+
+  record "$sha" fallida
+  if [ -z "$previous" ]; then
+    # El primer despliegue: se deja como estaba, sin nada publicado.
+    [ -n "$before" ] || rm -f -- "$BASE/current"
+    say 'RESULTADO: fallida, sin otra release a la que volver'
+    return 12
+  fi
+
+  say "Volviendo a $previous"
+  if switch_to "$previous" && verify_live "$previous"; then
+    record "$previous" restaurada
+    say "RESULTADO: $sha fallida; $previous activa de nuevo"
+    return 10
+  fi
+  record "$previous" 'restaurada pero no comprobada'
+  say "RESULTADO: $sha fallida, y $previous tampoco supera la comprobacion: revisar Nginx"
+  return 11
+}
+
+rollback() { # [SHA]
+  local current target
+  current=$(active)
+  if [ -n "${1:-}" ]; then
+    target=$1
+  else
+    # La comprobada mas reciente de las anteriores a la activa.
+    target=$(find "$SHARED/verified" -type f ! -newer "$SHARED/verified/${current:-.}" \
+      ! -name "${current:-.}" -printf '%T@ %f\n' 2>/dev/null | sort -rn | head -n 1 | cut -d' ' -f2)
+    [ -n "$target" ] || die 'no hay ninguna release anterior que haya funcionado'
+  fi
+  [ "$target" != "$current" ] || die "$target ya es la release activa"
+  [ -f "$SHARED/verified/$target" ] || die "$target nunca quedo comprobada: no se vuelve a ella"
+  activate "$target" rollback
+}
+
+# --- status ------------------------------------------------------------------
+
+status() {
+  local current release mark
+  current=$(active)
+  say "Activa:     ${current:-ninguna}"
+  if [ -n "$current" ]; then
+    if check_release "$BASE/current" "$current" perms >/dev/null; then
+      say 'Integridad: correcta'
+    else
+      say "Integridad: FALLA ($(check_release "$BASE/current" "$current" perms | sed 's/^[0-9:]*  //'))"
+    fi
+    served "$current"
+    case $? in
+      0) say 'Nginx:      sirve la release activa' ;;
+      1) say "Nginx:      NO la sirve ($NGINX_DETAIL)" ;;
+      *) say "Nginx:      no comprobado ($NGINX_DETAIL)" ;;
+    esac
+  fi
+  say 'Instaladas (* activa, ok = comprobada alguna vez):'
+  for release in "$RELEASES"/*; do
+    release=$(basename "$release")
+    is_sha "$release" || continue
+    mark='  '
+    [ -f "$SHARED/verified/$release" ] && mark=ok
+    [ "$release" = "$current" ] && mark="*$mark"
+    say "    $(printf '%-4s' "$mark") $release"
+  done
+  say 'Ultimos resultados:'
+  tail -n 10 "$SHARED/deployments.log" 2>/dev/null | sed 's/^/    /'
+  return 0
+}
+
+# --- Entrada -----------------------------------------------------------------
+
+usage_ssh='uso por SSH: upload SHA SHA256 | activate SHA | status'
+usage_admin='uso como root: rc-web-deploy status | rollback [SHA]'
+
+if [ "${1:-}" = --ssh ]; then
+  # authorized_keys: command="rc-web-deploy --ssh". Lo que pidio el cliente solo
+  # llega por SSH_ORIGINAL_COMMAND, y solo se aceptan estas tres formas.
+  [ $# = 1 ] && [ "$(id -u)" != 0 ] || die "$usage_ssh"
+  [[ ${SSH_ORIGINAL_COMMAND:-} =~ ^[a-z0-9\ ]*$ ]] || die "$usage_ssh"
+  read -r -a request <<<"${SSH_ORIGINAL_COMMAND:-}"
+  set -- "${request[@]}"
+  case "$#:${1:-}" in
+    3:upload) is_sha "$2" && [[ $3 =~ ^[0-9a-f]{64}$ ]] && { upload "$2" "$3"; exit; } ;;
+    2:activate) is_sha "$2" && { lock; activate "$2"; exit; } ;;
+    1:status) status; exit ;;
+  esac
+  die "$usage_ssh"
+fi
+
+if [ "$(id -u)" = 0 ]; then
+  # Los ficheros tienen que seguir siendo del usuario de despliegue.
+  exec runuser -u "$DEPLOY_USER" -- "$0" --admin "$@"
+fi
+[ "${1:-}" = --admin ] && [ "$(id -un)" = "$DEPLOY_USER" ] || die "$usage_admin"
+shift
+case "$#:${1:-}" in
+  1:status) status; exit ;;
+  1:rollback) lock; rollback; exit ;;
+  2:rollback) is_sha "$2" && { lock; rollback "$2"; exit; } ;;
+esac
+die "$usage_admin"

@@ -91,9 +91,12 @@ class AppDependencies {
   /// A single [ApiClient] and a single token storage are shared by every
   /// feature: the User JWT is persisted in exactly one place, and features
   /// other than `auth` only get read access to it through [UserTokenProvider].
-  factory AppDependencies.production({AppConfig? config}) {
-    final resolvedConfig = config ?? AppConfig.fromEnvironment();
-    final ApiClient apiClient = DioApiClient(config: resolvedConfig);
+  ///
+  /// [config] is required on purpose: it comes from the build defines, already
+  /// checked (see `resolveBuildConfiguration`), and there is no other place a
+  /// backend URL could come from.
+  factory AppDependencies.production({required AppConfig config}) {
+    final ApiClient apiClient = DioApiClient(config: config);
     final UserTokenStorage tokenStorage = BrowserUserTokenStorage();
     final UserTokenProvider tokenProvider = StoredUserTokenProvider(
       storage: tokenStorage,
@@ -107,12 +110,12 @@ class AppDependencies {
     // Socket.IO reads the same single token storage as REST, through the same
     // read-only port: the User JWT is never duplicated.
     final realtimeClient = TechnicianRealtimeClientImpl(
-      config: resolvedConfig,
+      config: config,
       tokenProvider: tokenProvider,
     );
 
     return AppDependencies(
-      config: resolvedConfig,
+      config: config,
       authRepository: AuthRepositoryImpl(
         remoteDataSource: AuthRemoteDataSourceImpl(apiClient: apiClient),
         tokenStorage: tokenStorage,

@@ -1,0 +1,94 @@
+# Consola web (Flutter Web), HTTPS. Ficheros estaticos de la release activa.
+#
+# No lo instala ningun script: docs/GITHUB_ACTIONS_DEPLOYMENT.md, "Nginx y HTTPS".
+# Va DESPUES de remote-control-web-http.conf y del certificado. Desplegar la consola
+# no toca Nginx: solo cambia el enlace `current`.
+#
+# No activar `open_file_cache` para este sitio: guardaria el destino de `current` y
+# seguiria sirviendo la release anterior despues de un despliegue o un rollback.
+
+server {
+    # Si coturn usa TLS en este mismo servidor, tiene que ser en 5349 y no en 443.
+    listen 443 ssl http2;
+    server_name soporte.balanzashook.com.ar;
+
+    ssl_certificate     /etc/letsencrypt/live/soporte.balanzashook.com.ar/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/soporte.balanzashook.com.ar/privkey.pem;
+    ssl_protocols       TLSv1.2 TLSv1.3;
+
+    server_tokens off;
+    # Solo se leen ficheros: nada se sube. Nginx responde 405 a POST, PUT...
+    client_max_body_size 1k;
+
+    root  /opt/teamviewer-propio/web/current;
+    index index.html;
+
+    # --- Compresion ---------------------------------------------------------
+    # main.dart.js (3 MB) y canvaskit.wasm (6-7 MB) se reducen a menos de la mitad.
+    gzip            on;
+    gzip_vary       on;
+    gzip_comp_level 6;
+    gzip_min_length 1024;
+    gzip_types      text/plain text/css application/javascript application/json
+                    application/manifest+json application/wasm image/svg+xml
+                    application/octet-stream;
+
+    # --- Cabeceras ----------------------------------------------------------
+    # Ninguna `location` de abajo tiene add_header propio, asi que todas heredan
+    # estas. Si alguna lo necesita, tiene que repetirlas TODAS.
+
+    # Nada de Flutter Web lleva un hash en el nombre: main.dart.js, canvaskit.wasm o
+    # los assets se llaman igual en cada version. Por eso todo se revalida siempre;
+    # con el ETag, lo que no cambio es un 304 sin cuerpo. rc-web-deploy conserva la
+    # fecha (y el ETag) de los ficheros que no cambian entre releases.
+    add_header Cache-Control "no-cache" always;
+
+    add_header Strict-Transport-Security "max-age=31536000" always;
+    add_header X-Content-Type-Options "nosniff" always;
+    # Una consola que controla dispositivos no se puede enmarcar en otra pagina.
+    add_header X-Frame-Options "DENY" always;
+    add_header Referrer-Policy "no-referrer" always;
+    add_header Cross-Origin-Opener-Policy "same-origin" always;
+    # La consola solo RECIBE video y datos por WebRTC: no pide camara ni microfono.
+    # RTCPeerConnection y RTCDataChannel no dependen de estos permisos.
+    add_header Permissions-Policy "camera=(), microphone=(), display-capture=(), geolocation=(), payment=(), usb=()" always;
+    # Candidata, en modo informe: el navegador avisa en la consola de DevTools y no
+    # bloquea nada. Pasarla a Content-Security-Policy solo despues de una asistencia
+    # real sin avisos (docs/GITHUB_ACTIONS_DEPLOYMENT.md, "Content-Security-Policy").
+    #   wasm-unsafe-eval   CanvasKit es WebAssembly
+    #   unsafe-inline      Flutter crea sus propios <style>
+    #   fonts.gstatic.com  Flutter descarga ahi las fuentes de respaldo (Roboto, Noto)
+    #   api-soporte        REST por https y Socket.IO por wss. El trafico WebRTC (ICE,
+    #                      TURN) no pasa por connect-src
+    add_header Content-Security-Policy-Report-Only "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data: https://fonts.gstatic.com; connect-src 'self' https://api-soporte.balanzashook.com.ar wss://api-soporte.balanzashook.com.ar https://fonts.gstatic.com; media-src 'self' blob:; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'; frame-ancestors 'none'" always;
+
+    # --- Rutas --------------------------------------------------------------
+    # El orden importa: Nginx usa la primera expresion regular que coincide.
+
+    # Metadatos internos de la release (.sha256sums, .artifact-sha256).
+    location ~ /\. {
+        return 404;
+    }
+
+    # Las licencias que muestra Flutter: texto, sin extension.
+    location = /assets/NOTICES {
+        default_type text/plain;
+    }
+
+    # Los tipos salen de /etc/nginx/mime.types. El de Ubuntu 24.04 (Nginx 1.24) ya
+    # tiene `application/wasm wasm`, que WebAssembly.instantiateStreaming exige para
+    # CanvasKit; las fuentes .otf/.ttf van como application/octet-stream, y Flutter
+    # las lee igual.
+
+    # Un fichero con extension es ese fichero o un 404: nunca index.html. Un .js
+    # que no existe y devuelve HTML da errores imposibles de entender.
+    location ~ \.[A-Za-z0-9]+$ {
+        try_files $uri =404;
+    }
+
+    # Cualquier otra ruta es de la aplicacion: recargarla o abrirla directamente
+    # devuelve index.html y Flutter decide.
+    location / {
+        try_files $uri /index.html;
+    }
+}
