@@ -33,6 +33,7 @@ class DeviceAccessDialog extends StatelessWidget {
         'pedir asistencia mientras siga deshabilitada.',
     'Si hay una asistencia abierta con este dispositivo, tuya o de otro '
         'técnico, el servidor la finaliza.',
+    'Los códigos de activación pendientes dejan de servir para siempre.',
     'No se borra nada: conserva su historial y su credencial. Se puede '
         'habilitar de nuevo.',
   ];
@@ -41,6 +42,8 @@ class DeviceAccessDialog extends StatelessWidget {
     'El servidor vuelve a aceptar la credencial que el dispositivo tenga '
         'vigente. Si nunca se activó, o si la tablet ya no la conserva, hace '
         'falta un código de activación.',
+    'Los códigos generados antes de deshabilitarlo no vuelven a servir: hay que '
+        'generar otro.',
     'Si la tablet quedó en «Autenticación rechazada», no se reconecta sola: '
         'hay que pulsar «Reintentar» en ella.',
     'Las asistencias anteriores siguen finalizadas: una nueva necesita otra '

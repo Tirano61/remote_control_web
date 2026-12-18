@@ -35,6 +35,20 @@ class EnrollmentCodeDialog extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    return BlocListener<DevicesBloc, DevicesState>(
+      listener: (context, state) {
+        final isDisabled =
+            state is DevicesLoaded &&
+            state.devices.any(
+              (listed) => listed.id == device.id && !listed.isActive,
+            );
+        if (isDisabled) context.read<EnrollmentCodeCubit>().deviceDisabled();
+      },
+      child: _buildDialog(),
+    );
+  }
+
+  Widget _buildDialog() {
     final isReEnrollment = device.wasSeenActivated;
     return BlocConsumer<EnrollmentCodeCubit, EnrollmentCodeState>(
       listenWhen: (_, current) => current is EnrollmentCodeFailed,
@@ -90,6 +104,16 @@ class EnrollmentCodeDialog extends StatelessWidget {
                   message:
                       'El código venció y ya no sirve. Genera otro para activar '
                       'la tablet.',
+                  isError: true,
+                ),
+              ],
+              EnrollmentCodeInvalidated() => const [
+                ConsoleBanner(
+                  key: Key('enrollment_code_device_disabled'),
+                  message:
+                      'El dispositivo fue deshabilitado y el servidor invalidó '
+                      'el código: ya no sirve, tampoco si se vuelve a '
+                      'habilitar. Habilítalo y genera otro.',
                   isError: true,
                 ),
               ],
@@ -206,6 +230,9 @@ class _AvailableCode extends StatelessWidget {
             'En «Activar dispositivo», ingresa el identificador y el código, y '
                 'pulsa «Activar».',
             'Si cierras esta ventana, el código no se puede volver a ver.',
+            'Puede dejar de servir antes de vencer: si se genera otro o se '
+                'deshabilita el dispositivo. Lo que haga otro administrador '
+                'puede no verse aquí; si la tablet lo rechaza, genera otro.',
           ],
         ),
         const SizedBox(height: 4),
@@ -217,15 +244,6 @@ class _AvailableCode extends StatelessWidget {
                 ? devices.devices.where((item) => item.id == device.id)
                 : const <Device>[];
             final current = listed.isEmpty ? device : listed.first;
-            if (!current.isActive) {
-              return const ConsoleBanner(
-                key: Key('enrollment_code_device_disabled'),
-                message:
-                    'El dispositivo fue deshabilitado: el código no funciona '
-                    'mientras siga así.',
-                isError: true,
-              );
-            }
             return Wrap(
               key: const Key('enrollment_code_presence'),
               spacing: 8,
