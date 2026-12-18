@@ -1,0 +1,296 @@
+# Administration of devices and enrollment
+
+WEB Prompt 39. How an administrator creates, edits, enables, disables, enrolls
+and re-enrolls devices from the console, what each operation really does, and
+what the backend does not (yet) allow.
+
+The contract is [backend/ENDPOINTS.md](backend/ENDPOINTS.md), "Devices
+administration — Web", "Device enrollment" and "Device authentication". The
+panel and the device detail are in
+[TECHNICIAN_DASHBOARD.md](TECHNICIAN_DASHBOARD.md).
+
+## Endpoints used
+
+| Operation | Request | Body |
+|---|---|---|
+| List | `GET /devices` | — (the read the console already made) |
+| Create | `POST /devices` | only the fields that were filled in |
+| Edit | `PATCH /devices/:id` | only the fields that changed |
+| Enable, disable | `PATCH /devices/:id` | `isActive` alone |
+| Activation code, first or new | `POST /devices/:id/enrollment` | none |
+
+Nothing else was needed, and nothing was invented: there is one endpoint for both
+enrolling and re-enrolling. `GET /devices/:id` is not used — the whole list is read
+again after each change, because every screen is derived from it.
+
+## Roles
+
+| Role | Console |
+|---|---|
+| `admin` (alone or with others) | PANEL, HISTORIAL and **ADMINISTRACIÓN**; the detail of a device has an ADMINISTRACIÓN block |
+| `tecnico` | PANEL and HISTORIAL, exactly as before: no trace of the administration |
+| any other | does not enter the console |
+
+**This is navigation, not security.** The backend accepts `tecnico` in `POST
+/devices`, `PATCH /devices/:id` and `POST /devices/:id/enrollment`: a technician who
+calls them without the console is obeyed (checked with `POST /devices`: `201`). See
+[Limitations](#limitations).
+
+A `403` is shown where it happened and the session goes on. A `401` ends it through
+the same event as every other list (`UserSessionInvalidated`).
+
+## Architecture
+
+```text
+lib/features/device_administration/
+  domain/      DeviceField (what may be written, its limits), EnrollmentCode,
+               EnrollmentCodeValidity, OperationOutcome, the four use cases
+  data/        DeviceAdministrationRemoteDataSource, EnrollmentCodeDto, repository
+  presentation/
+    bloc/device_change/     DeviceChangeCubit: one change, for one dialog
+    bloc/enrollment_code/   EnrollmentCodeCubit: one code, for one dialog
+    widgets/                the three dialogs
+lib/app/console/administration/
+  administration_view.dart             the destination; AdministrationArea
+  device_administration_launcher.dart  opens the dialogs, reads REST afterwards
+  device_admin_query.dart              search and filters
+  widgets/                             list, row actions, block of the detail
+lib/features/auth/presentation/widgets/session_dialog.dart
+```
+
+* **One source of devices.** `DevicesBloc` (`GET /devices`). The administrative list,
+  the board and the detail are all derived from it. What an operation answers is
+  shown in its dialog and then forgotten: after it, `DevicesRefreshRequested`.
+* **No new listener and no polling.** Presence reaches the list through the reloads
+  the coordinator already does on `device:presence-updated`.
+* **Nothing is unmounted.** The administration is the fourth child of the console's
+  `IndexedStack`. An assistance, its video, its peer connection and the coordinator
+  go on behind it, with the notice and VOLVER A LA ASISTENCIA on top.
+* **Only an `admin` gets a `DeviceAdministrationLauncher`.** Without it there is no
+  destination, no block in the detail and no dialog.
+* **The detail belongs to where it was opened from.** VER FICHA in the administration
+  comes back to the administration, with its search and filters.
+
+### Adding users and technicians
+
+`AdministrationArea` lists what can be administered, one tab each. Adding a value
+makes the `switch` of `ConsoleAdministrationView` stop compiling until it has its
+section. Today there is one, *Dispositivos*, and nothing else is announced.
+
+## List
+
+Name, public id, manufacturer, model, administrative state, presence, last
+connection, last detected disconnection, version reported by Android (the app
+version of the diagnostics, never the registered one), and the actions. A table from
+1080 px of content, cards below.
+
+Search matches name, public id (also by its digits), model and manufacturer. There
+are **two** filters, because they are two questions:
+
+| Filter | Field | Who decides |
+|---|---|---|
+| Estado: Habilitados / Deshabilitados | `isActive`, persisted | an administrator |
+| Presencia: Online / Offline | `isOnline`, computed on each read | the connection of the tablet |
+
+## Creating a device
+
+Name, manufacturer, model (1–100 characters), Android version and application version
+(1–50). **All optional**, as in the contract; a blank field is not sent. The tablet
+may overwrite the technical ones when it is activated.
+
+The backend generates the public id, and it is shown once the device exists, next to
+GENERAR CÓDIGO DE ACTIVACIÓN. No code is generated without pressing it.
+
+`POST /devices` is **not idempotent**. When its answer is lost (network, timeout,
+`5xx`) the form stays, says that the device may exist, and the list is read again so
+that it can be checked before trying again.
+
+## Activation code
+
+1. The dialog opens and asks for nothing. It says what the code is for and what it
+   replaces.
+2. GENERAR CÓDIGO makes one request and shows the public id, the code, its expiry and
+   a countdown, each value with its own COPIAR.
+3. Presence is shown there too. The backend does not announce that a code was used:
+   what can be seen is the tablet going online.
+
+| Rule | Where it comes from |
+|---|---|
+| Lasts 30 minutes (`expiresAt`), works once | backend |
+| Invalidated after 5 failed attempts against it | backend; the console cannot know |
+| Issuing one **revokes the pending ones** of that device | backend; the dialog says it |
+| Cannot be read again | the backend only keeps a hash |
+| Refused while the device is disabled (`400`) | backend; the action is also disabled |
+
+### What happens to the code in the browser
+
+* It lives in the state of the dialog's cubit and nowhere else: not in
+  `localStorage`, not in another BLoC, not in the URL. `toString` does not include
+  it and nothing logs it.
+* Closing the dialog, its expiry and the end of the session each replace that state.
+  An answer that arrives after closing is discarded.
+* COPIAR puts it on the **clipboard**, because the user asked for it. The console
+  does not clear the clipboard afterwards.
+* An expired code is never shown as good, whatever the clock of the computer says:
+  `expiresAt` is bounded by the 30 documented minutes since the request, and the time
+  elapsed is the longer of what the wall clock and the monotonic clock measured. A
+  clock that is wrong can make the countdown shorter than it really is, never longer.
+
+`showSessionDialog` is what takes the dialogs away with the session: a plain
+`showDialog` stays on top of the login page after a `401` or a revocation.
+
+## Enrolling the tablet
+
+On the tablet, with the application **Asistencia remota** installed:
+
+1. Open it. Without an activation it shows **Activar dispositivo**.
+2. Enter the *Identificador del dispositivo* and the *Código de activación*.
+3. Press **Activar**. The tablet gets its own permanent credential, connects, and
+   appears *Online*.
+
+The tablet asks for a code only when it has no valid activation:
+
+| Situation of the tablet | How it gets to the form |
+|---|---|
+| Just installed, or its data was cleared | directly |
+| The server refused its credential (*Autenticación rechazada*) | **Activar de nuevo** |
+| Activated and working | it does not: reinstall it or clear its data first |
+
+## Editing
+
+The same five fields, from the list or from the detail. Only what changed is sent, so
+an untouched field never undoes somebody else's edit. Public id, presence, dates,
+diagnostics and credentials are not in the form; the backend refuses them anyway.
+
+A value that is already registered **cannot be emptied**: the contract requires at
+least one character. It can be replaced.
+
+## Disabling and enabling
+
+Disabling is a **revocation, carried out by the backend** before it answers. The
+dialog asks first and says so:
+
+* the tablet is disconnected and cannot authenticate nor ask for assistance;
+* every live assistance with it is closed with `endedBy: SYSTEM`, whoever its
+  technician is;
+* its history and its credential are kept.
+
+With the user's own assistance on that device the dialog warns that it ends now. It
+then ends like any other `SYSTEM` close ([SESSION_LIFECYCLE.md](SESSION_LIFECYCLE.md)):
+the console does not close it itself. If `remote-session:closed` never arrived, the
+console also reads `GET /remote-sessions/current` after the operation.
+
+Enabling only lets the device in again:
+
+* the credential it already had is accepted again. The console does not promise that
+  the tablet will reconnect: it may never have been activated, or no longer have it;
+* a tablet in *Autenticación rechazada* does not retry by itself: **Reintentar**;
+* no session comes back. A new assistance needs a new request and a new consent.
+
+## Re-enrolling
+
+The action is called RE-ENROLAR when the device was seen activated before: it
+connected some time, or published diagnostics. The backend does not say whether a
+device has a credential, so for any other device the dialog still warns that an
+existing activation would be replaced.
+
+| Moment | Effect |
+|---|---|
+| The code is issued | pending codes revoked. The tablet, its connection and its assistance **go on** |
+| A tablet uses it | the previous credential is revoked, its connections are cut, the live assistance is closed (`SYSTEM`), and the new credential is issued — all or nothing |
+
+The previous credential is then answered `401 DEVICE_CREDENTIAL_REJECTED`.
+
+## Errors
+
+| Answer | Shown | List read again |
+|---|---|---|
+| `400` | the data, the change or the code was refused (for a code: the device is disabled) | yes |
+| `401` | login page, dialog gone | no |
+| `403` | not authorized; the session goes on | yes |
+| `404` | the device no longer exists | yes |
+| `409` | not possible in its current state (not documented for these endpoints) | yes |
+| `429` | too many requests, nothing was applied | no |
+| network, timeout, `5xx`, unreadable answer | **it is not known whether it was applied** | yes |
+
+Repeating is safe in every case but creating. While a request is on its way it cannot
+be sent twice and the dialog cannot be closed; it always ends, because
+every request has a timeout (10 s to connect, 15 s to answer).
+
+## Limitations
+
+Of the contract, to be solved in `remote_control_backend`:
+
+1. **`tecnico` is authorized to administer devices.** The whole controller is
+   `@Auth(admin, tecnico)`. If only administrators must do it, the backend has to say
+   so; the console cannot.
+2. A device cannot be deleted, and a registered value cannot be emptied.
+3. Nothing says whether a device has a credential or a pending code, nor announces
+   that a code was used. A pending code cannot be revoked without issuing another.
+4. A code issued before disabling the device works again if the device is enabled
+   within its 30 minutes: disabling does not revoke it.
+5. No audit: the API does not say who created, edited or disabled a device.
+6. No `If-Match` or version: two edits of the same field, the last one wins.
+7. `GET /devices` is neither paginated nor filtered by the server.
+8. `POST /devices` has no idempotency key.
+
+Of the console:
+
+* The assistances of other technicians are not visible, so the dialogs can only say
+  that they *would* end.
+* With the form open, the assistance is one click further away: CANCELAR first.
+
+## Validation
+
+### Automated
+
+```bash
+flutter test test/features/device_administration test/app/console/administration
+```
+
+Requests and answers against the contract, every error of the table, validation,
+double sending, the life of a code on a fake clock, secrets in the log, roles, late
+answers, an assistance in progress and the layout from 1920 to 360 px.
+
+### In Chrome
+
+`tool/device_administration` ([README](../tool/device_administration/README.md)): real
+Chrome, an isolated backend over a disposable PostgreSQL, and a simulated tablet that
+enrolls through the real API with the code read **from the screen**. Run on
+2026-12-18 with Chrome 159 against `remote_control_backend` `main` (`57caff2`), first in a debug
+build and then in a release one:
+
+| | Scenario | Result |
+|---|---|---|
+| A | an administrator reaches the administration | ✔ with no read of its own |
+| B | a technician does not | ✔ (and the limitation 1 above) |
+| C | create a device | ✔ one device after a double click |
+| D | generate the code | ✔ one request; not stored nor printed |
+| E | enroll a simulated tablet | ✔ works once; a wrong code is refused |
+| F | see it online | ✔ in the dialog and in the list, by itself |
+| G | edit | ✔ only the changed field sent |
+| H | disable | ✔ connection cut, credential refused |
+| I | enable | ✔ same credential accepted, back online |
+| J | re-enroll | ✔ nothing cut until the code is used; old credential refused |
+| K | disable during its own assistance | ✔ `CLOSED`/`SYSTEM`, peer released, nothing came back |
+| L | 1920, 1440, 1280, 1024, 768, 420 px | ✔ no overflow |
+| M | create during the assistance of another device | ✔ same peer connection, video decoded, control works |
+| X | network lost while creating | ✔ says it does not know |
+| Y | a code expires on screen | ✔ |
+| Z | session revoked with a code on screen | ✔ nothing left over the login page |
+
+Not validated: a physical tablet, production, and the `429` of the reverse proxy
+(covered by tests only).
+
+### By hand, after a deployment
+
+With an `admin` account and a device made for the test:
+
+1. ADMINISTRACIÓN → NUEVO DISPOSITIVO → CREAR → the public id appears in the list.
+2. GENERAR CÓDIGO DE ACTIVACIÓN → activate a spare tablet → it turns *Online*.
+3. EDITAR DATOS → the name changes in the list, the panel and the detail.
+4. DESHABILITAR → the tablet shows *Autenticación rechazada*.
+5. HABILITAR → **Reintentar** on the tablet → *Online*.
+6. With a `tecnico` account: no ADMINISTRACIÓN.
+
+Steps 4 and 5 interrupt the tablet: not on one that is in use.

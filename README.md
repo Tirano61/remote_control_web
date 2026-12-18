@@ -2,8 +2,7 @@
 
 Flutter Web technician console of the remote support system.
 
-Current stage: **Prompt 5 — `RTCPeerConnection` and the `control` data
-channel**.
+Current stage: **Prompt 39 — administration of devices and enrollment**.
 
 Implemented so far:
 
@@ -20,11 +19,15 @@ webrtc:offer / webrtc:answer / webrtc:ice-candidate relay
 RTCPeerConnection (flutter_webrtc), technician side as the offerer
 the control RTCDataChannel
 the tablet's screen, received as remote video
-remote control over that channel: tap, swipe, back, home and recents
+remote control over that channel: tap, swipe, back, home, recents and text
+history of assistances, device detail, Android diagnostics
+administration of devices, for an admin: create, edit, enable, disable,
+  activation codes and re-enrollment
 ```
 
-Not implemented yet: recent apps and text input. The commands and what each one
-needs are in [docs/CONTROL_CHANNEL.md](docs/CONTROL_CHANNEL.md).
+The commands and what each one needs are in
+[docs/CONTROL_CHANNEL.md](docs/CONTROL_CHANNEL.md); the administration, in
+[docs/DEVICE_ADMINISTRATION.md](docs/DEVICE_ADMINISTRATION.md).
 
 The WebRTC decisions that are not part of the backend contract — offerer role,
 readiness, ICE/TURN, candidate ordering, teardown — are written down in
@@ -101,6 +104,8 @@ docs/REALTIME.md                   How the console uses realtime: invalidations,
                                    coalesced refreshes, reconnection
 docs/SECURITY_TOKEN_STORAGE.md     Why the User JWT lives in browser storage
 docs/TECHNICIAN_DASHBOARD.md       Panel layout, navigation, device board
+docs/DEVICE_ADMINISTRATION.md      ADMINISTRACIÓN: devices, activation codes,
+                                   disabling, re-enrollment, limits (Prompt 39)
 docs/REMOTE_SESSION_HISTORY.md     Historial de asistencias: filters, roles,
                                    dates, pagination, duration, detail
 docs/SESSION_LIFECYCLE.md          Remote session lifecycle decisions
@@ -115,8 +120,6 @@ docs/GITHUB_ACTIONS_DEPLOYMENT.md  Production build, CI/CD, the VPS, Nginx,
                                    releases, rollback, browser cache (Prompt 38)
 ```
 
-The copy of `REALTIME.md` in this repository does not document `peerJoined`
-nor `remote-session:peer-joined` yet, although the backend implements them and
-this client consumes them. The copied contract is never edited to fit the
-client: it has to be updated in `remote_control_backend` and copied again. See
-the last section of [docs/WEBRTC.md](docs/WEBRTC.md).
+The copied contracts are never edited to fit the client: they have to be updated
+in `remote_control_backend` and copied again. The last copy is of its `main`
+`57caff2` (2026-12-18).

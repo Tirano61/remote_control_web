@@ -12,7 +12,8 @@ The contract is `GET /remote-sessions/history` in
 
 ## Navigation
 
-The header has a two-segment switch, **PANEL** / **HISTORIAL** (icons only when
+The header has a switch, **PANEL** / **HISTORIAL** — and **ADMINISTRACIÓN** for an
+`admin`, see [DEVICE_ADMINISTRATION.md](DEVICE_ADMINISTRATION.md) — (icons only when
 the title is narrow). It is not a router: both destinations are children of one
 `IndexedStack` inside the same console page.
 

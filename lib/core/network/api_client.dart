@@ -59,4 +59,11 @@ abstract interface class ApiClient {
     Map<String, dynamic>? body,
     String? bearerToken,
   });
+
+  /// Partial update: the backend applies only the properties of [body].
+  Future<ApiResponse> patch(
+    String path, {
+    required Map<String, dynamic> body,
+    String? bearerToken,
+  });
 }
