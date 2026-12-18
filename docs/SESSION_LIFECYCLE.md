@@ -123,6 +123,22 @@ changed (`OwnSessionChangeTracker`), and re-reads
 `GET /remote-sessions/:id` and offers no way to resume a closed session. See
 [REMOTE_SESSION_HISTORY.md](REMOTE_SESSION_HISTORY.md).
 
+## The user session ends (WEB Prompt 40)
+
+Signing out, a `401`, a revocation, and now **another tab** of the same browser profile
+signing out or signing in with another account, all end the assistance for this
+console in the same way: the socket is closed, the peer connection and its data channel
+are released, and nothing about it is sent. The login page says what happened to it.
+
+It is not closed on the backend in the name of the new user, nor taken over by them:
+the tab has no token of its own any more, and it does not use anybody else's. The
+backend ends it when its grace period runs out. A FINALIZAR that was not confirmed
+stays pending, and is asked for when that technician signs in again.
+
+A renewed token is not the end of anything: the assistance does not notice. Neither is
+losing the `admin` role while keeping `tecnico`: the assistance was the technician's.
+See [SECURITY_TOKEN_STORAGE.md](SECURITY_TOKEN_STORAGE.md#one-token-many-tabs).
+
 ## A closed session stays closed
 
 `RemoteSessionBloc` remembers every id the backend confirmed is over — a

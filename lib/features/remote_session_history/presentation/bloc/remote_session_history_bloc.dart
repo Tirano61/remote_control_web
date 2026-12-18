@@ -314,8 +314,8 @@ class RemoteSessionHistoryBloc
     );
   }
 
-  /// Technicians seen in authorized history rows: the only legitimate source
-  /// of technician names, since the backend has no endpoint to list them.
+  /// Technicians seen in authorized history rows, the only source of names the
+  /// history uses.
   List<HistoryTechnicianFilter> _mergeTechnicians(
     RemoteSessionHistoryPage page,
   ) {

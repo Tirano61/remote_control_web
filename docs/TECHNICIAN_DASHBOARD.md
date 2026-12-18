@@ -55,7 +55,8 @@ The detail belongs to the place it was opened from: the switch keeps naming it
 while the detail is open, the other places leave it open behind, and coming back
 finds it as it was. Opened from the panel, that is **PANEL**.
 
-An `admin` has a third segment, **ADMINISTRACIÓN** (WEB Prompt 39), and an
+An `admin` has a third segment, **ADMINISTRACIÓN**, with the devices (WEB Prompt 39)
+and the [users](USER_ADMINISTRATION.md) (WEB Prompt 40), and an
 ADMINISTRACIÓN block in the detail of a device. For a `tecnico` nothing changed.
 See [DEVICE_ADMINISTRATION.md](DEVICE_ADMINISTRATION.md).
 
