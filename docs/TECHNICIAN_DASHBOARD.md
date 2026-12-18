@@ -47,11 +47,17 @@ detail of a device (WEB Prompt 31), which is a third child of the same
 IndexedStack
 ├ 0 panel          assistance · summary · devices · requests   (always mounted)
 ├ 1 history        built on first HISTORIAL, then kept
-└ 2 device detail  exists while a device is selected (DeviceDetailCubit)
+├ 2 device detail  exists while a device is selected (DeviceDetailCubit)
+└ 3 administration built on first ADMINISTRACIÓN, then kept; `admin` only
 ```
 
-The detail belongs to the panel: the switch keeps saying **PANEL** while it is
-open, HISTORIAL leaves it open behind, and PANEL brings it back as it was.
+The detail belongs to the place it was opened from: the switch keeps naming it
+while the detail is open, the other places leave it open behind, and coming back
+finds it as it was. Opened from the panel, that is **PANEL**.
+
+An `admin` has a third segment, **ADMINISTRACIÓN** (WEB Prompt 39), and an
+ADMINISTRACIÓN block in the detail of a device. For a `tecnico` nothing changed.
+See [DEVICE_ADMINISTRATION.md](DEVICE_ADMINISTRATION.md).
 
 | Control | Effect |
 |---|---|
