@@ -84,9 +84,25 @@ final class ConflictFailure extends Failure {
 /// Unexpected server error.
 ///
 /// Maps to HTTP 5xx and to any unclassified status code.
-final class ServerFailure extends Failure {
+///
+/// `base` rather than `final` so that [TooManyRequestsFailure] can refine it:
+/// every `ServerFailure()` pattern keeps matching a `429`.
+base class ServerFailure extends Failure {
   const ServerFailure([
     super.message = 'El servidor no pudo procesar la solicitud.',
+  ]);
+}
+
+/// A [ServerFailure] that says the request was turned away unprocessed: too
+/// many were made.
+///
+/// Maps to HTTP 429 where an operation has to tell it apart, because nothing
+/// was applied: waiting and asking again is safe.
+final class TooManyRequestsFailure extends ServerFailure {
+  const TooManyRequestsFailure([
+    super.message =
+        'El servidor recibió demasiadas solicitudes y no procesó esta. '
+        'Espera unos segundos y vuelve a intentarlo.',
   ]);
 }
 
