@@ -257,8 +257,8 @@ answers, an assistance in progress and the layout from 1920 to 360 px.
 `tool/device_administration` ([README](../tool/device_administration/README.md)): real
 Chrome, an isolated backend over a disposable PostgreSQL, and a simulated tablet that
 enrolls through the real API with the code read **from the screen**. Run on
-2026-12-18 with Chrome 159 against `remote_control_backend` `main` (`57caff2`), in a
-debug build:
+2026-12-18 with Chrome 159 against `remote_control_backend` `main` (`57caff2`), first in a debug
+build and then in a release one:
 
 | | Scenario | Result |
 |---|---|---|
