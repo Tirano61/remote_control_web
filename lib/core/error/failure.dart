@@ -59,7 +59,9 @@ final class ForbiddenFailure extends Failure {
 /// The request was rejected by validation.
 ///
 /// Maps to HTTP 400 and to local form validation.
-final class ValidationFailure extends Failure {
+///
+/// `base` so that a feature can refine it with a documented reason.
+base class ValidationFailure extends Failure {
   const ValidationFailure([
     super.message = 'Los datos enviados no son válidos.',
   ]);

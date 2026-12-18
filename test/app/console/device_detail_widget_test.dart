@@ -27,6 +27,7 @@ import '../../support/history_test_doubles.dart';
 import '../../support/ice_configuration_test_doubles.dart';
 import '../../support/realtime_test_doubles.dart';
 import '../../support/remote_session_test_doubles.dart';
+import '../../support/user_administration_test_doubles.dart';
 import '../../support/webrtc_test_doubles.dart';
 
 const String deviceB = '660e8400-e29b-41d4-a716-446655440001';
@@ -95,6 +96,7 @@ void main() {
           ),
           deviceRepository: devices,
           deviceAdministrationRepository: FakeDeviceAdministrationRepository(),
+          userAdministrationRepository: FakeUserAdministrationRepository(),
           supportRequestRepository: supportRequests,
           remoteSessionRepository: remoteSessions,
           remoteSessionHistoryRepository: history,

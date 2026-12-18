@@ -11,8 +11,9 @@ const String kTechnicianConsoleAccessDeniedMessage =
 /// Authenticates a technician/admin and establishes the session.
 ///
 /// Beyond the REST call it enforces the console access policy: an account
-/// authenticated by the backend that holds neither `admin` nor `tecnico` is
-/// signed out again and its token removed.
+/// authenticated by the backend that holds neither `admin` nor `tecnico` gets no
+/// session here. Its token is never stored, so the session another tab may have
+/// is not touched either.
 class LogIn {
   const LogIn({
     required AuthRepository repository,
@@ -34,21 +35,18 @@ class LogIn {
     if (passwordError != null) return Failed(ValidationFailure(passwordError));
 
     final result = await _repository.logIn(
-      email: email.trim(),
+      // The backend stores emails in lower case and compares them exactly.
+      email: email.trim().toLowerCase(),
       password: password,
     );
-
-    return switch (result) {
-      Failed<UserSession>() => result,
-      Success<UserSession>(:final value) => await _enforceConsoleAccess(value),
-    };
-  }
-
-  Future<Result<UserSession>> _enforceConsoleAccess(UserSession session) async {
-    if (session.user.canAccessTechnicianConsole) return Success(session);
-    await _repository.logOut();
-    return const Failed(
-      ForbiddenFailure(kTechnicianConsoleAccessDeniedMessage),
-    );
+    if (result case Success<UserSession>(value: final session)) {
+      if (!session.user.canAccessTechnicianConsole) {
+        return const Failed(
+          ForbiddenFailure(kTechnicianConsoleAccessDeniedMessage),
+        );
+      }
+      await _repository.keepSession(session);
+    }
+    return result;
   }
 }

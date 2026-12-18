@@ -4,11 +4,11 @@ import 'package:equatable/equatable.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../../core/error/failure.dart';
+import '../../../../../core/error/operation_outcome.dart';
 import '../../../../../core/error/result.dart';
 import '../../../../../core/time/monotonic_clock.dart';
 import '../../../domain/entities/enrollment_code.dart';
 import '../../../domain/services/enrollment_code_validity.dart';
-import '../../../domain/services/operation_outcome.dart';
 import '../../../domain/usecases/issue_enrollment_code.dart';
 
 part 'enrollment_code_state.dart';
@@ -16,8 +16,13 @@ part 'enrollment_code_state.dart';
 /// Holds one activation code for as long as its dialog is open.
 ///
 /// The code is only ever in [state], so it is gone from the console as soon as
-/// it expires, the dialog closes or the session ends: each of the three replaces
-/// the state. An answer that arrives after the dialog closed is discarded.
+/// it expires, the device is seen disabled, the dialog closes or the session
+/// ends: each of them replaces the state. An answer that arrives after the dialog
+/// closed is discarded.
+///
+/// What it holds is a code nobody is known to have invalidated, never one that is
+/// guaranteed to work: the backend does not announce that another administrator
+/// issued a newer one, or disabled and enabled the device in between.
 ///
 /// The one-second tick only updates the time left; it makes no request.
 class EnrollmentCodeCubit extends Cubit<EnrollmentCodeState> {
@@ -42,6 +47,9 @@ class EnrollmentCodeCubit extends Cubit<EnrollmentCodeState> {
 
   Timer? _ticker;
 
+  /// The device was disabled while a code was being issued.
+  bool _wasDisabledMeanwhile = false;
+
   /// Asks for a code. Ignored while one is being issued, and while one is on
   /// screen: a new one would silently revoke it.
   Future<void> issue() async {
@@ -50,6 +58,7 @@ class EnrollmentCodeCubit extends Cubit<EnrollmentCodeState> {
         state is EnrollmentCodeAvailable) {
       return;
     }
+    _wasDisabledMeanwhile = false;
     emit(const EnrollmentCodeIssuing());
     final requestedAt = _monotonicClock();
     final result = await _issueEnrollmentCode(deviceId: _deviceId);
@@ -57,6 +66,10 @@ class EnrollmentCodeCubit extends Cubit<EnrollmentCodeState> {
     switch (result) {
       case Success<EnrollmentCode>(:final value):
         if (isClosed) return;
+        if (_wasDisabledMeanwhile) {
+          emit(const EnrollmentCodeInvalidated());
+          return;
+        }
         final validity = EnrollmentCodeValidity.of(
           value,
           requestedAt: requestedAt,
@@ -74,6 +87,16 @@ class EnrollmentCodeCubit extends Cubit<EnrollmentCodeState> {
         // Only the list can say why: the device was disabled, or is gone.
         if (failure.callsForReload) _onDevicesChanged();
         if (!isClosed) emit(EnrollmentCodeFailed(failure));
+    }
+  }
+
+  /// `GET /devices` says that the device is disabled now.
+  void deviceDisabled() {
+    if (isClosed) return;
+    if (state is EnrollmentCodeIssuing) _wasDisabledMeanwhile = true;
+    if (state is EnrollmentCodeAvailable) {
+      _stopTicking();
+      emit(const EnrollmentCodeInvalidated());
     }
   }
 

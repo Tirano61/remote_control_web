@@ -244,9 +244,9 @@ class _DeviceFilter extends StatelessWidget {
 
 /// Technicians the history itself has shown.
 ///
-/// The backend offers no endpoint that lists technicians, so this list is
-/// built only from authorized history rows: it grows as the `admin` browses,
-/// and a row's detail can also set the filter.
+/// This list is built only from authorized history rows: it grows as the `admin`
+/// browses, and a row's detail can also set the filter. `GET /auth/users` belongs
+/// to the administration of accounts and is not asked for here.
 class _TechnicianFilter extends StatelessWidget {
   const _TechnicianFilter({
     required this.selected,

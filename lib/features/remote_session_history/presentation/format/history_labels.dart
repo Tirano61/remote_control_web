@@ -98,3 +98,6 @@ String historyPreciseDateTimeLabel(LocalCalendar calendar, DateTime instant) {
 /// `09/12/2026`, for a picked day.
 String calendarDayLabel(CalendarDay day) =>
     '${_two(day.day)}/${_two(day.month)}/${day.year}';
+
+String assistanceCountLabel(int total) =>
+    total == 1 ? '1 asistencia' : '$total asistencias';

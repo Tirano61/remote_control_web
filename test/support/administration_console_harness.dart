@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:remote_control_web/app/composition_root.dart';
 import 'package:remote_control_web/app/remote_control_app.dart';
 import 'package:remote_control_web/core/config/app_config.dart';
+import 'package:remote_control_web/core/error/failure.dart';
 import 'package:remote_control_web/features/auth/data/repositories/auth_repository_impl.dart';
 import 'package:remote_control_web/features/auth/domain/entities/user_role.dart';
 import 'package:remote_control_web/features/auth/domain/entities/user_session.dart';
@@ -20,6 +21,7 @@ import 'history_test_doubles.dart';
 import 'ice_configuration_test_doubles.dart';
 import 'realtime_test_doubles.dart';
 import 'remote_session_test_doubles.dart';
+import 'user_administration_test_doubles.dart';
 import 'webrtc_test_doubles.dart';
 
 const String deviceB = '660e8400-e29b-41d4-a716-446655440001';
@@ -82,6 +84,26 @@ class AdministrationConsole {
       ),
     ];
   late final FakeDeviceAdministrationRepository administration;
+  final FakeRemoteSessionHistoryRepository history =
+      FakeRemoteSessionHistoryRepository();
+
+  /// The signed-in administrator, a technician, and one that was deactivated.
+  final FakeUserAdministrationRepository users =
+      FakeUserAdministrationRepository([
+        buildAdministeredUser(
+          id: technicianId,
+          email: 'admin@google.com',
+          fullName: 'Administrador',
+          roles: const [UserRole.admin],
+        ),
+        buildAdministeredUser(),
+        buildAdministeredUser(
+          id: juanId,
+          email: 'juan@example.com',
+          fullName: 'Juan Pérez',
+          isActive: false,
+        ),
+      ]);
   final FakeSupportRequestRepository supportRequests =
       FakeSupportRequestRepository();
   final FakeRemoteSessionRepository remoteSessions =
@@ -123,9 +145,10 @@ class AdministrationConsole {
           ),
           deviceRepository: devices,
           deviceAdministrationRepository: administration,
+          userAdministrationRepository: users,
           supportRequestRepository: supportRequests,
           remoteSessionRepository: remoteSessions,
-          remoteSessionHistoryRepository: FakeRemoteSessionHistoryRepository(),
+          remoteSessionHistoryRepository: history,
           pendingRemoteSessionCloseStore:
               InMemoryPendingRemoteSessionCloseStore(),
           technicianRealtimeClient: realtime,
@@ -159,6 +182,14 @@ class AdministrationConsole {
     await tap(tester, 'console_nav_administration');
   }
 
+  Future<void> openUsers(
+    WidgetTester tester, {
+    Size size = const Size(1600, 1300),
+  }) async {
+    await open(tester, size: size);
+    await tap(tester, 'administration_area_users');
+  }
+
   /// Opens the menu of a row and picks [action], a `DeviceAdminAction` name.
   Future<void> choose(
     WidgetTester tester,
@@ -172,6 +203,13 @@ class AdministrationConsole {
   Future<void> type(WidgetTester tester, DeviceField field, String text) async {
     await tester.enterText(byKey('device_form_${field.name}'), text);
     await tester.pump();
+  }
+
+  /// Another request of the console is answered `401`: expired, or revoked.
+  Future<void> rejectSession(WidgetTester tester) async {
+    devices.failure = const AuthFailure();
+    realtime.emitDevicePresenceUpdated(deviceB);
+    await settle(tester);
   }
 
   /// A live assistance of this user on [deviceId], as `GET

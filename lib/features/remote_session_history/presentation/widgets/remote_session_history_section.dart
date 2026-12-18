@@ -3,6 +3,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../core/error/failure.dart';
 import '../../../../core/presentation/widgets/console_feedback.dart';
+import '../../../../core/presentation/widgets/console_pagination_bar.dart';
 import '../../../../core/presentation/widgets/console_section.dart';
 import '../../../devices/domain/entities/device.dart';
 import '../../domain/entities/remote_session_history_entry.dart';
@@ -10,9 +11,9 @@ import '../../domain/entities/remote_session_history_filters.dart';
 import '../../domain/entities/remote_session_history_page.dart';
 import '../../domain/time/local_calendar.dart';
 import '../bloc/remote_session_history_bloc.dart';
+import '../format/history_labels.dart';
 import 'history_detail_dialog.dart';
 import 'history_filter_bar.dart';
-import 'history_pagination_bar.dart';
 import 'history_results.dart';
 
 /// *Historial de asistencias*: filters, one backend page of rows, pagination
@@ -220,8 +221,10 @@ class _Body extends StatelessWidget {
           onViewDetail: onViewDetail,
         ),
         const SizedBox(height: 16),
-        HistoryPaginationBar(
+        ConsolePaginationBar(
+          keyPrefix: 'history',
           result: result,
+          itemsLabel: assistanceCountLabel,
           limit: state.limit,
           isBusy: state.isLoading || state.isRefreshing,
           onPageRequested: (page) =>

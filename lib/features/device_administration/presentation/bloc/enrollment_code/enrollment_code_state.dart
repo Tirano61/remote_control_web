@@ -37,6 +37,12 @@ final class EnrollmentCodeExpired extends EnrollmentCodeState {
   const EnrollmentCodeExpired();
 }
 
+/// The device was disabled: the backend invalidated the code for good, also if
+/// the device is enabled again. It is not kept.
+final class EnrollmentCodeInvalidated extends EnrollmentCodeState {
+  const EnrollmentCodeInvalidated();
+}
+
 final class EnrollmentCodeFailed extends EnrollmentCodeState {
   const EnrollmentCodeFailed(this.failure);
 

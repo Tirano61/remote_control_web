@@ -29,10 +29,15 @@ async function openConsole({
     // In memory, to look for what must not be in them. Never written.
     if (keepFrames) c.frames.push(response.payloadData);
   });
-  // The token goes where the application keeps it, as a sign in would leave it.
-  await page.send('Page.navigate', { url: `${web}/favicon.png` });
-  await sleep(300);
-  await page.eval(`localStorage.setItem('remote_control_web.user_token', ${JSON.stringify(JSON.stringify(token))})`);
+  // The token goes where the console kept it up to WEB Prompt 39, which it still
+  // reads once; after the first answer of the backend it keeps it with its owner.
+  // It takes the place of any other session of the same profile. Without a token
+  // the console opens with whatever the profile already had.
+  if (token) {
+    await page.send('Page.navigate', { url: `${web}/favicon.png` });
+    await sleep(300);
+    await page.eval(`localStorage.removeItem('remote_control_web.user_session'); localStorage.setItem('remote_control_web.user_token', ${JSON.stringify(JSON.stringify(token))})`);
+  }
   if (before) await page.send('Page.addScriptToEvaluateOnNewDocument', { source: before });
   c.t0 = Date.now();
   await page.send('Page.navigate', { url: `${web}/` });

@@ -33,8 +33,7 @@ void main() {
 
       expect(byKey('administration_scroll_view'), findsOneWidget);
       expect(byKey('administration_area_devices'), findsOneWidget);
-      // Only what works is offered.
-      expect(find.textContaining('Usuarios'), findsNothing);
+      expect(byKey('administration_area_users'), findsOneWidget);
     });
 
     for (final (name, roles) in [

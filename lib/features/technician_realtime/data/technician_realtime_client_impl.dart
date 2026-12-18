@@ -104,6 +104,9 @@ class TechnicianRealtimeClientImpl
   /// Increases on every successful handshake, so consumers can tell a brand new
   /// socket from the one they already joined a session with.
   int _connectionCounter = 0;
+
+  /// The User JWT the last handshake carried, to say which one was refused.
+  String? _handshakeToken;
   bool _isDisposed = false;
 
   /// Session this socket is in the signaling room of, or `null`.
@@ -224,6 +227,8 @@ class TechnicianRealtimeClientImpl
         // There is no refresh token: retrying cannot help. Stop the socket and
         // let the console reconcile the user session.
         logDebug('socket handshake rejected (/technicians)');
+        final rejected = _handshakeToken;
+        if (rejected != null) _tokenProvider.tokenRejected(rejected);
         _teardown();
       }
       _emit(
@@ -449,6 +454,7 @@ class TechnicianRealtimeClientImpl
   /// reconnection attempt, so a renewed User JWT is picked up on its own.
   Future<Map<String, dynamic>> _currentAuth() async {
     final token = await _tokenProvider.currentToken();
+    _handshakeToken = token;
     return TechnicianRealtimeContract.authPayload(token ?? '');
   }
 

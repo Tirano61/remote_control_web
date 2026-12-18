@@ -183,6 +183,19 @@ void main() {
       // again, and there is no refresh token.
       expect(gateway.disposeCount, 1);
     });
+
+    test('says which token was refused, not whichever is stored by then',
+        () async {
+      await client.connect();
+      final gateway = factory.last;
+      await gateway.currentAuth();
+      // Another tab signed in again while the handshake travelled.
+      tokenProvider.token = 'new-login-jwt';
+
+      gateway.reportConnectError({'message': 'Unauthorized'});
+
+      expect(tokenProvider.rejected, ['user-jwt']);
+    });
   });
 
   group('remote-session:join', () {

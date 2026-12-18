@@ -62,6 +62,9 @@ const String kSignedOutPendingCloseNotice =
 /// ```text
 /// authenticated                      -> connect /technicians + GET current
 /// signed out                         -> disconnect + forget the session
+/// another tab signed out, or in as   -> signed out here too, at once: the
+///   somebody else                       tabs of a browser profile share one
+///                                       token. A renewed one changes nothing
 /// socket connected + live session    -> remote-session:join
 /// socket reconnected                 -> GET /devices + GET /support-requests
 ///                                       + GET /remote-sessions/current (check)
@@ -146,6 +149,7 @@ class TechnicianConsoleCoordinator {
     required WebRtcSessionBloc webRtcSessionBloc,
     required TechnicianRealtimeClient realtimeClient,
     required TechnicianSignalingClient signalingClient,
+    Stream<void> storedSessionChanges = const Stream.empty(),
     List<Duration> webRtcRecoveryDelays = defaultWebRtcRecoveryDelays,
     List<Duration> serverDisconnectReconnectDelays =
         defaultServerDisconnectReconnectDelays,
@@ -163,7 +167,8 @@ class TechnicianConsoleCoordinator {
        _devicesBloc = devicesBloc,
        _webRtcSessionBloc = webRtcSessionBloc,
        _realtimeClient = realtimeClient,
-       _signalingClient = signalingClient;
+       _signalingClient = signalingClient,
+       _storedSessionChanges = storedSessionChanges;
 
   /// A refused relay may trigger at most one automatic rejoin and one
   /// automatic REST reconciliation per connection.
@@ -232,6 +237,9 @@ class TechnicianConsoleCoordinator {
   final TechnicianRealtimeClient _realtimeClient;
   final TechnicianSignalingClient _signalingClient;
 
+  /// Another tab of this browser profile may have changed the stored session.
+  final Stream<void> _storedSessionChanges;
+
   final List<StreamSubscription<Object?>> _subscriptions = [];
 
   /// Whether the console currently believes an assistance is open.
@@ -255,6 +263,7 @@ class TechnicianConsoleCoordinator {
   int? _lastConnectionId;
 
   bool _isStarted = false;
+  bool _isSignedIn = false;
 
   /// What the counters below belong to. They are reset whenever a new socket
   /// or a new assistance appears, because either is a genuinely new situation
@@ -366,7 +375,14 @@ class TechnicianConsoleCoordinator {
         _realtimeClient.devicePresenceUpdated.listen(_onDevicePresenceUpdated),
       )
       ..add(_signalingClient.relayRefusals.listen(_onRelayRefused))
-      ..add(_webRtcSessionBloc.connectionRetries.listen(_onConnectionRetry));
+      ..add(_webRtcSessionBloc.connectionRetries.listen(_onConnectionRetry))
+      ..add(
+        _storedSessionChanges.listen(
+          (_) => _userSessionBloc.add(
+            UserSessionStoreChanged(detail: _assistanceNotice()),
+          ),
+        ),
+      );
 
     // The console is opened by an already authenticated session, so the
     // current state has to be acted upon and not only its future changes.
@@ -391,6 +407,10 @@ class TechnicianConsoleCoordinator {
 
   void _onUserSessionChanged(UserSessionState state) {
     if (state is UserSessionAuthenticated) {
+      // The same user with other roles: the connection and the assistance are
+      // the ones already there.
+      if (_isSignedIn) return;
+      _isSignedIn = true;
       // Connecting does not wait for a remote session: the namespace also
       // delivers notifications addressed to the technician.
       _technicianRealtimeBloc.add(const TechnicianRealtimeConnectRequested());
@@ -400,6 +420,7 @@ class TechnicianConsoleCoordinator {
       return;
     }
 
+    _isSignedIn = false;
     _technicianRealtimeBloc.add(const TechnicianRealtimeDisconnectRequested());
     _signalingJoinBloc.add(const SignalingJoinReset());
     // Signing out ends the assistance for this console, so the peer
@@ -435,7 +456,8 @@ class TechnicianConsoleCoordinator {
       // never gets here.
       _userSessionBloc.add(
         UserSessionInvalidated(
-          notice: _signedOutNotice(kRealtimeSessionRejectedNotice),
+          notice: kRealtimeSessionRejectedNotice,
+          detail: _assistanceNotice(),
         ),
       );
       return;
@@ -511,7 +533,8 @@ class TechnicianConsoleCoordinator {
     if (failure is AuthFailure) {
       _userSessionBloc.add(
         UserSessionInvalidated(
-          notice: _signedOutNotice(kSessionExpiredNotice, remote: state),
+          notice: kSessionExpiredNotice,
+          detail: _assistanceNotice(remote: state),
         ),
       );
     }
@@ -693,7 +716,8 @@ class TechnicianConsoleCoordinator {
       // it is not.
       _userSessionBloc.add(
         UserSessionVerificationRequested(
-          noticeIfRevoked: _signedOutNotice(kSessionRevokedNotice),
+          noticeIfRevoked: kSessionRevokedNotice,
+          detail: _assistanceNotice(),
         ),
       );
     }
@@ -1332,7 +1356,8 @@ class TechnicianConsoleCoordinator {
     logDebug('socket closed by the server, verifying the user session');
     _userSessionBloc.add(
       UserSessionVerificationRequested(
-        noticeIfRevoked: _signedOutNotice(kSessionRevokedNotice),
+        noticeIfRevoked: kSessionRevokedNotice,
+        detail: _assistanceNotice(),
       ),
     );
 
@@ -1362,23 +1387,20 @@ class TechnicianConsoleCoordinator {
     _serverDisconnectReconnectTimer = null;
   }
 
-  /// What the login page says when the session ends now: [base], plus what
-  /// happened to the assistance, which the sign out takes off the screen.
-  String _signedOutNotice(String base, {RemoteSessionState? remote}) {
+  /// What the login page adds if the session ends now: what happened to the
+  /// assistance, which the sign out takes off the screen.
+  String? _assistanceNotice({RemoteSessionState? remote}) {
     final state = remote ?? _remoteSessionBloc.state;
-    final String? assistance;
     if (state is RemoteSessionEnding) {
-      assistance = kSignedOutPendingCloseNotice;
+      return kSignedOutPendingCloseNotice;
     } else if (_closedBySystemRemoteSessionId != null ||
         (state is RemoteSessionIdle &&
             state.endedBy == RemoteSessionEndedBy.system)) {
-      assistance = kSignedOutAssistanceEndedBySystemNotice;
+      return kSignedOutAssistanceEndedBySystemNotice;
     } else if (state.hasLiveSession || _heldRemoteSessionId != null) {
-      assistance = kSignedOutAssistanceStoppedNotice;
-    } else {
-      assistance = null;
+      return kSignedOutAssistanceStoppedNotice;
     }
-    return assistance == null ? base : '$base $assistance';
+    return null;
   }
 
   void _joinLiveSessionIfPossible() {

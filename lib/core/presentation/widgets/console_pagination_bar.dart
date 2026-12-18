@@ -1,24 +1,31 @@
 import 'package:flutter/material.dart';
 
-import '../../domain/entities/remote_session_history_page.dart';
-import '../../domain/entities/remote_session_history_request.dart';
+import '../../pagination/paged_result.dart';
 
 /// Pagination of the backend: page, totals, previous, next, page size.
 ///
 /// The figures are those of the response — never counted locally — and the
 /// buttons ask the backend for another page.
-class HistoryPaginationBar extends StatelessWidget {
-  const HistoryPaginationBar({
+class ConsolePaginationBar extends StatelessWidget {
+  const ConsolePaginationBar({
+    required this.keyPrefix,
     required this.result,
     required this.limit,
+    required this.itemsLabel,
     required this.isBusy,
     required this.onPageRequested,
     required this.onPageSizeChanged,
     super.key,
   });
 
-  final RemoteSessionHistoryPage result;
+  /// Tells the keys of one bar from those of another: `history_next_page`.
+  final String keyPrefix;
+
+  final PagedResult<Object?> result;
   final int limit;
+
+  /// How many there are, in words: "1 asistencia", "57 usuarios".
+  final String Function(int total) itemsLabel;
 
   /// A request is in flight: the buttons wait for it.
   final bool isBusy;
@@ -29,13 +36,10 @@ class HistoryPaginationBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final canGoBack = !isBusy && result.hasPrevious;
-    final canGoForward =
-        !isBusy &&
-        result.hasNext &&
-        result.page < RemoteSessionHistoryRequest.maxPage;
+    final canGoForward = !isBusy && result.hasNext;
 
     return Wrap(
-      key: const Key('history_pagination'),
+      key: Key('${keyPrefix}_pagination'),
       alignment: WrapAlignment.spaceBetween,
       crossAxisAlignment: WrapCrossAlignment.center,
       spacing: 16,
@@ -43,9 +47,9 @@ class HistoryPaginationBar extends StatelessWidget {
       children: [
         Text(
           '${result.firstRowNumber}–${result.lastRowNumber} de '
-          '${_records(result.total)} · Página ${result.page} de '
+          '${itemsLabel(result.total)} · Página ${result.page} de '
           '${result.lastPage}',
-          key: const Key('history_pagination_summary'),
+          key: Key('${keyPrefix}_pagination_summary'),
           style: theme.textTheme.bodyMedium,
         ),
         // Two groups, so that on a narrow window they wrap instead of
@@ -58,10 +62,15 @@ class HistoryPaginationBar extends StatelessWidget {
             Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text('Filas por página', style: theme.textTheme.bodySmall),
+                Flexible(
+                  child: Text(
+                    'Filas por página',
+                    style: theme.textTheme.bodySmall,
+                  ),
+                ),
                 const SizedBox(width: 8),
                 DropdownButton<int>(
-                  key: const Key('history_page_size'),
+                  key: Key('${keyPrefix}_page_size'),
                   value: limit,
                   isDense: true,
                   onChanged: isBusy
@@ -70,7 +79,7 @@ class HistoryPaginationBar extends StatelessWidget {
                           if (value != null) onPageSizeChanged(value);
                         },
                   items: [
-                    for (final size in RemoteSessionHistoryRequest.pageSizes)
+                    for (final size in PagedResult.pageSizes)
                       DropdownMenuItem(value: size, child: Text('$size')),
                   ],
                 ),
@@ -81,7 +90,7 @@ class HistoryPaginationBar extends StatelessWidget {
               runSpacing: 8,
               children: [
                 OutlinedButton.icon(
-                  key: const Key('history_previous_page'),
+                  key: Key('${keyPrefix}_previous_page'),
                   style: _compact,
                   onPressed: canGoBack
                       ? () => onPageRequested(result.page - 1)
@@ -90,7 +99,7 @@ class HistoryPaginationBar extends StatelessWidget {
                   label: const Text('ANTERIOR'),
                 ),
                 OutlinedButton.icon(
-                  key: const Key('history_next_page'),
+                  key: Key('${keyPrefix}_next_page'),
                   style: _compact,
                   onPressed: canGoForward
                       ? () => onPageRequested(result.page + 1)
@@ -111,7 +120,4 @@ class HistoryPaginationBar extends StatelessWidget {
     padding: const EdgeInsets.symmetric(horizontal: 14),
     visualDensity: VisualDensity.compact,
   );
-
-  static String _records(int total) =>
-      total == 1 ? '1 asistencia' : '$total asistencias';
 }

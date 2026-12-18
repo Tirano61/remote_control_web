@@ -37,12 +37,34 @@ final class UserSessionSignedIn extends UserSessionEvent {
 /// back to the login page. A `403` must never raise this event — being
 /// authenticated without permission for one action leaves the session valid.
 final class UserSessionInvalidated extends UserSessionEvent {
-  const UserSessionInvalidated({this.notice = kSessionExpiredNotice});
+  const UserSessionInvalidated({
+    this.notice = kSessionExpiredNotice,
+    this.detail,
+  });
 
   final String notice;
 
+  /// What else the login page has to say, whatever the reason turns out to be:
+  /// what happened to the assistance, which only the console knows.
+  final String? detail;
+
   @override
-  List<Object?> get props => [notice];
+  List<Object?> get props => [notice, detail];
+}
+
+/// Another tab of this browser profile changed the stored session, or may have.
+///
+/// All tabs share it. Whether it is still this user's is read locally: a renewed
+/// token changes nothing and costs no request — asking the backend would renew
+/// it again, and two tabs would answer each other for ever.
+final class UserSessionStoreChanged extends UserSessionEvent {
+  const UserSessionStoreChanged({this.detail});
+
+  /// See [UserSessionInvalidated.detail].
+  final String? detail;
+
+  @override
+  List<Object?> get props => [detail];
 }
 
 /// The user pressed "Cerrar sesión".
@@ -50,9 +72,10 @@ final class UserSessionSignOutRequested extends UserSessionEvent {
   const UserSessionSignOutRequested();
 }
 
-/// The console has evidence that the User JWT may have been revoked: the
+/// The console has evidence that the User JWT may have been revoked — the
 /// backend closed the `/technicians` socket on purpose, which is what a
-/// deactivated technician sees (`docs/backend/REALTIME.md`).
+/// deactivated technician sees (`docs/backend/REALTIME.md`) — or that the
+/// account lost a role: an administrative request was answered `403`.
 ///
 /// Evidence, not a verdict: `GET /auth/check-status` decides, and only a
 /// `401` — or an account no longer allowed in the console — ends the session.
@@ -61,10 +84,14 @@ final class UserSessionSignOutRequested extends UserSessionEvent {
 final class UserSessionVerificationRequested extends UserSessionEvent {
   const UserSessionVerificationRequested({
     this.noticeIfRevoked = kSessionExpiredNotice,
+    this.detail,
   });
 
   final String noticeIfRevoked;
 
+  /// See [UserSessionInvalidated.detail].
+  final String? detail;
+
   @override
-  List<Object?> get props => [noticeIfRevoked];
+  List<Object?> get props => [noticeIfRevoked, detail];
 }

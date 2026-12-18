@@ -1,12 +1,12 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:remote_control_web/core/error/failure.dart';
+import 'package:remote_control_web/core/error/operation_outcome.dart';
 import 'package:remote_control_web/core/error/result.dart';
 import 'package:remote_control_web/core/network/api_exception.dart';
 import 'package:remote_control_web/features/device_administration/data/datasources/device_administration_remote_data_source.dart';
 import 'package:remote_control_web/features/device_administration/data/repositories/device_administration_repository_impl.dart';
 import 'package:remote_control_web/features/device_administration/domain/entities/device_field.dart';
 import 'package:remote_control_web/features/device_administration/domain/entities/enrollment_code.dart';
-import 'package:remote_control_web/features/device_administration/domain/services/operation_outcome.dart';
 import 'package:remote_control_web/features/devices/domain/entities/device.dart';
 
 import '../../../support/console_test_doubles.dart';

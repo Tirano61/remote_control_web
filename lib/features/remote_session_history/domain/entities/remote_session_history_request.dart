@@ -1,5 +1,6 @@
 import 'package:equatable/equatable.dart';
 
+import '../../../../core/pagination/paged_result.dart';
 import '../../../remote_session/domain/entities/remote_session_status.dart';
 import '../time/local_calendar.dart';
 
@@ -19,12 +20,10 @@ class RemoteSessionHistoryRequest extends Equatable {
   });
 
   /// Bounds of the contract.
-  static const int minPage = 1;
-  static const int maxPage = 10000;
-  static const int defaultLimit = 20;
-
-  /// Page sizes offered on screen, all within the contract's 1–100.
-  static const List<int> pageSizes = [20, 50, 100];
+  static const int minPage = PagedResult.minPage;
+  static const int maxPage = PagedResult.maxPage;
+  static const int defaultLimit = PagedResult.defaultLimit;
+  static const List<int> pageSizes = PagedResult.pageSizes;
 
   final int page;
   final int limit;

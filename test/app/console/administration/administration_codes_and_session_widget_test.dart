@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:remote_control_web/core/error/failure.dart';
 import 'package:remote_control_web/features/auth/presentation/pages/login_page.dart';
 import 'package:remote_control_web/features/device_administration/domain/entities/device_field.dart';
+import 'package:remote_control_web/features/devices/domain/entities/device.dart';
 
 import '../../../support/administration_console_harness.dart';
 import '../../../support/console_test_doubles.dart';
@@ -141,7 +142,9 @@ void main() {
       expect(console.administration.codesIssuedFor, isEmpty);
     });
 
-    testWidgets('a device disabled meanwhile', (tester) async {
+    testWidgets('a device disabled meanwhile takes the code with it, for good', (
+      tester,
+    ) async {
       await console.open(tester);
       await console.choose(tester, 'enrollmentCode', id: deviceB);
       await console.tap(tester, 'enrollment_code_issue');
@@ -155,6 +158,101 @@ void main() {
       await console.settle(tester);
 
       expect(byKey('enrollment_code_device_disabled'), findsOneWidget);
+      expect(anyCode(), findsNothing);
+
+      // Enabled again, the old code does not come back: the backend refuses it.
+      console.devices.devices = [
+        console.devices.devices.first,
+        buildDevice(id: deviceB, isOnline: false),
+      ];
+      console.realtime.emitDevicePresenceUpdated(deviceB);
+      await console.settle(tester);
+      expect(anyCode(), findsNothing);
+      expect(byKey('enrollment_code_device_disabled'), findsOneWidget);
+
+      console.administration.code = '135790';
+      await console.tap(tester, 'enrollment_code_issue');
+      expect(find.text('135 790'), findsOneWidget);
+    });
+
+    testWidgets('a list older than the code does not take it away', (
+      tester,
+    ) async {
+      final active = buildDevice(id: deviceB, isOnline: false);
+      List<Device> listing(Device device) => [
+        console.devices.devices.first,
+        device,
+      ];
+      await console.open(tester);
+      await console.choose(tester, 'enrollmentCode', id: deviceB);
+      await console.tap(tester, 'enrollment_code_issue');
+      console.devices.devices = listing(
+        buildDevice(id: deviceB, isActive: false, isOnline: false),
+      );
+      console.realtime.emitDevicePresenceUpdated(deviceB);
+      await console.settle(tester);
+      expect(byKey('enrollment_code_device_disabled'), findsOneWidget);
+
+      // Somebody else enabled it, and nobody announced it: here it still looks
+      // disabled when the new code is issued, and when the next read starts.
+      console.devices.devices = listing(active);
+      console.administration.code = '135790';
+      await console.tap(tester, 'enrollment_code_issue');
+      console.realtime.emitDevicePresenceUpdated(deviceId);
+      await console.settle(tester);
+
+      expect(find.text('135 790'), findsOneWidget);
+    });
+
+    testWidgets('a device disabled while its code was being issued', (
+      tester,
+    ) async {
+      final gate = Completer<void>();
+      console.administration.gate = gate.future;
+      await console.open(tester);
+      await console.choose(tester, 'enrollmentCode', id: deviceB);
+      await console.tap(tester, 'enrollment_code_issue');
+
+      console.devices.devices = [
+        console.devices.devices.first,
+        buildDevice(id: deviceB, isActive: false, isOnline: false),
+      ];
+      console.realtime.emitDevicePresenceUpdated(deviceB);
+      await console.settle(tester);
+      gate.complete();
+      await console.settle(tester);
+
+      expect(anyCode(), findsNothing);
+      expect(byKey('enrollment_code_device_disabled'), findsOneWidget);
+    });
+
+    testWidgets('a code on screen is not promised to work', (tester) async {
+      await console.open(tester);
+      await console.choose(tester, 'enrollmentCode', id: deviceB);
+      await console.tap(tester, 'enrollment_code_issue');
+
+      expect(
+        find.textContaining('Puede dejar de servir antes de vencer'),
+        findsOneWidget,
+      );
+      expect(
+        find.textContaining('Lo que haga otro administrador'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('disabling and enabling say what happens to the codes', (
+      tester,
+    ) async {
+      await console.open(tester);
+      await console.choose(tester, 'setEnabled');
+      expect(
+        find.textContaining('dejan de servir para siempre'),
+        findsOneWidget,
+      );
+      await console.tap(tester, 'device_access_confirm');
+      await console.choose(tester, 'setEnabled');
+      expect(find.textContaining('no vuelven a servir'), findsOneWidget);
     });
 
     for (final (failure, text) in const [

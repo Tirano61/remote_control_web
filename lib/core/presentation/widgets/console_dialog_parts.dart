@@ -1,13 +1,11 @@
 import 'package:flutter/material.dart';
 
-import '../../../devices/domain/entities/device.dart';
-
-/// Frame of the administrative dialogs.
+/// Frame of the dialogs of the console that ask for something.
 ///
 /// The content scrolls when the window is short, the buttons stack when it is
 /// narrow, and nothing overflows down to 320 px.
-class AdministrationDialogFrame extends StatelessWidget {
-  const AdministrationDialogFrame({
+class ConsoleDialogFrame extends StatelessWidget {
+  const ConsoleDialogFrame({
     required this.title,
     required this.children,
     required this.actions,
@@ -43,37 +41,6 @@ class AdministrationDialogFrame extends StatelessWidget {
       ),
       actionsOverflowButtonSpacing: 8,
       actions: actions,
-    );
-  }
-}
-
-/// Which device the dialog is about: name and public id, never editable.
-class DialogDeviceIdentity extends StatelessWidget {
-  const DialogDeviceIdentity({required this.device, super.key});
-
-  final Device device;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final hasName = device.name?.trim().isNotEmpty == true;
-    return Text.rich(
-      TextSpan(
-        children: [
-          if (hasName)
-            TextSpan(
-              text: '${device.name!.trim()} · ',
-              style: const TextStyle(fontWeight: FontWeight.w700),
-            ),
-          TextSpan(
-            text: device.publicId,
-            style: const TextStyle(
-              fontFeatures: [FontFeature.tabularFigures()],
-            ),
-          ),
-        ],
-      ),
-      style: theme.textTheme.titleMedium,
     );
   }
 }
@@ -184,9 +151,9 @@ class ConsequenceList extends StatelessWidget {
   );
 }
 
-/// The technician's own live assistance is about to be affected.
-class OwnAssistanceWarning extends StatelessWidget {
-  const OwnAssistanceWarning({required this.message, super.key});
+/// What the user should know before going on, over everything else.
+class DialogWarning extends StatelessWidget {
+  const DialogWarning({required this.message, super.key});
 
   final String message;
 

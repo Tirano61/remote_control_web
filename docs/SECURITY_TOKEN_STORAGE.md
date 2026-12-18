@@ -1,23 +1,30 @@
 # User JWT persistence on Flutter Web — security decision
 
 Stage: Prompt 1 (technician/admin authentication), extended in Prompt 3
-(Socket.IO `/technicians`).
+(Socket.IO `/technicians`) and in Prompt 40 (several tabs, several accounts).
 
 ## What is persisted
 
 Only the **User JWT** returned by `POST /auth/login` and renewed by
-`GET /auth/check-status`.
+`GET /auth/check-status`, and the **id of its user**, in one value:
 
 ```text
-key    remote_control_web.user_token
-value  <user jwt>
+key    remote_control_web.user_session
+value  { "token": "<user jwt>", "userId": "<user uuid>" }
 ```
+
+The id comes from the answer of the backend; nothing is read out of the JWT. It is an
+identifier, not a credential: it tells a tab whether the stored session is its own.
+
+Up to Prompt 39 the key was `remote_control_web.user_token`, with the token alone. It is
+read once, so that updating the console signs nobody out, and removed with the first
+save.
 
 Never persisted:
 
 ```text
 password
-user profile (id, email, fullName, roles, isActive)
+user profile (email, fullName, roles, isActive)
 Device JWT
 ```
 
@@ -62,6 +69,28 @@ Nothing else is persisted for realtime. `remoteSessionId`, the joined state and
 the socket state are **not** written to browser storage: after a page reload the
 console rebuilds them from `GET /remote-sessions/current`.
 
+## One token, many tabs
+
+`localStorage` belongs to the browser profile. Before Prompt 40 a tab did not notice
+that another one had signed in with a different account: it went on showing an
+administrator's console while its requests carried the technician's token.
+
+`AuthRepositoryImpl` knows, in memory, whose session its tab shows, and it is the only
+one that hands the token to the other features (`UserTokenProvider`):
+
+| Rule | Why |
+|---|---|
+| The token is only handed out while the stored one is this tab's user's | An operation started as one person never goes out as another. A FINALIZAR still pending would otherwise be answered `404` — "not yours" — and read as already closed |
+| A change made by another tab is heard through the browser's `storage` event, and looked for when the tab comes back to the front. Nothing is polled | A frozen tab gets no events |
+| Same user, another token: nothing happens, and nothing is asked | Asking would renew it again, and two tabs would answer each other for ever |
+| Signed out, or another user: this tab's session ends at once, without asking | Nothing of the previous identity may stay on screen. A tab in the background is redrawn too, although the browser gives it no frames |
+| Ending a session drops **the token that was refused**, or this user's on SALIR; never another one | `RejectedTokenReporter` says which token each `401` was about. A late answer cannot end a newer session |
+| A sign-in without access to the console stores nothing | It would end the session of the other tab for an account that cannot even enter |
+
+SALIR signs the person out of every tab of the profile. Using two accounts at the same
+time takes two browser profiles:
+[USER_ADMINISTRATION.md](USER_ADMINISTRATION.md#using-two-accounts-at-once).
+
 ## The trade-off
 
 `localStorage` is readable by **any JavaScript running on the origin**. A
@@ -100,5 +129,6 @@ Accepted, with the following mitigations already in place:
 ```text
 strict Content-Security-Policy in web/index.html
 HttpOnly cookie authentication (requires a backend contract change)
-server-side token revocation (does not exist in the contract today)
+changing a password (does not exist in the contract). Deactivating an account does
+  revoke its tokens, at once
 ```

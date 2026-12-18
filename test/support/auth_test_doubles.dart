@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:remote_control_web/core/network/api_exception.dart';
 import 'package:remote_control_web/features/auth/data/datasources/auth_remote_data_source.dart';
 import 'package:remote_control_web/features/auth/domain/entities/authenticated_user.dart';
@@ -6,25 +8,60 @@ import 'package:remote_control_web/features/auth/domain/entities/user_session.da
 import 'package:remote_control_web/features/auth/domain/storage/user_token_storage.dart';
 
 /// In-memory [UserTokenStorage], standing in for browser storage.
+///
+/// What another tab of the same browser profile does to it is written with
+/// [signInFromAnotherTab] and [signOutFromAnotherTab].
 class InMemoryUserTokenStorage implements UserTokenStorage {
-  InMemoryUserTokenStorage([this.token]);
+  InMemoryUserTokenStorage([String? token]) {
+    this.token = token;
+  }
 
-  String? token;
+  StoredUserToken? stored;
   int saveCount = 0;
   int clearCount = 0;
 
-  @override
-  Future<String?> read() async => token;
+  final StreamController<void> _changes = StreamController<void>.broadcast(
+    sync: true,
+  );
+
+  /// The token alone. Written like this it stays with the owner it had: the same
+  /// session, with another token.
+  String? get token => stored?.token;
+
+  set token(String? value) => stored = value == null
+      ? null
+      : StoredUserToken(token: value, userId: stored?.userId);
+
+  /// Another tab of the same browser profile signed in as [session]'s user, or
+  /// renewed its token.
+  void signInFromAnotherTab(UserSession session) {
+    stored = StoredUserToken(token: session.token, userId: session.user.id);
+    announceChange();
+  }
+
+  void signOutFromAnotherTab() {
+    stored = null;
+    announceChange();
+  }
+
+  /// The `storage` event of the browser.
+  void announceChange() => _changes.add(null);
 
   @override
-  Future<void> save(String value) async {
-    token = value;
+  Stream<void> get externalChanges => _changes.stream;
+
+  @override
+  Future<StoredUserToken?> read() async => stored;
+
+  @override
+  Future<void> save(StoredUserToken value) async {
+    stored = value;
     saveCount++;
   }
 
   @override
   Future<void> clear() async {
-    token = null;
+    stored = null;
     clearCount++;
   }
 }
