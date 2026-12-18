@@ -128,7 +128,9 @@ changed (`OwnSessionChangeTracker`), and re-reads
 Signing out, a `401`, a revocation, and now **another tab** of the same browser profile
 signing out or signing in with another account, all end the assistance for this
 console in the same way: the socket is closed, the peer connection and its data channel
-are released, and nothing about it is sent. The login page says what happened to it.
+are released, and nothing about it is sent. The login page says what happened to it —
+except when the first sign of the end is the `401` of an ordinary read (the list of
+devices, the queue): that one only says that the session is no longer valid.
 
 It is not closed on the backend in the name of the new user, nor taken over by them:
 the tab has no token of its own any more, and it does not use anybody else's. The
