@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
-import '../../../../core/error/failure.dart';
 import '../../../../core/presentation/widgets/console_feedback.dart';
 import '../../../../core/presentation/widgets/copy_value_button.dart';
 import '../../../auth/presentation/widgets/session_dialog.dart';
@@ -99,8 +98,8 @@ class _DeviceFormDialogState extends State<DeviceFormDialog> {
   Widget build(BuildContext context) {
     return BlocConsumer<DeviceChangeCubit, DeviceChangeState>(
       listener: (context, state) {
-        if (state case DeviceChangeFailed(failure: AuthFailure())) {
-          endRejectedSession(context);
+        if (state case DeviceChangeFailed(:final failure)) {
+          handleSessionFailure(context, failure);
         }
         if (state case DeviceChangeSaved(:final device) when _isEdit) {
           Navigator.of(context).pop(DeviceFormSaved(device));

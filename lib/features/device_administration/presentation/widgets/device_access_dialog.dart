@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
-import '../../../../core/error/failure.dart';
 import '../../../../core/presentation/widgets/console_feedback.dart';
 import '../../../auth/presentation/widgets/session_dialog.dart';
 import '../../../devices/domain/entities/device.dart';
@@ -52,8 +51,8 @@ class DeviceAccessDialog extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     return BlocConsumer<DeviceChangeCubit, DeviceChangeState>(
       listener: (context, state) {
-        if (state case DeviceChangeFailed(failure: AuthFailure())) {
-          endRejectedSession(context);
+        if (state case DeviceChangeFailed(:final failure)) {
+          handleSessionFailure(context, failure);
         }
         if (state case DeviceChangeSaved(:final device)) {
           Navigator.of(context).pop(device);

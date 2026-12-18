@@ -1,43 +1,49 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../../../../core/error/failure.dart';
 import '../bloc/user_session/user_session_bloc.dart';
 
-/// A dialog that belongs to the signed-in user, and goes away with the session.
+/// A dialog that belongs to the signed-in user. Every dialog of the console is
+/// opened through here.
 ///
-/// `showDialog` puts its route on the navigator of the application, above
-/// whatever page is there: on its own it would stay on screen over the login
-/// page after a sign out, a `401` or a revocation, with whatever it was showing.
-/// This one removes itself at that moment, and its future completes with `null`
-/// as if it had been closed.
+/// The application removes it when the session ends, and its future completes
+/// with `null` as if it had been closed. What this adds are the two moments that
+/// leaves open: a dialog asked for when the session is already over never opens,
+/// and one that was fading out stops showing what it showed.
 ///
-/// [barrierDismissible] is `false` by default: these dialogs hold something a
-/// stray click would lose.
+/// [barrierDismissible] is `false` by default: most of these dialogs hold
+/// something a stray click would lose.
 Future<T?> showSessionDialog<T>(
   BuildContext context, {
   required WidgetBuilder builder,
   bool barrierDismissible = false,
-}) => showDialog<T>(
-  context: context,
-  barrierDismissible: barrierDismissible,
-  builder: (context) {
-    final route = ModalRoute.of(context);
-    return BlocConsumer<UserSessionBloc, UserSessionState>(
-      listenWhen: (_, current) => current is! UserSessionAuthenticated,
-      listener: (context, _) {
-        if (route != null && route.isActive) {
-          Navigator.of(context).removeRoute(route);
-        }
-      },
-      // Nothing of the session is painted, not even in the frame in between.
-      builder: (context, state) => state is UserSessionAuthenticated
-          ? builder(context)
-          : const SizedBox.shrink(),
-    );
-  },
-);
+}) {
+  final session = context.read<UserSessionBloc>().state;
+  if (session is! UserSessionAuthenticated) return Future<T?>.value();
+  return showDialog<T>(
+    context: context,
+    barrierDismissible: barrierDismissible,
+    builder: (context) => BlocBuilder<UserSessionBloc, UserSessionState>(
+      builder: (context, state) => leavesSessionBehind(session, state)
+          ? const SizedBox.shrink()
+          : builder(context),
+    ),
+  );
+}
 
-/// Ends the session when an operation of a dialog is answered `401`, the way
-/// every list of the console does.
-void endRejectedSession(BuildContext context) =>
-    context.read<UserSessionBloc>().add(const UserSessionInvalidated());
+/// What a failed operation may say about the session itself.
+///
+/// * `401`: it is over, the way every list of the console ends it.
+/// * `403`: it is not — but an account that lost a role looks like this, so the
+///   backend is asked who the user is now. If nothing changed, nothing happens.
+void handleSessionFailure(BuildContext context, Failure? failure) {
+  final session = context.read<UserSessionBloc>();
+  switch (failure) {
+    case AuthFailure():
+      session.add(const UserSessionInvalidated());
+    case ForbiddenFailure():
+      session.add(const UserSessionVerificationRequested());
+    default:
+  }
+}

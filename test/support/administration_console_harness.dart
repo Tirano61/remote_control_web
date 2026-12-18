@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:remote_control_web/app/composition_root.dart';
 import 'package:remote_control_web/app/remote_control_app.dart';
 import 'package:remote_control_web/core/config/app_config.dart';
+import 'package:remote_control_web/core/error/failure.dart';
 import 'package:remote_control_web/features/auth/data/repositories/auth_repository_impl.dart';
 import 'package:remote_control_web/features/auth/domain/entities/user_role.dart';
 import 'package:remote_control_web/features/auth/domain/entities/user_session.dart';
@@ -82,6 +83,8 @@ class AdministrationConsole {
       ),
     ];
   late final FakeDeviceAdministrationRepository administration;
+  final FakeRemoteSessionHistoryRepository history =
+      FakeRemoteSessionHistoryRepository();
   final FakeSupportRequestRepository supportRequests =
       FakeSupportRequestRepository();
   final FakeRemoteSessionRepository remoteSessions =
@@ -125,7 +128,7 @@ class AdministrationConsole {
           deviceAdministrationRepository: administration,
           supportRequestRepository: supportRequests,
           remoteSessionRepository: remoteSessions,
-          remoteSessionHistoryRepository: FakeRemoteSessionHistoryRepository(),
+          remoteSessionHistoryRepository: history,
           pendingRemoteSessionCloseStore:
               InMemoryPendingRemoteSessionCloseStore(),
           technicianRealtimeClient: realtime,
@@ -172,6 +175,13 @@ class AdministrationConsole {
   Future<void> type(WidgetTester tester, DeviceField field, String text) async {
     await tester.enterText(byKey('device_form_${field.name}'), text);
     await tester.pump();
+  }
+
+  /// Another request of the console is answered `401`: expired, or revoked.
+  Future<void> rejectSession(WidgetTester tester) async {
+    devices.failure = const AuthFailure();
+    realtime.emitDevicePresenceUpdated(deviceB);
+    await settle(tester);
   }
 
   /// A live assistance of this user on [deviceId], as `GET

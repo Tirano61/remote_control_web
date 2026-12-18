@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
-import '../../../../core/error/failure.dart';
 import '../../../../core/presentation/format/elapsed_label.dart';
 import '../../../../core/presentation/widgets/console_feedback.dart';
 import '../../../../core/presentation/widgets/copy_value_button.dart';
@@ -39,8 +38,8 @@ class EnrollmentCodeDialog extends StatelessWidget {
     return BlocConsumer<EnrollmentCodeCubit, EnrollmentCodeState>(
       listenWhen: (_, current) => current is EnrollmentCodeFailed,
       listener: (context, state) {
-        if (state case EnrollmentCodeFailed(failure: AuthFailure())) {
-          endRejectedSession(context);
+        if (state case EnrollmentCodeFailed(:final failure)) {
+          handleSessionFailure(context, failure);
         }
       },
       builder: (context, state) {
