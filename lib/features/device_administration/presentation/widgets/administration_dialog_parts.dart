@@ -109,35 +109,44 @@ class DialogValueBox extends StatelessWidget {
       child: Row(
         children: [
           Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  label,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: isProminent
-                        ? scheme.onPrimaryContainer
-                        : scheme.onSurfaceVariant,
+            // On the web a selectable text reaches assistive technology as a
+            // disabled field with no name nor value: it is said here instead.
+            child: Semantics(
+              container: true,
+              excludeSemantics: true,
+              label: '$label: $value',
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    label,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: isProminent
+                          ? scheme.onPrimaryContainer
+                          : scheme.onSurfaceVariant,
+                    ),
                   ),
-                ),
-                SelectableText(
-                  value,
-                  key: valueKey,
-                  maxLines: 1,
-                  style:
-                      (isProminent
-                              ? theme.textTheme.headlineMedium
-                              : theme.textTheme.titleLarge)
-                          ?.copyWith(
-                            fontWeight: FontWeight.w700,
-                            letterSpacing: 1.2,
-                            color: isProminent
-                                ? scheme.onPrimaryContainer
-                                : null,
-                            fontFeatures: const [FontFeature.tabularFigures()],
-                          ),
-                ),
-              ],
+                  SelectableText(
+                    value,
+                    key: valueKey,
+                    maxLines: 1,
+                    style:
+                        (isProminent
+                                ? theme.textTheme.headlineMedium
+                                : theme.textTheme.titleLarge)
+                            ?.copyWith(
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: 1.2,
+                              color: isProminent
+                                  ? scheme.onPrimaryContainer
+                                  : null,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
+                            ),
+                  ),
+                ],
+              ),
             ),
           ),
           copy,

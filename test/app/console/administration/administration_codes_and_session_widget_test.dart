@@ -63,6 +63,15 @@ void main() {
         find.textContaining('Abre la aplicación Asistencia remota'),
         findsOneWidget,
       );
+      // Said to a screen reader too: a selectable text alone is not.
+      expect(
+        find.bySemanticsLabel('Código de activación: 482 719'),
+        findsOneWidget,
+      );
+      expect(
+        find.bySemanticsLabel('Identificador del dispositivo: 384-729-142'),
+        findsOneWidget,
+      );
 
       await console.tap(tester, 'enrollment_code_copy_value');
       expect(find.text('COPIADO'), findsOneWidget);
