@@ -14,18 +14,17 @@ import 'api_exception.dart';
 /// before leaving this class.
 class DioApiClient implements ApiClient {
   DioApiClient({required AppConfig config, Dio? dio})
-    : _dio =
-          (dio ?? Dio())
-            ..options.baseUrl = config.normalizedBackendBaseUrl
-            ..options.connectTimeout = config.connectTimeout
-            ..options.receiveTimeout = config.receiveTimeout
-            ..options.sendTimeout = config.sendTimeout
-            ..options.responseType = ResponseType.json
-            ..options.contentType = Headers.jsonContentType
-            // Non 2xx statuses are turned into DioException and mapped below,
-            // so callers get a typed ApiException instead of a raw response.
-            ..options.validateStatus = ((status) =>
-                status != null && status >= 200 && status < 300);
+    : _dio = (dio ?? Dio())
+        ..options.baseUrl = config.normalizedBackendBaseUrl
+        ..options.connectTimeout = config.connectTimeout
+        ..options.receiveTimeout = config.receiveTimeout
+        ..options.sendTimeout = config.sendTimeout
+        ..options.responseType = ResponseType.json
+        ..options.contentType = Headers.jsonContentType
+        // Non 2xx statuses are turned into DioException and mapped below,
+        // so callers get a typed ApiException instead of a raw response.
+        ..options.validateStatus = ((status) =>
+            status != null && status >= 200 && status < 300);
 
   final Dio _dio;
 
@@ -107,7 +106,9 @@ class DioApiClient implements ApiClient {
     return entries.isEmpty ? null : entries;
   }
 
-  Future<ApiResponse> _send(Future<Response<dynamic>> Function() request) async {
+  Future<ApiResponse> _send(
+    Future<Response<dynamic>> Function() request,
+  ) async {
     try {
       final response = await request();
       return ApiResponse(
@@ -129,11 +130,13 @@ class DioApiClient implements ApiClient {
 
   List<Map<String, dynamic>> _asJsonArray(dynamic data) {
     if (data is! List) throw const MalformedResponseApiException();
-    return data.map((element) {
-      if (element is Map<String, dynamic>) return element;
-      if (element is Map) return Map<String, dynamic>.from(element);
-      throw const MalformedResponseApiException();
-    }).toList(growable: false);
+    return data
+        .map((element) {
+          if (element is Map<String, dynamic>) return element;
+          if (element is Map) return Map<String, dynamic>.from(element);
+          throw const MalformedResponseApiException();
+        })
+        .toList(growable: false);
   }
 
   /// The two documented fields of a `429`, when both are there and make sense.

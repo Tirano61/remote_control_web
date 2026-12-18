@@ -58,13 +58,13 @@ void main() {
             tokenStorage: storage,
           ),
           deviceRepository: devices,
-          deviceAdministrationRepository:
-              FakeDeviceAdministrationRepository(),
+          deviceAdministrationRepository: FakeDeviceAdministrationRepository(),
           userAdministrationRepository: FakeUserAdministrationRepository(),
           supportRequestRepository: supportRequests,
           remoteSessionRepository: remoteSessions,
           remoteSessionHistoryRepository: FakeRemoteSessionHistoryRepository(),
-          pendingRemoteSessionCloseStore: InMemoryPendingRemoteSessionCloseStore(),
+          pendingRemoteSessionCloseStore:
+              InMemoryPendingRemoteSessionCloseStore(),
           technicianRealtimeClient: realtime,
           technicianSignalingClient: TechnicianSignalingClientImpl(
             transport: realtime,
@@ -169,7 +169,10 @@ void main() {
         findsOneWidget,
       );
       expect(inTile(find.text('132-491-092')), findsOneWidget);
-      expect(inTile(find.text('SKY SKY_PAD10MAX · Android 14')), findsOneWidget);
+      expect(
+        inTile(find.text('SKY SKY_PAD10MAX · Android 14')),
+        findsOneWidget,
+      );
     });
 
     testWidgets('online and offline are shown as sent by the backend', (
@@ -456,37 +459,38 @@ void main() {
       technician: technicianId,
     );
 
-    testWidgets('the tablet accepts and INICIAR ASISTENCIA appears without F5', (
-      tester,
-    ) async {
-      supportRequests
-        ..requests = [assigned]
-        ..requestsAfterFirstLoad = [
-          buildSupportRequest(
-            status: SupportRequestStatus.accepted,
-            technician: technicianId,
-          ),
-        ];
-      await pumpConsole(tester);
-      expect(
-        find.text('Estado: Esperando autorización del usuario'),
-        findsOneWidget,
-      );
-      expect(find.text('INICIAR ASISTENCIA'), findsNothing);
+    testWidgets(
+      'the tablet accepts and INICIAR ASISTENCIA appears without F5',
+      (tester) async {
+        supportRequests
+          ..requests = [assigned]
+          ..requestsAfterFirstLoad = [
+            buildSupportRequest(
+              status: SupportRequestStatus.accepted,
+              technician: technicianId,
+            ),
+          ];
+        await pumpConsole(tester);
+        expect(
+          find.text('Estado: Esperando autorización del usuario'),
+          findsOneWidget,
+        );
+        expect(find.text('INICIAR ASISTENCIA'), findsNothing);
 
-      // The backend committed ACCEPTED and told the assigned technician.
-      realtime.emitSupportRequestUpdated(requestId);
-      await tester.pumpAndSettle();
+        // The backend committed ACCEPTED and told the assigned technician.
+        realtime.emitSupportRequestUpdated(requestId);
+        await tester.pumpAndSettle();
 
-      expect(supportRequests.loadCount, 2);
-      expect(
-        find.text('Estado: Usuario autorizó la asistencia'),
-        findsOneWidget,
-      );
-      expect(find.text('INICIAR ASISTENCIA'), findsOneWidget);
-      // Nothing was started on the technician's behalf.
-      expect(remoteSessions.createdSupportRequestIds, isEmpty);
-    });
+        expect(supportRequests.loadCount, 2);
+        expect(
+          find.text('Estado: Usuario autorizó la asistencia'),
+          findsOneWidget,
+        );
+        expect(find.text('INICIAR ASISTENCIA'), findsOneWidget);
+        // Nothing was started on the technician's behalf.
+        expect(remoteSessions.createdSupportRequestIds, isEmpty);
+      },
+    );
 
     testWidgets('the tablet rejects and the request moves to the history', (
       tester,
@@ -632,7 +636,10 @@ void main() {
         find.byKey(const ValueKey('assign_button_$requestId')),
         findsOneWidget,
       );
-      expect(find.text('No hay solicitudes esperando un técnico.'), findsNothing);
+      expect(
+        find.text('No hay solicitudes esperando un técnico.'),
+        findsNothing,
+      );
     });
 
     testWidgets('a request taken by another technician stops being available', (
@@ -826,7 +833,10 @@ void main() {
 
       final texts = tester
           .widgetList<Text>(find.byType(Text))
-          .map((widget) => '${widget.data ?? ''}${widget.textSpan?.toPlainText() ?? ''}')
+          .map(
+            (widget) =>
+                '${widget.data ?? ''}${widget.textSpan?.toPlainText() ?? ''}',
+          )
           .join('\n');
       expect(texts, isNot(contains('tecnico-jwt')));
       expect(texts, isNot(contains('Bearer')));

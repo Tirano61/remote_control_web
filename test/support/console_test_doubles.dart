@@ -191,7 +191,9 @@ class FakeSupportRequestRepository implements SupportRequestRepository {
     if (failure != null) return Failed(failure);
     if (status == null) return Success(source);
     return Success(
-      source.where((request) => request.status == status).toList(growable: false),
+      source
+          .where((request) => request.status == status)
+          .toList(growable: false),
     );
   }
 
@@ -281,6 +283,7 @@ SupportDevice buildSupportDevice({
 
 SupportRequest buildSupportRequest({
   String id = requestId,
+
   /// Device the request belongs to; its `device` block follows unless
   /// [device] is given.
   String onDevice = deviceId,
@@ -303,7 +306,8 @@ SupportRequest buildSupportRequest({
     technician: technician == null
         ? null
         : SupportTechnician(id: technician, name: 'Ana Torres'),
-    device: device ?? buildSupportDevice(id: onDevice, isOnline: isDeviceOnline),
+    device:
+        device ?? buildSupportDevice(id: onDevice, isOnline: isDeviceOnline),
     assignedAt: assignedAt,
     respondedAt: respondedAt,
     closedAt: closedAt,

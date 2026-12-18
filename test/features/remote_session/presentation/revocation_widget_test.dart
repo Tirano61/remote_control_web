@@ -62,8 +62,7 @@ void main() {
             tokenStorage: storage,
           ),
           deviceRepository: FakeDeviceRepository(),
-          deviceAdministrationRepository:
-              FakeDeviceAdministrationRepository(),
+          deviceAdministrationRepository: FakeDeviceAdministrationRepository(),
           userAdministrationRepository: FakeUserAdministrationRepository(),
           supportRequestRepository: FakeSupportRequestRepository(),
           remoteSessionRepository: remoteSessions,
@@ -111,8 +110,10 @@ void main() {
     expect(find.text(kRemoteSessionFinishedNotice), findsNothing);
     final endedAt = DateTime.utc(2026, 3, 11, 9, 38, 5);
     expect(
-      find.text('Finalizada por el sistema a las '
-          '${timeOfDayWithSeconds(endedAt)}.'),
+      find.text(
+        'Finalizada por el sistema a las '
+        '${timeOfDayWithSeconds(endedAt)}.',
+      ),
       findsOneWidget,
     );
 
