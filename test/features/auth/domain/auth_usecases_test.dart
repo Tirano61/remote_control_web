@@ -51,7 +51,7 @@ void main() {
     });
 
     test(
-      'refuses a user without admin/tecnico and removes the stored token',
+      'refuses a user without admin/tecnico and never stores the token',
       () async {
         remote.loginResponse = plainUserSession;
 
@@ -64,9 +64,22 @@ void main() {
         expect(failure, isA<ForbiddenFailure>());
         expect(failure.message, kTechnicianConsoleAccessDeniedMessage);
         expect(storage.token, isNull);
-        expect(storage.clearCount, 1);
+        expect(storage.saveCount, 0);
       },
     );
+
+    test('sends the email the way the backend stores it', () async {
+      remote.loginResponse = adminSession;
+
+      await LogIn(repository: repository)(
+        email: '  Admin@Google.COM ',
+        password: ' Abc12345 ',
+      );
+
+      expect(remote.loginCalls.single.email, 'admin@google.com');
+      // A password is never touched: the spaces may be part of it.
+      expect(remote.loginCalls.single.password, ' Abc12345 ');
+    });
 
     test('rejects an invalid email locally, without calling the backend', () async {
       final result = await LogIn(repository: repository)(

@@ -2,12 +2,11 @@ import '../core/auth/user_token_provider.dart';
 import '../core/config/app_config.dart';
 import '../core/network/api_client.dart';
 import '../core/network/dio_api_client.dart';
+import '../core/network/rejected_token_reporter.dart';
 import '../features/auth/data/datasources/auth_remote_data_source.dart';
 import '../features/auth/data/repositories/auth_repository_impl.dart';
 import '../features/auth/data/storage/browser_user_token_storage.dart';
-import '../features/auth/data/storage/stored_user_token_provider.dart';
 import '../features/auth/domain/repositories/auth_repository.dart';
-import '../features/auth/domain/storage/user_token_storage.dart';
 import '../features/auth/domain/usecases/log_in.dart';
 import '../features/auth/domain/usecases/log_out.dart';
 import '../features/auth/domain/usecases/restore_session.dart';
@@ -106,11 +105,16 @@ class AppDependencies {
   /// checked (see `resolveBuildConfiguration`), and there is no other place a
   /// backend URL could come from.
   factory AppDependencies.production({required AppConfig config}) {
-    final ApiClient apiClient = DioApiClient(config: config);
-    final UserTokenStorage tokenStorage = BrowserUserTokenStorage();
-    final UserTokenProvider tokenProvider = StoredUserTokenProvider(
-      storage: tokenStorage,
+    late final AuthRepositoryImpl authRepository;
+    final ApiClient apiClient = RejectedTokenReporter(
+      client: DioApiClient(config: config),
+      onTokenRejected: (token) => authRepository.tokenRejected(token),
     );
+    authRepository = AuthRepositoryImpl(
+      remoteDataSource: AuthRemoteDataSourceImpl(apiClient: apiClient),
+      tokenStorage: BrowserUserTokenStorage(),
+    );
+    final UserTokenProvider tokenProvider = authRepository;
 
     // The single Socket.IO connection of the application. It is built once and
     // handed out under two ports — realtime and signaling — so that domain
@@ -126,10 +130,7 @@ class AppDependencies {
 
     return AppDependencies(
       config: config,
-      authRepository: AuthRepositoryImpl(
-        remoteDataSource: AuthRemoteDataSourceImpl(apiClient: apiClient),
-        tokenStorage: tokenStorage,
-      ),
+      authRepository: authRepository,
       technicianRealtimeClient: realtimeClient,
       technicianSignalingClient: TechnicianSignalingClientImpl(
         transport: realtimeClient,
@@ -459,5 +460,6 @@ class AppDependencies {
     webRtcSessionBloc: webRtcSessionBloc,
     realtimeClient: technicianRealtimeClient,
     signalingClient: technicianSignalingClient,
+    storedSessionChanges: authRepository.storedSessionChanges,
   );
 }

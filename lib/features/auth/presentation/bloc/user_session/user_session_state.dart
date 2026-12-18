@@ -45,6 +45,17 @@ final class UserSessionAuthenticated extends UserSessionState {
   String toString() => 'UserSessionAuthenticated(user: ${session.user.email})';
 }
 
+/// Whether what [previous] had on screen must not outlive it: the session ended,
+/// is somebody else's, or lost a role it was shown with.
+///
+/// A renewed token, or a role that was added, is the same session.
+bool leavesSessionBehind(UserSessionState previous, UserSessionState current) {
+  if (previous is! UserSessionAuthenticated) return false;
+  if (current is! UserSessionAuthenticated) return true;
+  return current.user.id != previous.user.id ||
+      !previous.user.roles.every(current.user.roles.contains);
+}
+
 /// The stored token could not be validated because the backend was not
 /// reachable. The token is kept and the user may retry.
 final class UserSessionConnectionError extends UserSessionState {
