@@ -36,6 +36,13 @@ class EnrollmentCodeDialog extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return BlocListener<DevicesBloc, DevicesState>(
+      // Only what a read just answered. A reload that starts emits again the list
+      // there was, which may be older than the code: the device was enabled by
+      // somebody else since, or the backend would not have issued it.
+      listenWhen: (previous, current) =>
+          current is DevicesLoaded &&
+          !(previous is DevicesLoaded &&
+              identical(previous.devices, current.devices)),
       listener: (context, state) {
         final isDisabled =
             state is DevicesLoaded &&
