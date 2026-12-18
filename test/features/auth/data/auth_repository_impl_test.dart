@@ -22,22 +22,25 @@ void main() {
   });
 
   group('logIn', () {
-    test('stores nothing by itself: keepSession does, with its owner', () async {
-      remote.loginResponse = adminSession;
+    test(
+      'stores nothing by itself: keepSession does, with its owner',
+      () async {
+        remote.loginResponse = adminSession;
 
-      final result = await repository.logIn(
-        email: 'admin@google.com',
-        password: 'Abc12345',
-      );
+        final result = await repository.logIn(
+          email: 'admin@google.com',
+          password: 'Abc12345',
+        );
 
-      expect(result, isA<Success<UserSession>>());
-      expect(remote.loginCalls.single.email, 'admin@google.com');
-      expect(storage.stored, isNull);
+        expect(result, isA<Success<UserSession>>());
+        expect(remote.loginCalls.single.email, 'admin@google.com');
+        expect(storage.stored, isNull);
 
-      await repository.keepSession(adminSession);
-      expect(storage.token, 'admin-jwt');
-      expect(storage.stored!.userId, adminSession.user.id);
-    });
+        await repository.keepSession(adminSession);
+        expect(storage.token, 'admin-jwt');
+        expect(storage.stored!.userId, adminSession.user.id);
+      },
+    );
 
     test('maps 401 to AuthFailure and persists nothing', () async {
       remote.loginError = unauthorized;
@@ -58,10 +61,7 @@ void main() {
 
       final result = await repository.logIn(email: 'a@b.com', password: 'x');
 
-      expect(
-        (result as Failed<UserSession>).failure,
-        isA<ValidationFailure>(),
-      );
+      expect((result as Failed<UserSession>).failure, isA<ValidationFailure>());
     });
 
     test('maps a transport error to NetworkFailure', () async {

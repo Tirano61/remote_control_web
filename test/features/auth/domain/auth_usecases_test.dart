@@ -81,15 +81,21 @@ void main() {
       expect(remote.loginCalls.single.password, ' Abc12345 ');
     });
 
-    test('rejects an invalid email locally, without calling the backend', () async {
-      final result = await LogIn(repository: repository)(
-        email: 'not-an-email',
-        password: 'Abc12345',
-      );
+    test(
+      'rejects an invalid email locally, without calling the backend',
+      () async {
+        final result = await LogIn(repository: repository)(
+          email: 'not-an-email',
+          password: 'Abc12345',
+        );
 
-      expect((result as Failed<UserSession>).failure, isA<ValidationFailure>());
-      expect(remote.loginCalls, isEmpty);
-    });
+        expect(
+          (result as Failed<UserSession>).failure,
+          isA<ValidationFailure>(),
+        );
+        expect(remote.loginCalls, isEmpty);
+      },
+    );
 
     test('rejects an empty password locally', () async {
       final result = await LogIn(repository: repository)(
@@ -129,21 +135,27 @@ void main() {
 
       final outcome = (result as Success).value;
       expect(outcome, isA<RestoredSession>());
-      expect((outcome as RestoredSession).session.user.email, 'admin@google.com');
-    });
-
-    test('fails with AuthFailure and clears storage on an expired token', () async {
-      storage.token = 'expired-jwt';
-      remote.checkStatusError = unauthorized;
-
-      final result = await RestoreSession(repository: repository)();
-
       expect(
-        (result as Failed<SessionRestoreOutcome>).failure,
-        isA<AuthFailure>(),
+        (outcome as RestoredSession).session.user.email,
+        'admin@google.com',
       );
-      expect(storage.token, isNull);
     });
+
+    test(
+      'fails with AuthFailure and clears storage on an expired token',
+      () async {
+        storage.token = 'expired-jwt';
+        remote.checkStatusError = unauthorized;
+
+        final result = await RestoreSession(repository: repository)();
+
+        expect(
+          (result as Failed<SessionRestoreOutcome>).failure,
+          isA<AuthFailure>(),
+        );
+        expect(storage.token, isNull);
+      },
+    );
 
     test('fails with NetworkFailure and keeps the token', () async {
       storage.token = 'valid-jwt';
