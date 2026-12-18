@@ -110,7 +110,5 @@ final class TooManyRequestsFailure extends ServerFailure {
 
 /// The response could not be understood, or an unexpected client error happened.
 final class UnexpectedFailure extends Failure {
-  const UnexpectedFailure([
-    super.message = 'Ocurrió un error inesperado.',
-  ]);
+  const UnexpectedFailure([super.message = 'Ocurrió un error inesperado.']);
 }

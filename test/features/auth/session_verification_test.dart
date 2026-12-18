@@ -38,15 +38,17 @@ void main() {
   group('VerifySession', () {
     VerifySession verify() => VerifySession(repository: repository);
 
-    test('200 with console access: still valid, renewed token stored',
-        () async {
-      remote.checkStatusResponse = technicianSession;
+    test(
+      '200 with console access: still valid, renewed token stored',
+      () async {
+        remote.checkStatusResponse = technicianSession;
 
-      final outcome = await verify()();
+        final outcome = await verify()();
 
-      expect(outcome, isA<SessionStillValid>());
-      expect(storage.token, 'tecnico-jwt');
-    });
+        expect(outcome, isA<SessionStillValid>());
+        expect(storage.token, 'tecnico-jwt');
+      },
+    );
 
     test('401: revoked, and the token is dropped', () async {
       remote.checkStatusError = unauthorized;
@@ -150,8 +152,7 @@ void main() {
 
     tearDown(() => bloc.close());
 
-    test('401 ends the session with the notice the console composed',
-        () async {
+    test('401 ends the session with the notice the console composed', () async {
       remote.checkStatusError = unauthorized;
 
       bloc.add(
@@ -159,7 +160,10 @@ void main() {
       );
       await settle();
 
-      expect(bloc.state, const UserSessionUnauthenticated(notice: revokedNotice));
+      expect(
+        bloc.state,
+        const UserSessionUnauthenticated(notice: revokedNotice),
+      );
       expect(storage.token, isNull);
     });
 
@@ -229,27 +233,29 @@ void main() {
       expect(bloc.state, isA<UserSessionUnauthenticated>());
     });
 
-    test('an answer about a session that was signed out meanwhile is dropped',
-        () async {
-      final gate = Completer<void>();
-      remote
-        ..checkStatusGate = gate.future
-        ..checkStatusError = unauthorized;
-      bloc.add(const UserSessionVerificationRequested());
-      await settle();
+    test(
+      'an answer about a session that was signed out meanwhile is dropped',
+      () async {
+        final gate = Completer<void>();
+        remote
+          ..checkStatusGate = gate.future
+          ..checkStatusError = unauthorized;
+        bloc.add(const UserSessionVerificationRequested());
+        await settle();
 
-      // Signed out, and in again with a new login, before the answer.
-      bloc.add(const UserSessionSignOutRequested());
-      await settle();
-      storage.token = 'new-jwt';
-      bloc.add(UserSessionSignedIn(technicianSession));
-      await settle();
+        // Signed out, and in again with a new login, before the answer.
+        bloc.add(const UserSessionSignOutRequested());
+        await settle();
+        storage.token = 'new-jwt';
+        bloc.add(UserSessionSignedIn(technicianSession));
+        await settle();
 
-      gate.complete();
-      await settle();
-      expect(bloc.state, isA<UserSessionAuthenticated>());
-      expect(storage.token, isNot(isNull));
-    });
+        gate.complete();
+        await settle();
+        expect(bloc.state, isA<UserSessionAuthenticated>());
+        expect(storage.token, isNot(isNull));
+      },
+    );
 
     test('nothing is asked without a session', () async {
       bloc.add(const UserSessionSignOutRequested());

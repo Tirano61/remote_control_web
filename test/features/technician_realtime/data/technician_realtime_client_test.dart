@@ -97,18 +97,21 @@ void main() {
       expect(client.status, isA<TechnicianRealtimeDisconnected>());
     });
 
-    test('a disconnection asked for is not reported as a reconnection', () async {
-      await client.connect();
-      final gateway = factory.last;
-      gateway.completeHandshake();
+    test(
+      'a disconnection asked for is not reported as a reconnection',
+      () async {
+        await client.connect();
+        final gateway = factory.last;
+        gateway.completeHandshake();
 
-      await client.disconnect();
-      // Whatever the transport says afterwards belongs to a socket nobody
-      // listens to any more.
-      gateway.dropConnection();
+        await client.disconnect();
+        // Whatever the transport says afterwards belongs to a socket nobody
+        // listens to any more.
+        gateway.dropConnection();
 
-      expect(client.status, isA<TechnicianRealtimeDisconnected>());
-    });
+        expect(client.status, isA<TechnicianRealtimeDisconnected>());
+      },
+    );
 
     test('a later connect opens a fresh socket', () async {
       await client.connect();
@@ -184,18 +187,20 @@ void main() {
       expect(gateway.disposeCount, 1);
     });
 
-    test('says which token was refused, not whichever is stored by then',
-        () async {
-      await client.connect();
-      final gateway = factory.last;
-      await gateway.currentAuth();
-      // Another tab signed in again while the handshake travelled.
-      tokenProvider.token = 'new-login-jwt';
+    test(
+      'says which token was refused, not whichever is stored by then',
+      () async {
+        await client.connect();
+        final gateway = factory.last;
+        await gateway.currentAuth();
+        // Another tab signed in again while the handshake travelled.
+        tokenProvider.token = 'new-login-jwt';
 
-      gateway.reportConnectError({'message': 'Unauthorized'});
+        gateway.reportConnectError({'message': 'Unauthorized'});
 
-      expect(tokenProvider.rejected, ['user-jwt']);
-    });
+        expect(tokenProvider.rejected, ['user-jwt']);
+      },
+    );
   });
 
   group('remote-session:join', () {
@@ -360,15 +365,18 @@ void main() {
       expect(client.joinedRemoteSessionId, isNull);
     });
 
-    test('the console can forget the room without dropping the socket', () async {
-      final gateway = await connectAndJoin();
+    test(
+      'the console can forget the room without dropping the socket',
+      () async {
+        final gateway = await connectAndJoin();
 
-      client.forgetJoinedRemoteSession();
+        client.forgetJoinedRemoteSession();
 
-      expect(client.joinedRemoteSessionId, isNull);
-      expect(gateway.disposeCount, 0);
-      expect(client.status.isConnected, isTrue);
-    });
+        expect(client.joinedRemoteSessionId, isNull);
+        expect(gateway.disposeCount, 0);
+        expect(client.status.isConnected, isTrue);
+      },
+    );
 
     test('a relay travels over the very same socket as the join', () async {
       final gateway = await connectAndJoin();
@@ -390,11 +398,10 @@ void main() {
     test('there is nothing to emit over without a socket', () async {
       var acknowledged = false;
 
-      final sent = client.emitSignaling(
-        SignalingContract.offerEvent,
-        {'remoteSessionId': sessionId, 'sdp': sdp},
-        (_) => acknowledged = true,
-      );
+      final sent = client.emitSignaling(SignalingContract.offerEvent, {
+        'remoteSessionId': sessionId,
+        'sdp': sdp,
+      }, (_) => acknowledged = true);
 
       expect(sent, isFalse);
       expect(acknowledged, isFalse);
@@ -652,8 +659,8 @@ void main() {
       expect(received, 1);
       for (final gateway in [first, second]) {
         expect(
-          gateway.eventRegistrations[
-              TechnicianRealtimeContract.supportRequestUpdatedEvent],
+          gateway.eventRegistrations[TechnicianRealtimeContract
+              .supportRequestUpdatedEvent],
           1,
         );
       }
@@ -688,14 +695,13 @@ void main() {
       expect((updated, active, closed, signaling), (1, 0, 0, 0));
 
       gateway
-        ..emitServerEvent(
-          TechnicianRealtimeContract.remoteSessionActiveEvent,
-          {'remoteSessionId': sessionId},
-        )
-        ..emitServerEvent(
-          TechnicianRealtimeContract.remoteSessionClosedEvent,
-          {'remoteSessionId': sessionId, 'endedBy': 'DEVICE'},
-        );
+        ..emitServerEvent(TechnicianRealtimeContract.remoteSessionActiveEvent, {
+          'remoteSessionId': sessionId,
+        })
+        ..emitServerEvent(TechnicianRealtimeContract.remoteSessionClosedEvent, {
+          'remoteSessionId': sessionId,
+          'endedBy': 'DEVICE',
+        });
       await Future<void>.delayed(Duration.zero);
       expect((updated, active, closed, signaling), (1, 1, 1, 0));
 
@@ -778,8 +784,8 @@ void main() {
       expect(received, 1);
       for (final gateway in [first, second]) {
         expect(
-          gateway.eventRegistrations[
-              TechnicianRealtimeContract.supportRequestQueueUpdatedEvent],
+          gateway.eventRegistrations[TechnicianRealtimeContract
+              .supportRequestQueueUpdatedEvent],
           1,
         );
       }
@@ -803,8 +809,8 @@ void main() {
 
       expect(factory.gateways, hasLength(1));
       expect(
-        gateway.eventRegistrations[
-            TechnicianRealtimeContract.supportRequestQueueUpdatedEvent],
+        gateway.eventRegistrations[TechnicianRealtimeContract
+            .supportRequestQueueUpdatedEvent],
         1,
       );
       expect(received, 1);
@@ -849,14 +855,13 @@ void main() {
       expect((queue, updated, active, closed, signaling), (1, 1, 0, 0, 0));
 
       gateway
-        ..emitServerEvent(
-          TechnicianRealtimeContract.remoteSessionActiveEvent,
-          {'remoteSessionId': sessionId},
-        )
-        ..emitServerEvent(
-          TechnicianRealtimeContract.remoteSessionClosedEvent,
-          {'remoteSessionId': sessionId, 'endedBy': 'DEVICE'},
-        )
+        ..emitServerEvent(TechnicianRealtimeContract.remoteSessionActiveEvent, {
+          'remoteSessionId': sessionId,
+        })
+        ..emitServerEvent(TechnicianRealtimeContract.remoteSessionClosedEvent, {
+          'remoteSessionId': sessionId,
+          'endedBy': 'DEVICE',
+        })
         ..emitServerEvent(SignalingContract.relayEvents.first, {
           'remoteSessionId': sessionId,
         });
@@ -873,20 +878,23 @@ void main() {
     const otherDeviceId = '6ba7b810-9dad-11d1-80b4-00c04fd430c8';
     const event = TechnicianRealtimeContract.devicePresenceUpdatedEvent;
 
-    test('a valid payload is published as a typed notice, without a join', () async {
-      await client.connect();
-      final gateway = factory.last;
-      gateway.completeHandshake();
+    test(
+      'a valid payload is published as a typed notice, without a join',
+      () async {
+        await client.connect();
+        final gateway = factory.last;
+        gateway.completeHandshake();
 
-      final received = client.devicePresenceUpdated.first;
-      gateway.emitServerEvent(event, {'deviceId': deviceId});
+        final received = client.devicePresenceUpdated.first;
+        gateway.emitServerEvent(event, {'deviceId': deviceId});
 
-      expect((await received).deviceId, deviceId);
-      // Broadcast to every console: nothing is emitted back, nothing joined.
-      expect(gateway.emitted, isEmpty);
-      expect(client.joinedRemoteSessionId, isNull);
-      expect(factory.gateways, hasLength(1));
-    });
+        expect((await received).deviceId, deviceId);
+        // Broadcast to every console: nothing is emitted back, nothing joined.
+        expect(gateway.emitted, isEmpty);
+        expect(client.joinedRemoteSessionId, isNull);
+        expect(factory.gateways, hasLength(1));
+      },
+    );
 
     test('an invalid payload produces no notice and does not throw', () async {
       await client.connect();
@@ -1032,14 +1040,13 @@ void main() {
           TechnicianRealtimeContract.supportRequestUpdatedEvent,
           {'supportRequestId': deviceId},
         )
-        ..emitServerEvent(
-          TechnicianRealtimeContract.remoteSessionActiveEvent,
-          {'remoteSessionId': sessionId},
-        )
-        ..emitServerEvent(
-          TechnicianRealtimeContract.remoteSessionClosedEvent,
-          {'remoteSessionId': sessionId, 'endedBy': 'DEVICE'},
-        );
+        ..emitServerEvent(TechnicianRealtimeContract.remoteSessionActiveEvent, {
+          'remoteSessionId': sessionId,
+        })
+        ..emitServerEvent(TechnicianRealtimeContract.remoteSessionClosedEvent, {
+          'remoteSessionId': sessionId,
+          'endedBy': 'DEVICE',
+        });
       await Future<void>.delayed(Duration.zero);
       expect((presence, queue, updated, active, closed), (1, 1, 1, 1, 1));
     });

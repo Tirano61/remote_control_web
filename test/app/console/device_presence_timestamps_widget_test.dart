@@ -71,8 +71,7 @@ void main() {
             tokenStorage: storage,
           ),
           deviceRepository: devices,
-          deviceAdministrationRepository:
-              FakeDeviceAdministrationRepository(),
+          deviceAdministrationRepository: FakeDeviceAdministrationRepository(),
           userAdministrationRepository: FakeUserAdministrationRepository(),
           supportRequestRepository: supportRequests,
           remoteSessionRepository: FakeRemoteSessionRepository(),
@@ -190,7 +189,9 @@ void main() {
       expect(fieldValue(tester, 'last_disconnected'), '10/12/2026 10:02');
       expect(
         inDetail(
-          find.text('Desconexión anterior: el dispositivo está conectado ahora.'),
+          find.text(
+            'Desconexión anterior: el dispositivo está conectado ahora.',
+          ),
         ),
         findsOneWidget,
       );
@@ -283,7 +284,11 @@ void main() {
 
       // 12. The tablet disconnects.
       devices.devices = [
-        buildDevice(isOnline: false, lastConnectedAt: c1, lastDisconnectedAt: d1),
+        buildDevice(
+          isOnline: false,
+          lastConnectedAt: c1,
+          lastDisconnectedAt: d1,
+        ),
       ];
       await presenceChanged(tester, deviceId);
 
@@ -335,7 +340,11 @@ void main() {
 
     testWidgets('17. an older GET answering last cannot win', (tester) async {
       devices.devices = [
-        buildDevice(isOnline: false, lastConnectedAt: c1, lastDisconnectedAt: d1),
+        buildDevice(
+          isOnline: false,
+          lastConnectedAt: c1,
+          lastDisconnectedAt: d1,
+        ),
       ];
       await pumpConsole(tester);
       await openDetail(tester, deviceId);
@@ -391,7 +400,10 @@ void main() {
       devices.failure = null;
       await presenceChanged(tester, deviceId);
 
-      expect(find.byKey(const Key('device_detail_refresh_failure')), findsNothing);
+      expect(
+        find.byKey(const Key('device_detail_refresh_failure')),
+        findsNothing,
+      );
       expect(detailOnline(tester), isFalse);
       expect(fieldValue(tester, 'last_disconnected'), '10/12/2026 10:02');
     });
@@ -537,7 +549,9 @@ void main() {
       twoDevicesWithRequests();
       await pumpConsole(tester);
 
-      final takeA = find.byKey(const ValueKey('board_assign_button_$requestId'));
+      final takeA = find.byKey(
+        const ValueKey('board_assign_button_$requestId'),
+      );
       final takeB = find.byKey(const ValueKey('board_assign_button_$requestB'));
       expect(tester.widget<FilledButton>(takeA).onPressed, isNotNull);
       expect(tester.widget<FilledButton>(takeB).onPressed, isNull);

@@ -162,8 +162,7 @@ class TechnicianRealtimeClientImpl
   String? get joinedRemoteSessionId => _joinedRemoteSessionId;
 
   @override
-  Stream<SignalingWireEvent> get signalingEvents =>
-      _signalingController.stream;
+  Stream<SignalingWireEvent> get signalingEvents => _signalingController.stream;
 
   @override
   Future<void> connect() async {
@@ -220,9 +219,8 @@ class TechnicianRealtimeClientImpl
 
     gateway.onConnectError((error) {
       if (!identical(_gateway, gateway)) return;
-      final isAuthenticationError = RealtimeConnectError.isAuthenticationFailure(
-        error,
-      );
+      final isAuthenticationError =
+          RealtimeConnectError.isAuthenticationFailure(error);
       if (isAuthenticationError) {
         // There is no refresh token: retrying cannot help. Stop the socket and
         // let the console reconcile the user session.
@@ -275,9 +273,7 @@ class TechnicianRealtimeClientImpl
       if (!identical(_gateway, gateway)) return;
       final notice = RemoteSessionClosedNoticeDto.fromEvent(data);
       if (notice == null) return;
-      logDebug(
-        'remote-session:closed received ${notice.remoteSessionId}',
-      );
+      logDebug('remote-session:closed received ${notice.remoteSessionId}');
       if (!_closedController.isClosed) _closedController.add(notice);
     });
 
@@ -287,9 +283,7 @@ class TechnicianRealtimeClientImpl
       if (!identical(_gateway, gateway)) return;
       final notice = SupportRequestUpdatedNoticeDto.fromEvent(data);
       if (notice == null) return;
-      logDebug(
-        'support-request:updated received ${notice.supportRequestId}',
-      );
+      logDebug('support-request:updated received ${notice.supportRequestId}');
       if (!_supportRequestUpdatedController.isClosed) {
         _supportRequestUpdatedController.add(notice);
       }
