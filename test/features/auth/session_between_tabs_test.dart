@@ -12,8 +12,13 @@ import 'package:remote_control_web/features/auth/domain/usecases/log_out.dart';
 import 'package:remote_control_web/features/auth/domain/usecases/restore_session.dart';
 import 'package:remote_control_web/features/auth/domain/usecases/verify_session.dart';
 import 'package:remote_control_web/features/auth/presentation/bloc/user_session/user_session_bloc.dart';
+import 'package:remote_control_web/features/remote_session/data/datasources/remote_sessions_remote_data_source.dart';
+import 'package:remote_control_web/features/remote_session/data/repositories/remote_session_repository_impl.dart';
+import 'package:remote_control_web/features/remote_session/domain/entities/remote_session_close_outcome.dart';
+import 'package:remote_control_web/features/remote_session/domain/usecases/close_remote_session.dart';
 
 import '../../support/auth_test_doubles.dart';
+import '../../support/recording_api.dart';
 
 Future<void> settle() async {
   for (var i = 0; i < 8; i++) {
@@ -72,6 +77,25 @@ void main() {
 
       expect(await repository.currentToken(), isNull);
     });
+  });
+
+  test('a FINALIZAR still pending is not settled in the name of another user, '
+      'whose 404 would read as "already closed"', () async {
+    final api = buildRecordingClient(statusCode: 404);
+    final close = CloseRemoteSession(
+      repository: RemoteSessionRepositoryImpl(
+        remoteDataSource: RemoteSessionsRemoteDataSourceImpl(
+          apiClient: api.client,
+        ),
+        tokenProvider: repository,
+      ),
+    );
+    storage.signInFromAnotherTab(technicianSession);
+
+    final outcome = await close(remoteSessionId: 'the-session-of-the-admin');
+
+    expect(outcome, isA<RemoteSessionCloseUnconfirmed>());
+    expect(api.adapter.callCount, 0);
   });
 
   group('a token that is not this session is left alone', () {
