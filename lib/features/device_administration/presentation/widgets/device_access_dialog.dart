@@ -1,11 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../../../../core/presentation/widgets/console_dialog_parts.dart';
 import '../../../../core/presentation/widgets/console_feedback.dart';
 import '../../../auth/presentation/widgets/session_dialog.dart';
 import '../../../devices/domain/entities/device.dart';
 import '../bloc/device_change/device_change_cubit.dart';
-import 'administration_dialog_parts.dart';
+import 'dialog_device_identity.dart';
 
 /// Confirms enabling or disabling [device], and says what it really does.
 ///
@@ -62,7 +63,7 @@ class DeviceAccessDialog extends StatelessWidget {
         final isSaving = state.isSaving;
         return PopScope(
           canPop: !isSaving,
-          child: AdministrationDialogFrame(
+          child: ConsoleDialogFrame(
             key: Key(enable ? 'device_enable_dialog' : 'device_disable_dialog'),
             icon: Icon(
               enable ? Icons.check_circle_outline : Icons.block,
@@ -101,7 +102,7 @@ class DeviceAccessDialog extends StatelessWidget {
               DialogDeviceIdentity(device: device),
               const SizedBox(height: 16),
               if (!enable && hasOwnAssistance) ...[
-                const OwnAssistanceWarning(
+                const DialogWarning(
                   key: Key('device_access_own_assistance'),
                   message:
                       'Tienes una asistencia en curso con este dispositivo: '

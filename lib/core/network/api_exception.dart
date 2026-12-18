@@ -32,18 +32,25 @@ final class TimeoutApiException extends NetworkApiException {
 
 /// The server answered with a non 2xx status code.
 ///
-/// Only the status code is carried on purpose. Backend `message` strings are
-/// not part of the contract and business logic must not branch on them.
+/// Only the status code and the stable [code] are carried on purpose. Backend
+/// `message` strings are not part of the contract and business logic must not
+/// branch on them.
 ///
 /// `base` so that [RateLimitedApiException] can refine it: a `429` is still
 /// matched by every `HttpApiException(:final statusCode)`.
 base class HttpApiException extends ApiException {
-  const HttpApiException(this.statusCode);
+  const HttpApiException(this.statusCode, {this.code});
 
   final int statusCode;
 
+  /// "Application error codes" of the contract, e.g. `USER_EMAIL_TAKEN`. Most
+  /// errors have none.
+  final String? code;
+
   @override
-  String toString() => 'HttpApiException(statusCode: $statusCode)';
+  String toString() => code == null
+      ? 'HttpApiException(statusCode: $statusCode)'
+      : 'HttpApiException(statusCode: $statusCode, code: $code)';
 }
 
 /// A `429` that says when the next request would be accepted.
@@ -51,11 +58,10 @@ base class HttpApiException extends ApiException {
 /// Read from the documented `code` and `retryAfterSeconds` fields, never from
 /// the message. A `429` without them is a plain [HttpApiException].
 final class RateLimitedApiException extends HttpApiException {
-  const RateLimitedApiException({required this.code, required this.retryAfter})
-    : super(429);
-
-  /// Stable code of the contract, e.g. `ICE_CONFIG_RATE_LIMITED`.
-  final String code;
+  const RateLimitedApiException({
+    required String super.code,
+    required this.retryAfter,
+  }) : super(429);
 
   final Duration retryAfter;
 

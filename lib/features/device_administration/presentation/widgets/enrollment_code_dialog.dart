@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../core/presentation/format/elapsed_label.dart';
+import '../../../../core/presentation/widgets/console_dialog_parts.dart';
 import '../../../../core/presentation/widgets/console_feedback.dart';
 import '../../../../core/presentation/widgets/copy_value_button.dart';
 import '../../../../core/presentation/widgets/presence_indicator.dart';
@@ -10,7 +11,7 @@ import '../../../devices/domain/entities/device.dart';
 import '../../../devices/presentation/bloc/devices/devices_bloc.dart';
 import '../../domain/services/device_enrollment_evidence.dart';
 import '../bloc/enrollment_code/enrollment_code_cubit.dart';
-import 'administration_dialog_parts.dart';
+import 'dialog_device_identity.dart';
 
 /// Issues the activation code of [device] and shows it, once.
 ///
@@ -45,7 +46,7 @@ class EnrollmentCodeDialog extends StatelessWidget {
       builder: (context, state) {
         final isIssuing = state is EnrollmentCodeIssuing;
         final canIssue = state is! EnrollmentCodeAvailable;
-        return AdministrationDialogFrame(
+        return ConsoleDialogFrame(
           key: const Key('enrollment_code_dialog'),
           title: switch (state) {
             EnrollmentCodeAvailable() => 'Activar dispositivo',
@@ -112,7 +113,7 @@ class EnrollmentCodeDialog extends StatelessWidget {
 
   List<Widget> _consequences(bool isReEnrollment) => [
     if (hasOwnAssistance) ...[
-      const OwnAssistanceWarning(
+      const DialogWarning(
         key: Key('enrollment_code_own_assistance'),
         message:
             'Tienes una asistencia en curso con este dispositivo: terminará '

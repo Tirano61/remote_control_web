@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 /// Search box of a console list. Filters as the user types.
 ///
@@ -9,6 +10,7 @@ class ConsoleSearchField extends StatefulWidget {
     required this.text,
     required this.hintText,
     required this.onChanged,
+    this.maxLength,
     this.fieldKey,
     this.clearKey,
     super.key,
@@ -17,6 +19,9 @@ class ConsoleSearchField extends StatefulWidget {
   final String text;
   final String hintText;
   final ValueChanged<String> onChanged;
+
+  /// Longest text the backend accepts, when it is the one that searches.
+  final int? maxLength;
 
   final Key? fieldKey;
   final Key? clearKey;
@@ -53,6 +58,10 @@ class _ConsoleSearchFieldState extends State<ConsoleSearchField> {
     controller: _controller,
     onChanged: widget.onChanged,
     textInputAction: TextInputAction.search,
+    inputFormatters: [
+      if (widget.maxLength != null)
+        LengthLimitingTextInputFormatter(widget.maxLength),
+    ],
     decoration: InputDecoration(
       isDense: true,
       prefixIcon: const Icon(Icons.search),

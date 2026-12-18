@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../../core/presentation/widgets/access_state_chip.dart';
 import '../../../../core/presentation/widgets/presence_indicator.dart';
 import '../../../../features/devices/domain/entities/device.dart';
 import '../../../../features/remote_session_history/domain/time/local_calendar.dart';
@@ -79,6 +80,12 @@ const String _notInformed = 'No informado';
 
 String _orNotInformed(String? value) =>
     value == null || value.trim().isEmpty ? _notInformed : value.trim();
+
+Widget _access(Device device) => AccessStateChip(
+  isActive: device.isActive,
+  activeLabel: 'HABILITADO',
+  inactiveLabel: 'DESHABILITADO',
+);
 
 String _reportedVersion(Device device) =>
     installedVersionLabel(device.diagnostics) ?? kDiagnosticsUnavailable;
@@ -166,10 +173,7 @@ class _TableRow extends StatelessWidget {
           _cell(_Columns.model, text(_orNotInformed(device.model))),
           _cell(
             _Columns.status,
-            Align(
-              alignment: Alignment.centerLeft,
-              child: DeviceAccessChip(isActive: device.isActive),
-            ),
+            Align(alignment: Alignment.centerLeft, child: _access(device)),
           ),
           _cell(
             _Columns.presence,
@@ -251,7 +255,7 @@ class _DeviceCard extends StatelessWidget {
               runSpacing: 6,
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
-                DeviceAccessChip(isActive: device.isActive),
+                _access(device),
                 PresenceIndicator(isOnline: device.isOnline, compact: true),
               ],
             ),
@@ -317,53 +321,6 @@ class _Identity extends StatelessWidget {
           ),
         ),
       ],
-    );
-  }
-}
-
-/// The administrative state: icon and word, never the colour alone, and nothing
-/// that looks like presence.
-class DeviceAccessChip extends StatelessWidget {
-  const DeviceAccessChip({required this.isActive, super.key});
-
-  final bool isActive;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final (background, foreground) = isActive
-        ? (scheme.secondaryContainer, scheme.onSecondaryContainer)
-        : (scheme.errorContainer, scheme.onErrorContainer);
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-      decoration: BoxDecoration(
-        color: background,
-        borderRadius: BorderRadius.circular(6),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(
-            isActive ? Icons.verified_user_outlined : Icons.block,
-            size: 14,
-            color: foreground,
-          ),
-          const SizedBox(width: 5),
-          Flexible(
-            child: Text(
-              isActive ? 'HABILITADO' : 'DESHABILITADO',
-              overflow: TextOverflow.ellipsis,
-              maxLines: 1,
-              style: TextStyle(
-                color: foreground,
-                fontSize: 11,
-                fontWeight: FontWeight.w700,
-                letterSpacing: 0.4,
-              ),
-            ),
-          ),
-        ],
-      ),
     );
   }
 }

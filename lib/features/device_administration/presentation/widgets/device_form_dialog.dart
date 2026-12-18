@@ -1,13 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../../../../core/presentation/widgets/console_dialog_parts.dart';
 import '../../../../core/presentation/widgets/console_feedback.dart';
 import '../../../../core/presentation/widgets/copy_value_button.dart';
 import '../../../auth/presentation/widgets/session_dialog.dart';
 import '../../../devices/domain/entities/device.dart';
 import '../../domain/entities/device_field.dart';
 import '../bloc/device_change/device_change_cubit.dart';
-import 'administration_dialog_parts.dart';
+import 'dialog_device_identity.dart';
 
 /// What the form was closed for.
 sealed class DeviceFormOutcome {
@@ -143,7 +144,7 @@ class _DeviceFormDialogState extends State<DeviceFormDialog> {
 
     return PopScope(
       canPop: !isSaving,
-      child: AdministrationDialogFrame(
+      child: ConsoleDialogFrame(
         key: Key(_isEdit ? 'device_edit_dialog' : 'device_create_dialog'),
         title: _isEdit ? 'Editar dispositivo' : 'Nuevo dispositivo',
         actions: [
@@ -216,7 +217,7 @@ class _Created extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return AdministrationDialogFrame(
+    return ConsoleDialogFrame(
       key: const Key('device_created_dialog'),
       icon: const Icon(Icons.check_circle_outline),
       title: 'Dispositivo creado',

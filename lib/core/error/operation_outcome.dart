@@ -1,4 +1,4 @@
-import '../../../../core/error/failure.dart';
+import 'failure.dart';
 
 /// What a failed write says about the write itself.
 extension OperationOutcome on Failure {
@@ -15,9 +15,9 @@ extension OperationOutcome on Failure {
     _ => false,
   };
 
-  /// Whether `GET /devices` is worth reading after this failure: the outcome is
-  /// unknown, or the answer contradicts the list on screen (`400`, `403`, `404`,
-  /// `409`). Not after a `401` — the session is over — nor a `429`, where one
+  /// Whether the list on screen is worth reading again after this failure: the
+  /// outcome is unknown, or the answer contradicts that list (`400`, `403`,
+  /// `404`, `409`). Not after a `401` — the session is over — nor a `429`, where one
   /// more request is the opposite of what was asked.
   bool get callsForReload =>
       this is! AuthFailure && this is! TooManyRequestsFailure;

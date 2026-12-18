@@ -153,8 +153,10 @@ class DioApiClient implements ApiClient {
   ApiException _mapDioException(DioException error) {
     final statusCode = error.response?.statusCode;
     if (statusCode != null) {
-      return _rateLimit(statusCode, error.response?.data) ??
-          HttpApiException(statusCode);
+      final body = error.response?.data;
+      final code = body is Map ? body['code'] : null;
+      return _rateLimit(statusCode, body) ??
+          HttpApiException(statusCode, code: code is String ? code : null);
     }
     return switch (error.type) {
       // No response arrived: treat everything as "server not reachable", which

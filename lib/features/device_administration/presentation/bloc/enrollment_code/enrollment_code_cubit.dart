@@ -4,11 +4,11 @@ import 'package:equatable/equatable.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../../core/error/failure.dart';
+import '../../../../../core/error/operation_outcome.dart';
 import '../../../../../core/error/result.dart';
 import '../../../../../core/time/monotonic_clock.dart';
 import '../../../domain/entities/enrollment_code.dart';
 import '../../../domain/services/enrollment_code_validity.dart';
-import '../../../domain/services/operation_outcome.dart';
 import '../../../domain/usecases/issue_enrollment_code.dart';
 
 part 'enrollment_code_state.dart';
