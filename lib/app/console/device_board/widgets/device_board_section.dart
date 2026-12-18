@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../core/presentation/widgets/console_feedback.dart';
+import '../../../../core/presentation/widgets/console_search_field.dart';
 import '../../../../core/presentation/widgets/console_section.dart';
 import '../../../../features/devices/presentation/bloc/devices/devices_bloc.dart';
 import '../../../../features/remote_session_history/domain/time/local_calendar.dart';
@@ -52,7 +53,7 @@ class DeviceBoardSection extends StatelessWidget {
             onPressed: reload,
           ),
           child: switch (state.status) {
-            DeviceBoardStatus.loading => const _SectionProgress(),
+            DeviceBoardStatus.loading => const ConsoleLoadingState(),
             DeviceBoardStatus.failure => ConsoleErrorState(
               message:
                   'No se pudieron cargar los dispositivos. '
@@ -121,7 +122,13 @@ class _Board extends StatelessWidget {
             icon: Icons.tablet_android_outlined,
           )
         else ...[
-          _DeviceSearchField(text: state.query.text),
+          ConsoleSearchField(
+            text: state.query.text,
+            hintText: 'Buscar por nombre, ID, modelo o fabricante',
+            onChanged: cubit.searchChanged,
+            fieldKey: const Key('device_search_field'),
+            clearKey: const Key('device_search_clear'),
+          ),
           const SizedBox(height: 12),
           _FilterChips(state: state),
           const SizedBox(height: 14),
@@ -155,67 +162,6 @@ class _Board extends StatelessWidget {
           ],
         ],
       ],
-    );
-  }
-}
-
-/// Search box. Filters as the technician types; the text lives in
-/// [DeviceBoardCubit], so it survives every reload of the list.
-class _DeviceSearchField extends StatefulWidget {
-  const _DeviceSearchField({required this.text});
-
-  final String text;
-
-  @override
-  State<_DeviceSearchField> createState() => _DeviceSearchFieldState();
-}
-
-class _DeviceSearchFieldState extends State<_DeviceSearchField> {
-  late final TextEditingController _controller = TextEditingController(
-    text: widget.text,
-  );
-
-  @override
-  void didUpdateWidget(covariant _DeviceSearchField oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    // Cleared from elsewhere — LIMPIAR FILTROS — so the box follows.
-    if (widget.text != _controller.text) {
-      _controller.value = TextEditingValue(
-        text: widget.text,
-        selection: TextSelection.collapsed(offset: widget.text.length),
-      );
-    }
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final cubit = context.read<DeviceBoardCubit>();
-
-    return TextField(
-      key: const Key('device_search_field'),
-      controller: _controller,
-      onChanged: cubit.searchChanged,
-      textInputAction: TextInputAction.search,
-      decoration: InputDecoration(
-        isDense: true,
-        prefixIcon: const Icon(Icons.search),
-        hintText: 'Buscar por nombre, ID, modelo o fabricante',
-        border: const OutlineInputBorder(),
-        suffixIcon: widget.text.isEmpty
-            ? null
-            : IconButton(
-                key: const Key('device_search_clear'),
-                tooltip: 'Borrar búsqueda',
-                icon: const Icon(Icons.close),
-                onPressed: () => cubit.searchChanged(''),
-              ),
-      ),
     );
   }
 }
@@ -299,21 +245,5 @@ class _RefreshButton extends StatelessWidget {
           )
         : const Icon(Icons.refresh, size: 18),
     label: const Text('ACTUALIZAR'),
-  );
-}
-
-class _SectionProgress extends StatelessWidget {
-  const _SectionProgress();
-
-  @override
-  Widget build(BuildContext context) => const Padding(
-    padding: EdgeInsets.symmetric(vertical: 28),
-    child: Center(
-      child: SizedBox(
-        width: 24,
-        height: 24,
-        child: CircularProgressIndicator(strokeWidth: 2.5),
-      ),
-    ),
   );
 }

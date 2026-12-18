@@ -53,6 +53,8 @@ class DeviceDetailView extends StatelessWidget {
     required this.onBack,
     required this.onViewAssistance,
     required this.onOpenFullHistory,
+    this.backLabel = 'VOLVER AL PANEL',
+    this.administration,
     super.key,
   });
 
@@ -67,8 +69,13 @@ class DeviceDetailView extends StatelessWidget {
 
   final DeviceHistoryBlocFactory createHistoryBloc;
 
-  /// VOLVER AL PANEL.
+  /// Back to the list the detail was opened from, which [backLabel] names.
   final VoidCallback onBack;
+  final String backLabel;
+
+  /// The administrative actions on the device, for an administrator; `null` for
+  /// everybody else, who then finds no trace of them.
+  final Widget Function(Device device)? administration;
 
   /// VER ASISTENCIA, and VOLVER A LA ASISTENCIA from the notice.
   final VoidCallback onViewAssistance;
@@ -87,7 +94,7 @@ class DeviceDetailView extends StatelessWidget {
         final content = Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            _BackBar(onBack: onBack),
+            _BackBar(onBack: onBack, label: backLabel),
             const SizedBox(height: 12),
             LiveAssistanceNotice(
               noticeKey: const Key('device_detail_live_assistance_notice'),
@@ -107,6 +114,7 @@ class DeviceDetailView extends StatelessWidget {
                 onViewAssistance: onViewAssistance,
                 onOpenFullHistory: () =>
                     onOpenFullHistory(_filterOf(known.device)),
+                administration: administration,
               ),
             const SizedBox(height: 24),
           ],
@@ -146,9 +154,10 @@ class DeviceDetailView extends StatelessWidget {
 }
 
 class _BackBar extends StatelessWidget {
-  const _BackBar({required this.onBack});
+  const _BackBar({required this.onBack, required this.label});
 
   final VoidCallback onBack;
+  final String label;
 
   @override
   Widget build(BuildContext context) => Align(
@@ -157,7 +166,7 @@ class _BackBar extends StatelessWidget {
       key: const Key('device_detail_back'),
       onPressed: onBack,
       icon: const Icon(Icons.arrow_back, size: 18),
-      label: const Text('VOLVER AL PANEL'),
+      label: Text(label),
     ),
   );
 }
@@ -210,6 +219,7 @@ class _DeviceContent extends StatelessWidget {
     required this.isVisible,
     required this.onViewAssistance,
     required this.onOpenFullHistory,
+    required this.administration,
   });
 
   final DeviceDetailState state;
@@ -218,17 +228,30 @@ class _DeviceContent extends StatelessWidget {
   final bool isVisible;
   final VoidCallback onViewAssistance;
   final VoidCallback onOpenFullHistory;
+  final Widget Function(Device device)? administration;
 
   @override
   Widget build(BuildContext context) {
     final now = DateTime.now();
     final header = _Header(state: state, entry: entry);
-    final status = _StatusSection(
+    final statusSection = _StatusSection(
       state: state,
       entry: entry,
       now: now,
       onViewAssistance: onViewAssistance,
     );
+    final administrationBuilder = administration;
+    // Only on a device the last `GET /devices` listed, like every other action.
+    final status = administrationBuilder == null || !state.isCurrent
+        ? statusSection
+        : Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              statusSection,
+              const SizedBox(height: 20),
+              administrationBuilder(entry.device),
+            ],
+          );
     final diagnostics = _DiagnosticsSection(
       device: entry.device,
       calendar: calendar,

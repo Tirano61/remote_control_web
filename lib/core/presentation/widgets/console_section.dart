@@ -101,3 +101,20 @@ class ConsoleEmptyState extends StatelessWidget {
     );
   }
 }
+
+/// First load of a section: there is nothing to show meanwhile.
+class ConsoleLoadingState extends StatelessWidget {
+  const ConsoleLoadingState({super.key});
+
+  @override
+  Widget build(BuildContext context) => const Padding(
+    padding: EdgeInsets.symmetric(vertical: 28),
+    child: Center(
+      child: SizedBox(
+        width: 24,
+        height: 24,
+        child: CircularProgressIndicator(strokeWidth: 2.5),
+      ),
+    ),
+  );
+}

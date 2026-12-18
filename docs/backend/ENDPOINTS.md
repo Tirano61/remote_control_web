@@ -29,7 +29,10 @@ the root of the HTTP server:
 http://<host>:<port>/auth/login
 ```
 
-The port comes from `PORT` and defaults to `3000`. The server binds to `0.0.0.0`.
+The port comes from `PORT` and defaults to `3000`. The address comes from
+`LISTEN_ADDRESS` and defaults to `0.0.0.0`, or to `127.0.0.1` with
+`NODE_ENV=production`, behind a reverse proxy that serves HTTPS:
+[GITHUB_ACTIONS_DEPLOYMENT.md](GITHUB_ACTIONS_DEPLOYMENT.md).
 
 ### Content type
 
@@ -61,7 +64,9 @@ A User JWT also stops being valid before it expires when an `admin` deactivates
 or reactivates the account (`PATCH /auth/users/:id`): every token issued before
 that change is rejected with `401` from then on, **even after the account is
 active again**. The user has to log in again. Clients do not need to read
-anything from the token for this; they only see `401`.
+anything from the token for this; they only see `401`. The same happens to an
+administrator whose password is reset from the console
+(`npm run reset:admin-password`).
 
 ### Roles
 
@@ -119,9 +124,12 @@ A global `ValidationPipe` runs with `whitelist: true` and
       must not confirm that somebody else's resource exists.
 409 — The resource exists and belongs to the caller, but its current state
       does not allow the requested transition.
-429 — Rate limit reached, always with a code (POST /device/diagnostics and the
-      two ice-config endpoints).
+429 — Rate limit reached. With a code in the endpoints that document one: the
+      three public ones that check a secret, POST /device/diagnostics and the two
+      ice-config endpoints. Without a code it comes from the reverse proxy, which
+      has its own limits: treat it as a transient failure of any request.
 500 — Unexpected server error.
+503 — Only GET /health/ready: this instance cannot serve requests yet.
 ```
 
 Clients must branch on the **HTTP status code**, not on the `message` string.
@@ -136,6 +144,9 @@ it does, that `code` is part of the contract and clients may branch on it.
 
 ```text
 code                         status  endpoint
+AUTH_RATE_LIMITED            429     POST /auth/login
+                                     POST /device-auth/login
+                                     POST /device-enrollment/activate
 DEVICE_CREDENTIAL_REJECTED   401     POST /device-auth/login
 USER_SELF_DEACTIVATION       409     PATCH /auth/users/:id
 USER_REVOCATION_INCOMPLETE   500     PATCH /auth/users/:id
@@ -148,7 +159,9 @@ ICE_CONFIG_RATE_LIMITED      429     GET /remote-sessions/:id/ice-config
 ```
 
 These are the only application error codes the REST API emits today. Every
-other error response has no `code` field. `USER_SELF_DEACTIVATION` and
+other error response has no `code` field. `AUTH_RATE_LIMITED` is explained in
+[Public endpoints and attempts](#public-endpoints-and-attempts);
+`USER_SELF_DEACTIVATION` and
 `USER_REVOCATION_INCOMPLETE` are explained in
 [PATCH /auth/users/:id](#patch-authusersid);
 `REMOTE_SESSION_HISTORY_TECHNICIAN_FORBIDDEN` in
@@ -176,6 +189,73 @@ cryptographic proof of where the response came from: anything able to forge the
 HTTP response can forge the body too. How much it is worth depends on the
 transport, not on this backend: only a TLS connection with a validated
 certificate rules out a third party producing it.
+
+### Public endpoints and attempts
+
+Only these routes work without a token. Every other one answers `401`.
+
+```text
+POST /auth/login                  10 attempts in a row, then 10 per minute
+POST /device-auth/login           60 attempts in a row, then 60 per minute
+POST /device-enrollment/activate  10 attempts in a row, then 10 per minute
+GET  /health, GET /health/ready   no limit
+```
+
+Attempts are counted per **source address** and per endpoint, whatever their result:
+successful ones and `400` count too. Everybody behind the same Internet connection
+shares them, which is why the limit of the tablets is wider: after a power cut, all
+those of one customer log in at once.
+
+Over the limit the answer is `429` and **nothing was checked**: it says nothing about
+the credentials, and it never replaces `DEVICE_CREDENTIAL_REJECTED`.
+
+```json
+{
+  "statusCode": 429,
+  "code": "AUTH_RATE_LIMITED",
+  "message": "Too many attempts",
+  "error": "Too Many Requests",
+  "retryAfterSeconds": 6
+}
+```
+
+`retryAfterSeconds` is an integer `>= 1`: when the next attempt will be accepted.
+There is no `Retry-After` header. Waiting is enough, there is nothing to unlock. The
+count lives in memory: restarting the backend clears it.
+
+---
+
+# Health — Operations
+
+For whoever runs the backend: the deployment, systemd, a monitor. Flutter clients
+do not need them. Public: no header. They never return the version, the
+configuration or the reason of a failure.
+
+## GET /health
+
+The process answers HTTP. It checks nothing else, so it answers `200` with
+PostgreSQL down.
+
+```json
+{ "status": "ok" }
+```
+
+## GET /health/ready
+
+This instance can also serve requests: PostgreSQL answers within 3 s and has every
+column this version uses. Extra columns are accepted.
+
+Response `200`:
+
+```json
+{ "status": "ready" }
+```
+
+Response `503`: it cannot. The body is the NestJS default and carries no `code`. The
+reason is only in the server log.
+
+Each request runs one query (simultaneous requests share it). The reverse proxy of
+the deployment does not publish this route.
 
 ---
 
@@ -278,6 +358,11 @@ if the database holds no administrator yet. It never promotes an existing
 account. Details in `postman/README.md`. No HTTP endpoint takes part in this and
 the Flutter clients are not involved.
 
+That command is for development. The production database has its own,
+`npm run bootstrap:admin:production`, with the same result (one active account
+with the role `admin`, only if there is none) and a password of 10 to 50
+characters, asked in the terminal: `docs/PRODUCTION_ENVIRONMENT.md`.
+
 Deactivating and reactivating an account is `PATCH /auth/users/:id`. Changing
 the roles of an existing account, or deleting it, is not exposed through the API.
 
@@ -330,11 +415,13 @@ Errors:
 ```text
 400 — Validation failed.
 401 — Credentials are not valid, or the user exists but is inactive.
+429 — code AUTH_RATE_LIMITED: too many attempts from this address. See
+      Public endpoints and attempts.
 ```
 
 Notes:
 An inactive user cannot log in. Wrong password and unknown email answer the
-same `401`.
+same `401`, and take the same time.
 
 After an `admin` reactivates an account, logging in again is the only way back:
 tokens issued before the deactivation stay invalid.
@@ -764,14 +851,14 @@ Backend restart:
 * The persisted timestamps survive. `isOnline` is rebuilt from the sockets that
   reconnect to the new process: every device reads `isOnline: false` until it
   reconnects, which writes a new `lastConnectedAt`.
-* If the process ends **without** closing its sockets (crash, `kill`, or a
-  `SIGINT`/`SIGTERM` — the production entry point does not enable Nest shutdown
-  hooks), no `lastDisconnectedAt` is written for the devices that were
+* When the application is closed in an orderly way (`SIGTERM` or `SIGINT`: a
+  deployment, `systemctl restart`), Socket.IO closes every socket first, their
+  `lastDisconnectedAt` are written, and the database connection is closed only
+  after those writes finish.
+* If the process ends **without** closing its sockets (crash, `SIGKILL`, power
+  loss), no `lastDisconnectedAt` is written for the devices that were
   connected. The backend does not reconcile this at startup and never invents a
   disconnection time: those devices show the last row of the table above.
-* When the application is closed in an orderly way (`app.close()`), Socket.IO
-  closes every socket first, their `lastDisconnectedAt` are written, and the
-  database connection is closed only after those writes finish.
 
 Single-instance deployment is assumed, as for `isOnline`.
 
@@ -780,8 +867,10 @@ The device object embedded in support requests (`GET /support-requests`,
 fields.
 
 PostgreSQL schema: the two columns are `timestamp` (without time zone, like
-every other date of the schema) and nullable. With the current
-`synchronize: true`, the first start of this version runs exactly:
+every other date of the schema) and nullable. Outside production, where
+`synchronize` is on, the first start of that version runs exactly the following.
+In production the backend never changes the schema, so a migration has to do it
+first:
 
 ```sql
 ALTER TABLE "devices" ADD "lastConnectedAt" TIMESTAMP
@@ -855,8 +944,8 @@ publication the tablet sends right after connecting may therefore show only on
 the console's next read.
 
 PostgreSQL schema: five nullable columns on `devices` and one check constraint.
-With the current `synchronize: true`, the first start of this version runs
-exactly:
+Outside production the first start of that version runs exactly the following; in
+production a migration has to do it first:
 
 ```sql
 ALTER TABLE "devices" ADD "diagnosticsAppVersion" text
@@ -1099,6 +1188,8 @@ Errors:
 ```text
 400 — Validation failed (bad publicId format, code not 6 digits, unknown field).
 401 — Activation rejected.
+429 — code AUTH_RATE_LIMITED: too many attempts from this address. The code was
+      not checked and loses no attempt. See Public endpoints and attempts.
 ```
 
 Notes:
@@ -1175,6 +1266,8 @@ Errors:
 ```text
 400 — Validation failed. No `code` field.
 401 — DEVICE_CREDENTIAL_REJECTED: the backend refused the device credential.
+429 — AUTH_RATE_LIMITED: too many attempts from this address. The credential
+      was not checked. See Public endpoints and attempts.
 500 — Unexpected server error, including the database being unreachable,
       timing out or failing a query. No `code` field.
 ```
@@ -1212,6 +1305,7 @@ When it is **not** sent:
 
 ```text
 400   validation failure (bad UUID, bad secret format, unknown field)
+429   too many attempts — the credential was not checked
 500   PostgreSQL unreachable, connection timeout, failed query,
       or any unexpected exception — the credential was not checked
 any   errors from every other endpoint, including a 401 from
@@ -1226,7 +1320,7 @@ What the tablet can conclude:
 401 without that code                      not a confirmed rejection; nothing
                                            can be concluded about the stored
                                            credential
-5xx, timeout, no response                  not a rejection
+429, 5xx, timeout, no response             not a rejection
 ```
 
 In none of the non-`200` cases is the tablet authenticated: holding a stored

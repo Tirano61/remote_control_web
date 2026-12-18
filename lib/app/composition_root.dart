@@ -14,6 +14,15 @@ import '../features/auth/domain/usecases/restore_session.dart';
 import '../features/auth/domain/usecases/verify_session.dart';
 import '../features/auth/presentation/bloc/login/login_cubit.dart';
 import '../features/auth/presentation/bloc/user_session/user_session_bloc.dart';
+import '../features/device_administration/data/datasources/device_administration_remote_data_source.dart';
+import '../features/device_administration/data/repositories/device_administration_repository_impl.dart';
+import '../features/device_administration/domain/repositories/device_administration_repository.dart';
+import '../features/device_administration/domain/usecases/create_device.dart';
+import '../features/device_administration/domain/usecases/issue_enrollment_code.dart';
+import '../features/device_administration/domain/usecases/set_device_enabled.dart';
+import '../features/device_administration/domain/usecases/update_device.dart';
+import '../features/device_administration/presentation/bloc/device_change/device_change_cubit.dart';
+import '../features/device_administration/presentation/bloc/enrollment_code/enrollment_code_cubit.dart';
 import '../features/devices/data/datasources/devices_remote_data_source.dart';
 import '../features/devices/data/repositories/device_repository_impl.dart';
 import '../features/devices/domain/repositories/device_repository.dart';
@@ -74,6 +83,7 @@ class AppDependencies {
     required this.config,
     required this.authRepository,
     required this.deviceRepository,
+    required this.deviceAdministrationRepository,
     required this.supportRequestRepository,
     required this.remoteSessionRepository,
     required this.remoteSessionHistoryRepository,
@@ -128,6 +138,12 @@ class AppDependencies {
         remoteDataSource: DevicesRemoteDataSourceImpl(apiClient: apiClient),
         tokenProvider: tokenProvider,
       ),
+      deviceAdministrationRepository: DeviceAdministrationRepositoryImpl(
+        remoteDataSource: DeviceAdministrationRemoteDataSourceImpl(
+          apiClient: apiClient,
+        ),
+        tokenProvider: tokenProvider,
+      ),
       supportRequestRepository: SupportRequestRepositoryImpl(
         remoteDataSource: SupportRemoteDataSourceImpl(apiClient: apiClient),
         tokenProvider: tokenProvider,
@@ -163,6 +179,10 @@ class AppDependencies {
   final AppConfig config;
   final AuthRepository authRepository;
   final DeviceRepository deviceRepository;
+
+  /// The writes on devices. Apart from [deviceRepository], which only reads, and
+  /// used by nothing but the console of an `admin`.
+  final DeviceAdministrationRepository deviceAdministrationRepository;
   final SupportRequestRepository supportRequestRepository;
   final RemoteSessionRepository remoteSessionRepository;
 
@@ -213,6 +233,18 @@ class AppDependencies {
 
   late final LoadDevices loadDevices = LoadDevices(
     repository: deviceRepository,
+  );
+  late final CreateDevice createDevice = CreateDevice(
+    repository: deviceAdministrationRepository,
+  );
+  late final UpdateDevice updateDevice = UpdateDevice(
+    repository: deviceAdministrationRepository,
+  );
+  late final SetDeviceEnabled setDeviceEnabled = SetDeviceEnabled(
+    repository: deviceAdministrationRepository,
+  );
+  late final IssueEnrollmentCode issueEnrollmentCode = IssueEnrollmentCode(
+    repository: deviceAdministrationRepository,
   );
   late final LoadSupportRequests loadSupportRequests = LoadSupportRequests(
     repository: supportRequestRepository,
@@ -382,6 +414,30 @@ class AppDependencies {
       remoteSessionBloc.stream,
       initial: remoteSessionBloc.state,
     ),
+  );
+
+  /// One administrative change of a device, for the dialog that asks for it.
+  ///
+  /// [onDevicesChanged] reads `GET /devices` again: the cubit never touches the
+  /// list itself.
+  DeviceChangeCubit createDeviceChangeCubit({
+    required void Function() onDevicesChanged,
+  }) => DeviceChangeCubit(
+    createDevice: createDevice,
+    updateDevice: updateDevice,
+    setDeviceEnabled: setDeviceEnabled,
+    onDevicesChanged: onDevicesChanged,
+  );
+
+  /// One activation code, for the dialog that shows it. Nothing is asked for
+  /// here, and the code goes away with the cubit.
+  EnrollmentCodeCubit createEnrollmentCodeCubit({
+    required String deviceId,
+    required void Function() onDevicesChanged,
+  }) => EnrollmentCodeCubit(
+    deviceId: deviceId,
+    issueEnrollmentCode: issueEnrollmentCode,
+    onDevicesChanged: onDevicesChanged,
   );
 
   /// Rules that only exist at the level of the whole console.
