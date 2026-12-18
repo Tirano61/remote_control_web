@@ -17,6 +17,7 @@ import 'package:remote_control_web/features/signaling/data/technician_signaling_
 
 import '../../support/auth_test_doubles.dart';
 import '../../support/console_test_doubles.dart';
+import '../../support/device_administration_test_doubles.dart';
 import '../../support/history_test_doubles.dart';
 import '../../support/ice_configuration_test_doubles.dart';
 import '../../support/realtime_test_doubles.dart';
@@ -93,6 +94,7 @@ void main() {
             tokenStorage: storage,
           ),
           deviceRepository: devices,
+          deviceAdministrationRepository: FakeDeviceAdministrationRepository(),
           supportRequestRepository: supportRequests,
           remoteSessionRepository: FakeRemoteSessionRepository(),
           remoteSessionHistoryRepository: history,

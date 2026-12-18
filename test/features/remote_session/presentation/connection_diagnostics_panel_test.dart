@@ -17,6 +17,7 @@ import 'package:remote_control_web/features/webrtc/presentation/bloc/webrtc_tran
 
 import '../../../support/auth_test_doubles.dart';
 import '../../../support/console_test_doubles.dart';
+import '../../../support/device_administration_test_doubles.dart';
 import '../../../support/history_test_doubles.dart';
 import '../../../support/ice_configuration_test_doubles.dart';
 import '../../../support/realtime_test_doubles.dart';
@@ -66,6 +67,7 @@ void main() {
             tokenStorage: InMemoryUserTokenStorage()..token = 'stored-user-jwt',
           ),
           deviceRepository: FakeDeviceRepository()..devices = [buildDevice()],
+          deviceAdministrationRepository: FakeDeviceAdministrationRepository(),
           supportRequestRepository: FakeSupportRequestRepository(),
           remoteSessionRepository: remoteSessions,
           remoteSessionHistoryRepository: FakeRemoteSessionHistoryRepository(),

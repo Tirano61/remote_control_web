@@ -22,6 +22,9 @@ import '../../features/technician_realtime/presentation/bloc/technician_realtime
 import '../../features/webrtc/presentation/bloc/webrtc_session/webrtc_session_bloc.dart';
 import '../../features/webrtc/presentation/remote_screen/remote_video_renderer.dart';
 import '../composition_root.dart';
+import 'administration/administration_view.dart';
+import 'administration/device_administration_launcher.dart';
+import 'administration/widgets/device_admin_actions.dart';
 import 'device_board/device_board_cubit.dart';
 import 'device_board/device_board_query.dart';
 import 'device_board/widgets/activity_summary_bar.dart';
@@ -116,6 +119,11 @@ class DashboardPage extends StatelessWidget {
           user: user,
           remoteVideoRendererFactory: dependencies.remoteVideoRendererFactory,
           calendar: dependencies.localCalendar,
+          // What makes this an administrator's console. It only decides what is
+          // on screen: the backend authorizes each request by itself.
+          administration: user.isAdmin
+              ? DeviceAdministrationLauncher(dependencies: dependencies)
+              : null,
           // One history per opened device, scoped to it from its first read.
           createDeviceHistoryBloc: (context, device) =>
               dependencies.createDeviceHistoryBloc(
@@ -175,16 +183,19 @@ class _ConsoleCoordinatorScopeState extends State<_ConsoleCoordinatorScope> {
   Widget build(BuildContext context) => widget.child;
 }
 
-/// The two places of the console. Both live on the same page: moving between
+/// The places of the console. They all live on the same page: moving between
 /// them never rebuilds the console, never touches the socket and never ends
 /// an assistance.
 ///
-/// The detail of a device is part of the panel — opened from it, closed back
-/// to it — so it is not a destination of its own: the switch keeps saying
-/// Panel while it is open.
+/// The detail of a device belongs to the place it was opened from — the panel
+/// or the administration — and closes back to it, so it is not a destination of
+/// its own: the switch keeps naming that place while it is open.
 enum ConsoleDestination {
   panel('Panel', Icons.dashboard_outlined),
-  history('Historial', Icons.history);
+  history('Historial', Icons.history),
+
+  /// Only offered to an `admin`.
+  administration('Administración', Icons.admin_panel_settings_outlined);
 
   const ConsoleDestination(this.label, this.icon);
 
@@ -197,12 +208,16 @@ class _ConsoleScaffold extends StatefulWidget {
     required this.user,
     required this.remoteVideoRendererFactory,
     required this.calendar,
+    required this.administration,
     required this.createDeviceHistoryBloc,
   });
 
   final AuthenticatedUser user;
   final RemoteVideoRendererFactory remoteVideoRendererFactory;
   final LocalCalendar calendar;
+
+  /// `null` for a user who is not an administrator.
+  final DeviceAdministrationLauncher? administration;
   final DeviceHistoryBlocFactory createDeviceHistoryBloc;
 
   @override
@@ -215,13 +230,13 @@ class _ConsoleScaffold extends StatefulWidget {
 /// queue sit side by side under the activity summary; below it they stack.
 /// The open assistance always comes first, full width.
 ///
-/// Panel, history and device detail are the three children of an
+/// Panel, history, device detail and administration are the children of an
 /// [IndexedStack]. The panel — and with it the assistance, its video and its
-/// remote control — stays mounted while the history or a device detail is on
-/// screen: only its painting, pointer input and focus are suspended. The
-/// history is built the first time it is opened and then kept, so coming back
-/// to it shows the same page and filters. The detail exists while a device is
-/// selected, and coming back from it finds the board as it was left.
+/// remote control — stays mounted while any of the others is on screen: only its
+/// painting, pointer input and focus are suspended. The history and the
+/// administration are built the first time they are opened and then kept, so
+/// coming back shows the same page and filters. The detail exists while a device
+/// is selected, and coming back from it finds the list as it was left.
 class _ConsoleScaffoldState extends State<_ConsoleScaffold> {
   /// Content width from which devices and requests share a row.
   static const double twoColumnBreakpoint = 1180;
@@ -239,12 +254,21 @@ class _ConsoleScaffoldState extends State<_ConsoleScaffold> {
   /// The history has been opened at least once.
   bool _historyBuilt = false;
 
+  /// Same for the administration.
+  bool _administrationBuilt = false;
+
+  /// Where the open detail was opened from: it is only on screen there.
+  ConsoleDestination _detailHost = ConsoleDestination.panel;
+
   void _go(ConsoleDestination destination) {
     if (destination == _destination) return;
     final history = context.read<RemoteSessionHistoryBloc>();
     setState(() {
       _destination = destination;
       if (destination == ConsoleDestination.history) _historyBuilt = true;
+      if (destination == ConsoleDestination.administration) {
+        _administrationBuilt = true;
+      }
     });
     history.add(
       destination == ConsoleDestination.history
@@ -253,8 +277,8 @@ class _ConsoleScaffoldState extends State<_ConsoleScaffold> {
     );
   }
 
-  /// From the history or a device detail: back to the panel, with the
-  /// assistance in view.
+  /// From the history, the administration or a device detail: back to the panel,
+  /// with the assistance in view.
   void _backToAssistance() {
     context.read<DeviceDetailCubit>().dismiss();
     _go(ConsoleDestination.panel);
@@ -263,15 +287,17 @@ class _ConsoleScaffoldState extends State<_ConsoleScaffold> {
     });
   }
 
-  /// From the board: the detail of one device.
-  void _openDeviceDetail(String deviceId) =>
-      context.read<DeviceDetailCubit>().open(deviceId);
+  /// From the board or the administrative list: the detail of one device.
+  void _openDeviceDetail(String deviceId) {
+    setState(() => _detailHost = _destination);
+    context.read<DeviceDetailCubit>().open(deviceId);
+  }
 
-  /// From the detail: back to the board, as it was left.
+  /// From the detail: back to the list it was opened from, as it was left.
   void _closeDeviceDetail() => context.read<DeviceDetailCubit>().dismiss();
 
   /// From the detail: the general history, filtered by that device. The
-  /// detail stays open behind it, so Panel leads back to it.
+  /// detail stays open behind it, so the place it belongs to leads back to it.
   void _openFullHistoryOf(HistoryDeviceFilter device) {
     context.read<RemoteSessionHistoryBloc>().add(
       RemoteSessionHistoryFiltersChanged(
@@ -315,6 +341,7 @@ class _ConsoleScaffoldState extends State<_ConsoleScaffold> {
   @override
   Widget build(BuildContext context) {
     final user = widget.user;
+    final administration = widget.administration;
     return MultiBlocListener(
       listeners: [
         // A rejected User JWT ends the session, wherever it was detected.
@@ -348,6 +375,12 @@ class _ConsoleScaffoldState extends State<_ConsoleScaffold> {
       child: Scaffold(
         appBar: _ConsoleAppBar(
           user: user,
+          destinations: [
+            for (final value in ConsoleDestination.values)
+              if (value != ConsoleDestination.administration ||
+                  administration != null)
+                value,
+          ],
           destination: _destination,
           onDestinationSelected: _go,
         ),
@@ -355,14 +388,15 @@ class _ConsoleScaffoldState extends State<_ConsoleScaffold> {
           child: BlocBuilder<DeviceDetailCubit, DeviceDetailState>(
             buildWhen: (previous, current) => previous.isOpen != current.isOpen,
             builder: (context, detail) {
-              final showDetail =
-                  detail.isOpen && _destination == ConsoleDestination.panel;
+              final showDetail = detail.isOpen && _destination == _detailHost;
               return IndexedStack(
-                index: _destination == ConsoleDestination.history
-                    ? 1
-                    : showDetail
+                index: showDetail
                     ? 2
-                    : 0,
+                    : switch (_destination) {
+                        ConsoleDestination.panel => 0,
+                        ConsoleDestination.history => 1,
+                        ConsoleDestination.administration => 3,
+                      },
                 sizing: StackFit.expand,
                 children: [
                   _buildPanel(context),
@@ -382,7 +416,26 @@ class _ConsoleScaffoldState extends State<_ConsoleScaffold> {
                     onBack: _closeDeviceDetail,
                     onViewAssistance: _backToAssistance,
                     onOpenFullHistory: _openFullHistoryOf,
+                    backLabel: _detailHost == ConsoleDestination.administration
+                        ? 'VOLVER A ADMINISTRACIÓN'
+                        : 'VOLVER AL PANEL',
+                    administration: administration == null
+                        ? null
+                        : (device) => DeviceAdministrationSection(
+                            device: device,
+                            launcher: administration,
+                          ),
                   ),
+                  if (administration != null && _administrationBuilt)
+                    ConsoleAdministrationView(
+                      calendar: widget.calendar,
+                      maxContentWidth: maxContentWidth,
+                      launcher: administration,
+                      onBackToAssistance: _backToAssistance,
+                      onOpenDeviceDetail: _openDeviceDetail,
+                    )
+                  else
+                    const SizedBox.shrink(),
                 ],
               );
             },
@@ -509,6 +562,7 @@ class _ConsoleScaffoldState extends State<_ConsoleScaffold> {
 class _ConsoleAppBar extends StatelessWidget implements PreferredSizeWidget {
   const _ConsoleAppBar({
     required this.user,
+    required this.destinations,
     required this.destination,
     required this.onDestinationSelected,
   });
@@ -522,7 +576,17 @@ class _ConsoleAppBar extends StatelessWidget implements PreferredSizeWidget {
   /// Title width from which the product name sits next to the switch.
   static const double brandedTitleWidth = 230;
 
+  /// The same for an administrator, whose switch has a third, longer segment.
+  /// With the labels on, the product name is the first thing to give way: going
+  /// somewhere matters more than the brand.
+  static const double administratorLabeledSwitchWidth = 560;
+  static const double administratorBrandedIconsWidth = 320;
+  static const double administratorBrandedLabelsWidth = 820;
+
   final AuthenticatedUser user;
+
+  /// The places this user can go to.
+  final List<ConsoleDestination> destinations;
   final ConsoleDestination destination;
   final ValueChanged<ConsoleDestination> onDestinationSelected;
 
@@ -542,13 +606,34 @@ class _ConsoleAppBar extends StatelessWidget implements PreferredSizeWidget {
       title: LayoutBuilder(
         builder: (context, constraints) {
           final width = constraints.maxWidth;
+          final isAdministrator = destinations.contains(
+            ConsoleDestination.administration,
+          );
+          final isLabeled =
+              width >=
+              (isAdministrator
+                  ? administratorLabeledSwitchWidth
+                  : labeledSwitchWidth);
+          final isBranded =
+              width >=
+              (!isAdministrator
+                  ? brandedTitleWidth
+                  : isLabeled
+                  ? administratorBrandedLabelsWidth
+                  : administratorBrandedIconsWidth);
           final switcher = _DestinationSwitch(
+            destinations: destinations,
             destination: destination,
-            isCompact: width < labeledSwitchWidth,
+            isCompact: !isLabeled,
             onSelected: onDestinationSelected,
           );
-          if (width < brandedTitleWidth) {
-            return Align(alignment: Alignment.centerLeft, child: switcher);
+          if (!isBranded) {
+            // Shrunk rather than cut where not even the switch fits.
+            return FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: switcher,
+            );
           }
           return Row(
             children: [
@@ -603,14 +688,16 @@ class _ConsoleAppBar extends StatelessWidget implements PreferredSizeWidget {
       context.read<UserSessionBloc>().add(const UserSessionSignOutRequested());
 }
 
-/// Panel / Historial.
+/// Panel / Historial, and Administración for an administrator.
 class _DestinationSwitch extends StatelessWidget {
   const _DestinationSwitch({
+    required this.destinations,
     required this.destination,
     required this.isCompact,
     required this.onSelected,
   });
 
+  final List<ConsoleDestination> destinations;
   final ConsoleDestination destination;
   final bool isCompact;
   final ValueChanged<ConsoleDestination> onSelected;
@@ -622,7 +709,7 @@ class _DestinationSwitch extends StatelessWidget {
       showSelectedIcon: false,
       style: const ButtonStyle(visualDensity: VisualDensity.compact),
       segments: [
-        for (final value in ConsoleDestination.values)
+        for (final value in destinations)
           ButtonSegment(
             value: value,
             icon: Icon(
@@ -640,7 +727,8 @@ class _DestinationSwitch extends StatelessWidget {
   }
 }
 
-/// Refreshes what is on screen: both panel lists, or the history page.
+/// Refreshes what is on screen: both panel lists, the history page, or the
+/// devices being administered.
 ///
 /// It deliberately does not re-validate the session: `GET /auth/check-status`
 /// is a startup concern, and an expired token is detected by the very requests
@@ -660,9 +748,11 @@ class _RefreshAllButton extends StatelessWidget {
         );
         return;
       }
-      context.read<SupportRequestsBloc>().add(
-        const SupportRequestsRefreshRequested(),
-      );
+      if (destination == ConsoleDestination.panel) {
+        context.read<SupportRequestsBloc>().add(
+          const SupportRequestsRefreshRequested(),
+        );
+      }
       context.read<DevicesBloc>().add(const DevicesRefreshRequested());
     }
 

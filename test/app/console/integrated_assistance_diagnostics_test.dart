@@ -14,6 +14,7 @@ import 'package:remote_control_web/features/webrtc/domain/entities/webrtc_connec
 
 import '../../support/auth_test_doubles.dart';
 import '../../support/console_test_doubles.dart';
+import '../../support/device_administration_test_doubles.dart';
 import '../../support/history_test_doubles.dart';
 import '../../support/ice_configuration_test_doubles.dart';
 import '../../support/realtime_test_doubles.dart';
@@ -107,6 +108,7 @@ void main() {
             tokenStorage: storage,
           ),
           deviceRepository: devices,
+          deviceAdministrationRepository: FakeDeviceAdministrationRepository(),
           supportRequestRepository: supportRequests,
           remoteSessionRepository: remoteSessions,
           remoteSessionHistoryRepository: history,
