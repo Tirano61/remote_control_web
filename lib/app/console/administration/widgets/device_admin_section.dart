@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../core/presentation/widgets/console_feedback.dart';
+import '../../../../core/presentation/widgets/console_filter_group.dart';
 import '../../../../core/presentation/widgets/console_search_field.dart';
 import '../../../../core/presentation/widgets/console_section.dart';
 import '../../../../features/devices/domain/entities/device.dart';
@@ -15,7 +16,8 @@ import 'device_admin_results.dart';
 /// the list.
 ///
 /// The devices are the ones of [DevicesBloc], the same the panel shows: there is
-/// no second read nor a second copy of them.
+/// no second read nor a second copy of them. It needs a [DeviceAdminQueryCubit]
+/// above it.
 class DeviceAdminSection extends StatelessWidget {
   const DeviceAdminSection({
     required this.calendar,
@@ -31,43 +33,40 @@ class DeviceAdminSection extends StatelessWidget {
   final ValueChanged<String> onOpenDetail;
 
   @override
-  Widget build(BuildContext context) => BlocProvider<DeviceAdminQueryCubit>(
-    create: (_) => DeviceAdminQueryCubit(),
-    child: BlocBuilder<DevicesBloc, DevicesState>(
-      builder: (context, state) {
-        void reload() =>
-            context.read<DevicesBloc>().add(const DevicesRefreshRequested());
-        void create() => launcher.createDevice(context);
-        final isNarrow = MediaQuery.sizeOf(context).width < 480;
+  Widget build(BuildContext context) => BlocBuilder<DevicesBloc, DevicesState>(
+    builder: (context, state) {
+      void reload() =>
+          context.read<DevicesBloc>().add(const DevicesRefreshRequested());
+      void create() => launcher.createDevice(context);
+      final isNarrow = MediaQuery.sizeOf(context).width < 480;
 
-        return ConsoleSection(
-          key: const Key('device_admin_section'),
-          title: 'DISPOSITIVOS',
-          subtitle: state is DevicesLoaded ? _subtitle(state.devices) : null,
-          trailing: FilledButton.icon(
-            key: const Key('device_admin_create'),
-            onPressed: create,
-            icon: const Icon(Icons.add, size: 18),
-            label: Text(isNarrow ? 'NUEVO' : 'NUEVO DISPOSITIVO'),
+      return ConsoleSection(
+        key: const Key('device_admin_section'),
+        title: 'DISPOSITIVOS',
+        subtitle: state is DevicesLoaded ? _subtitle(state.devices) : null,
+        trailing: FilledButton.icon(
+          key: const Key('device_admin_create'),
+          onPressed: create,
+          icon: const Icon(Icons.add, size: 18),
+          label: Text(isNarrow ? 'NUEVO' : 'NUEVO DISPOSITIVO'),
+        ),
+        child: switch (state) {
+          DevicesInitial() || DevicesLoading() => const ConsoleLoadingState(),
+          DevicesFailure(:final failure) => ConsoleErrorState(
+            message:
+                'No se pudieron cargar los dispositivos. ${failure.message}',
+            onRetry: reload,
           ),
-          child: switch (state) {
-            DevicesInitial() || DevicesLoading() => const ConsoleLoadingState(),
-            DevicesFailure(:final failure) => ConsoleErrorState(
-              message:
-                  'No se pudieron cargar los dispositivos. ${failure.message}',
-              onRetry: reload,
-            ),
-            DevicesLoaded() => _List(
-              state: state,
-              calendar: calendar,
-              launcher: launcher,
-              onOpenDetail: onOpenDetail,
-              onReload: reload,
-            ),
-          },
-        );
-      },
-    ),
+          DevicesLoaded() => _List(
+            state: state,
+            calendar: calendar,
+            launcher: launcher,
+            onOpenDetail: onOpenDetail,
+            onReload: reload,
+          ),
+        },
+      );
+    },
   );
 
   static String _subtitle(List<Device> devices) {
@@ -192,7 +191,7 @@ class _Filters extends StatelessWidget {
       spacing: 28,
       runSpacing: 10,
       children: [
-        _FilterGroup(
+        ConsoleFilterGroup(
           label: 'Estado',
           chips: [
             for (final value in DeviceAdminStatusFilter.values)
@@ -204,7 +203,7 @@ class _Filters extends StatelessWidget {
               ),
           ],
         ),
-        _FilterGroup(
+        ConsoleFilterGroup(
           label: 'Presencia',
           chips: [
             for (final value in DeviceAdminPresenceFilter.values)
@@ -219,24 +218,6 @@ class _Filters extends StatelessWidget {
       ],
     );
   }
-}
-
-class _FilterGroup extends StatelessWidget {
-  const _FilterGroup({required this.label, required this.chips});
-
-  final String label;
-  final List<Widget> chips;
-
-  @override
-  Widget build(BuildContext context) => Wrap(
-    spacing: 8,
-    runSpacing: 8,
-    crossAxisAlignment: WrapCrossAlignment.center,
-    children: [
-      Text(label, style: Theme.of(context).textTheme.labelLarge),
-      ...chips,
-    ],
-  );
 }
 
 class _NoResults extends StatelessWidget {

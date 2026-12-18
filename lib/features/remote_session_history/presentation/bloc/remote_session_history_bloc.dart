@@ -69,6 +69,7 @@ class RemoteSessionHistoryBloc
     on<RemoteSessionHistoryPageSizeChanged>(_onPageSizeChanged);
     on<RemoteSessionHistoryRefreshRequested>(_onRefreshRequested);
     on<RemoteSessionHistoryInvalidated>(_onInvalidated);
+    on<RemoteSessionHistoryScopeChanged>(_onScopeChanged);
     _invalidations = invalidations?.listen(
       (_) => add(const RemoteSessionHistoryInvalidated()),
     );
@@ -172,6 +173,25 @@ class RemoteSessionHistoryBloc
     RemoteSessionHistoryRefreshRequested event,
     Emitter<RemoteSessionHistoryState> emit,
   ) => _fetch(emit);
+
+  /// Starts over: rows, filters and names of technicians were read with another
+  /// authorization, and so was whatever is still on its way.
+  Future<void> _onScopeChanged(
+    RemoteSessionHistoryScopeChanged event,
+    Emitter<RemoteSessionHistoryState> emit,
+  ) async {
+    if (event.canFilterByTechnician == state.canFilterByTechnician) return;
+    _generation++;
+    _isLoading = false;
+    _reloadQueued = false;
+    emit(
+      RemoteSessionHistoryState(
+        canFilterByTechnician: event.canFilterByTechnician,
+        limit: state.limit,
+      ),
+    );
+    if (_isVisible) await _fetch(emit);
+  }
 
   Future<void> _onInvalidated(
     RemoteSessionHistoryInvalidated event,

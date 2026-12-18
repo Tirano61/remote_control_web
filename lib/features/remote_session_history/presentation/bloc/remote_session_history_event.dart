@@ -62,6 +62,16 @@ final class RemoteSessionHistoryRefreshRequested
   const RemoteSessionHistoryRefreshRequested();
 }
 
+/// The account gained or lost the `admin` scope of the history while signed in.
+final class RemoteSessionHistoryScopeChanged extends RemoteSessionHistoryEvent {
+  const RemoteSessionHistoryScopeChanged({required this.canFilterByTechnician});
+
+  final bool canFilterByTechnician;
+
+  @override
+  List<Object?> get props => [canFilterByTechnician];
+}
+
 /// The technician's own session changed (created, activated, closed): the
 /// rows may be out of date.
 final class RemoteSessionHistoryInvalidated extends RemoteSessionHistoryEvent {

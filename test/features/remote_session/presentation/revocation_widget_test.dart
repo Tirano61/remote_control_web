@@ -22,6 +22,7 @@ import '../../../support/ice_configuration_test_doubles.dart';
 import '../../../support/realtime_test_doubles.dart';
 import '../../../support/history_test_doubles.dart';
 import '../../../support/remote_session_test_doubles.dart';
+import '../../../support/user_administration_test_doubles.dart';
 import '../../../support/webrtc_test_doubles.dart';
 
 /// WEB Prompt 28, as the technician sees it.
@@ -63,6 +64,7 @@ void main() {
           deviceRepository: FakeDeviceRepository(),
           deviceAdministrationRepository:
               FakeDeviceAdministrationRepository(),
+          userAdministrationRepository: FakeUserAdministrationRepository(),
           supportRequestRepository: FakeSupportRequestRepository(),
           remoteSessionRepository: remoteSessions,
           remoteSessionHistoryRepository: FakeRemoteSessionHistoryRepository(),

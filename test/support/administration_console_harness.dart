@@ -21,6 +21,7 @@ import 'history_test_doubles.dart';
 import 'ice_configuration_test_doubles.dart';
 import 'realtime_test_doubles.dart';
 import 'remote_session_test_doubles.dart';
+import 'user_administration_test_doubles.dart';
 import 'webrtc_test_doubles.dart';
 
 const String deviceB = '660e8400-e29b-41d4-a716-446655440001';
@@ -85,6 +86,24 @@ class AdministrationConsole {
   late final FakeDeviceAdministrationRepository administration;
   final FakeRemoteSessionHistoryRepository history =
       FakeRemoteSessionHistoryRepository();
+
+  /// The signed-in administrator, a technician, and one that was deactivated.
+  final FakeUserAdministrationRepository users =
+      FakeUserAdministrationRepository([
+        buildAdministeredUser(
+          id: technicianId,
+          email: 'admin@google.com',
+          fullName: 'Administrador',
+          roles: const [UserRole.admin],
+        ),
+        buildAdministeredUser(),
+        buildAdministeredUser(
+          id: juanId,
+          email: 'juan@example.com',
+          fullName: 'Juan Pérez',
+          isActive: false,
+        ),
+      ]);
   final FakeSupportRequestRepository supportRequests =
       FakeSupportRequestRepository();
   final FakeRemoteSessionRepository remoteSessions =
@@ -126,6 +145,7 @@ class AdministrationConsole {
           ),
           deviceRepository: devices,
           deviceAdministrationRepository: administration,
+          userAdministrationRepository: users,
           supportRequestRepository: supportRequests,
           remoteSessionRepository: remoteSessions,
           remoteSessionHistoryRepository: history,
@@ -160,6 +180,14 @@ class AdministrationConsole {
   }) async {
     await pump(tester, size: size);
     await tap(tester, 'console_nav_administration');
+  }
+
+  Future<void> openUsers(
+    WidgetTester tester, {
+    Size size = const Size(1600, 1300),
+  }) async {
+    await open(tester, size: size);
+    await tap(tester, 'administration_area_users');
   }
 
   /// Opens the menu of a row and picks [action], a `DeviceAdminAction` name.

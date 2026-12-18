@@ -19,6 +19,7 @@ import '../../support/history_test_doubles.dart';
 import '../../support/ice_configuration_test_doubles.dart';
 import '../../support/realtime_test_doubles.dart';
 import '../../support/remote_session_test_doubles.dart';
+import '../../support/user_administration_test_doubles.dart';
 import '../../support/webrtc_test_doubles.dart';
 
 /// WEB Prompt 34: the journey validated on the T10A, as one widget test.
@@ -109,6 +110,7 @@ void main() {
           ),
           deviceRepository: devices,
           deviceAdministrationRepository: FakeDeviceAdministrationRepository(),
+          userAdministrationRepository: FakeUserAdministrationRepository(),
           supportRequestRepository: supportRequests,
           remoteSessionRepository: remoteSessions,
           remoteSessionHistoryRepository: history,

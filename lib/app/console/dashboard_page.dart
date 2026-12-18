@@ -116,6 +116,7 @@ class DashboardPage extends StatelessWidget {
       child: _ConsoleCoordinatorScope(
         dependencies: dependencies,
         child: _ConsoleScaffold(
+          dependencies: dependencies,
           user: user,
           remoteVideoRendererFactory: dependencies.remoteVideoRendererFactory,
           calendar: dependencies.localCalendar,
@@ -205,6 +206,7 @@ enum ConsoleDestination {
 
 class _ConsoleScaffold extends StatefulWidget {
   const _ConsoleScaffold({
+    required this.dependencies,
     required this.user,
     required this.remoteVideoRendererFactory,
     required this.calendar,
@@ -212,6 +214,7 @@ class _ConsoleScaffold extends StatefulWidget {
     required this.createDeviceHistoryBloc,
   });
 
+  final AppDependencies dependencies;
   final AuthenticatedUser user;
   final RemoteVideoRendererFactory remoteVideoRendererFactory;
   final LocalCalendar calendar;
@@ -248,6 +251,8 @@ class _ConsoleScaffoldState extends State<_ConsoleScaffold> {
   final GlobalKey _assistanceKey = GlobalKey(debugLabel: 'assistance');
   final GlobalKey _boardKey = GlobalKey(debugLabel: 'device_board');
   final GlobalKey _supportKey = GlobalKey(debugLabel: 'support_requests');
+  final GlobalKey<ConsoleAdministrationViewState> _administrationKey =
+      GlobalKey(debugLabel: 'administration');
 
   ConsoleDestination _destination = ConsoleDestination.panel;
 
@@ -307,10 +312,54 @@ class _ConsoleScaffoldState extends State<_ConsoleScaffold> {
     _go(ConsoleDestination.history);
   }
 
+  /// The account gained or lost `admin` while the console was open: the backend
+  /// said so after refusing an administrative request.
+  ///
+  /// Whatever only an administrator may see goes at once — the administration is
+  /// unmounted with its data, and the history drops its rows and asks again with
+  /// the scope it has now. The assistance is not touched: it is this user's own.
+  @override
+  void didUpdateWidget(covariant _ConsoleScaffold oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final isAdmin = widget.user.isAdmin;
+    if (isAdmin == oldWidget.user.isAdmin) return;
+    context.read<RemoteSessionHistoryBloc>().add(
+      RemoteSessionHistoryScopeChanged(canFilterByTechnician: isAdmin),
+    );
+    if (isAdmin) return;
+    _administrationBuilt = false;
+    if (_destination == ConsoleDestination.administration) {
+      _destination = ConsoleDestination.panel;
+    }
+    context.read<DeviceDetailCubit>().dismiss();
+  }
+
   @override
   void dispose() {
     _scrollController.dispose();
     super.dispose();
+  }
+
+  /// ACTUALIZAR: reads again what is on screen — both panel lists, the history
+  /// page, or what is being administered.
+  ///
+  /// It deliberately does not re-validate the session: `GET /auth/check-status`
+  /// is a startup concern, and an expired token is detected by the very requests
+  /// this triggers.
+  void _refresh() {
+    switch (_destination) {
+      case ConsoleDestination.panel:
+        context.read<SupportRequestsBloc>().add(
+          const SupportRequestsRefreshRequested(),
+        );
+        context.read<DevicesBloc>().add(const DevicesRefreshRequested());
+      case ConsoleDestination.history:
+        context.read<RemoteSessionHistoryBloc>().add(
+          const RemoteSessionHistoryRefreshRequested(),
+        );
+      case ConsoleDestination.administration:
+        _administrationKey.currentState?.refresh();
+    }
   }
 
   /// Scrolls until the block behind [key] is on screen.
@@ -383,6 +432,7 @@ class _ConsoleScaffoldState extends State<_ConsoleScaffold> {
           ],
           destination: _destination,
           onDestinationSelected: _go,
+          onRefresh: _refresh,
         ),
         body: SafeArea(
           child: BlocBuilder<DeviceDetailCubit, DeviceDetailState>(
@@ -428,6 +478,9 @@ class _ConsoleScaffoldState extends State<_ConsoleScaffold> {
                   ),
                   if (administration != null && _administrationBuilt)
                     ConsoleAdministrationView(
+                      key: _administrationKey,
+                      dependencies: widget.dependencies,
+                      ownUserId: user.id,
                       calendar: widget.calendar,
                       maxContentWidth: maxContentWidth,
                       launcher: administration,
@@ -565,6 +618,7 @@ class _ConsoleAppBar extends StatelessWidget implements PreferredSizeWidget {
     required this.destinations,
     required this.destination,
     required this.onDestinationSelected,
+    required this.onRefresh,
   });
 
   /// Below this width the header drops the labels.
@@ -589,6 +643,7 @@ class _ConsoleAppBar extends StatelessWidget implements PreferredSizeWidget {
   final List<ConsoleDestination> destinations;
   final ConsoleDestination destination;
   final ValueChanged<ConsoleDestination> onDestinationSelected;
+  final VoidCallback onRefresh;
 
   @override
   Size get preferredSize => const Size.fromHeight(kToolbarHeight);
@@ -660,7 +715,7 @@ class _ConsoleAppBar extends StatelessWidget implements PreferredSizeWidget {
         },
       ),
       actions: [
-        _RefreshAllButton(isCompact: isCompact, destination: destination),
+        _RefreshButton(isCompact: isCompact, onRefresh: onRefresh),
         const SizedBox(width: 8),
         _UserBadge(user: user, isCompact: isCompact),
         const SizedBox(width: 4),
@@ -727,39 +782,18 @@ class _DestinationSwitch extends StatelessWidget {
   }
 }
 
-/// Refreshes what is on screen: both panel lists, the history page, or the
-/// devices being administered.
-///
-/// It deliberately does not re-validate the session: `GET /auth/check-status`
-/// is a startup concern, and an expired token is detected by the very requests
-/// this button triggers.
-class _RefreshAllButton extends StatelessWidget {
-  const _RefreshAllButton({required this.isCompact, required this.destination});
+class _RefreshButton extends StatelessWidget {
+  const _RefreshButton({required this.isCompact, required this.onRefresh});
 
   final bool isCompact;
-  final ConsoleDestination destination;
+  final VoidCallback onRefresh;
 
   @override
   Widget build(BuildContext context) {
-    void refresh() {
-      if (destination == ConsoleDestination.history) {
-        context.read<RemoteSessionHistoryBloc>().add(
-          const RemoteSessionHistoryRefreshRequested(),
-        );
-        return;
-      }
-      if (destination == ConsoleDestination.panel) {
-        context.read<SupportRequestsBloc>().add(
-          const SupportRequestsRefreshRequested(),
-        );
-      }
-      context.read<DevicesBloc>().add(const DevicesRefreshRequested());
-    }
-
     if (isCompact) {
       return IconButton(
         key: const Key('console_refresh_button'),
-        onPressed: refresh,
+        onPressed: onRefresh,
         icon: const Icon(Icons.refresh, size: 20),
         tooltip: 'Actualizar',
       );
@@ -767,7 +801,7 @@ class _RefreshAllButton extends StatelessWidget {
 
     return FilledButton.tonalIcon(
       key: const Key('console_refresh_button'),
-      onPressed: refresh,
+      onPressed: onRefresh,
       icon: const Icon(Icons.refresh, size: 18),
       label: const Text('ACTUALIZAR'),
     );

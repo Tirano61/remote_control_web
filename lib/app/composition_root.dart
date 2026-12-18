@@ -59,6 +59,14 @@ import '../features/technician_realtime/data/technician_realtime_client_impl.dar
 import '../features/technician_realtime/domain/client/technician_realtime_client.dart';
 import '../features/technician_realtime/presentation/bloc/signaling_join/signaling_join_bloc.dart';
 import '../features/technician_realtime/presentation/bloc/technician_realtime/technician_realtime_bloc.dart';
+import '../features/user_administration/data/datasources/user_administration_remote_data_source.dart';
+import '../features/user_administration/data/repositories/user_administration_repository_impl.dart';
+import '../features/user_administration/domain/repositories/user_administration_repository.dart';
+import '../features/user_administration/domain/usecases/create_user.dart';
+import '../features/user_administration/domain/usecases/load_users.dart';
+import '../features/user_administration/domain/usecases/set_user_active.dart';
+import '../features/user_administration/presentation/bloc/user_change/user_change_cubit.dart';
+import '../features/user_administration/presentation/bloc/user_list/user_list_cubit.dart';
 import '../features/webrtc/data/datasources/ice_configuration_remote_data_source.dart';
 import '../features/webrtc/data/flutter_webrtc_peer_client.dart';
 import '../features/webrtc/data/flutter_webrtc_remote_video_renderer.dart';
@@ -83,6 +91,7 @@ class AppDependencies {
     required this.authRepository,
     required this.deviceRepository,
     required this.deviceAdministrationRepository,
+    required this.userAdministrationRepository,
     required this.supportRequestRepository,
     required this.remoteSessionRepository,
     required this.remoteSessionHistoryRepository,
@@ -145,6 +154,12 @@ class AppDependencies {
         ),
         tokenProvider: tokenProvider,
       ),
+      userAdministrationRepository: UserAdministrationRepositoryImpl(
+        remoteDataSource: UserAdministrationRemoteDataSourceImpl(
+          apiClient: apiClient,
+        ),
+        tokenProvider: tokenProvider,
+      ),
       supportRequestRepository: SupportRequestRepositoryImpl(
         remoteDataSource: SupportRemoteDataSourceImpl(apiClient: apiClient),
         tokenProvider: tokenProvider,
@@ -184,6 +199,9 @@ class AppDependencies {
   /// The writes on devices. Apart from [deviceRepository], which only reads, and
   /// used by nothing but the console of an `admin`.
   final DeviceAdministrationRepository deviceAdministrationRepository;
+
+  /// The accounts. Like the one above, only for the console of an `admin`.
+  final UserAdministrationRepository userAdministrationRepository;
   final SupportRequestRepository supportRequestRepository;
   final RemoteSessionRepository remoteSessionRepository;
 
@@ -246,6 +264,15 @@ class AppDependencies {
   );
   late final IssueEnrollmentCode issueEnrollmentCode = IssueEnrollmentCode(
     repository: deviceAdministrationRepository,
+  );
+  late final LoadUsers loadUsers = LoadUsers(
+    repository: userAdministrationRepository,
+  );
+  late final CreateUser createUser = CreateUser(
+    repository: userAdministrationRepository,
+  );
+  late final SetUserActive setUserActive = SetUserActive(
+    repository: userAdministrationRepository,
   );
   late final LoadSupportRequests loadSupportRequests = LoadSupportRequests(
     repository: supportRequestRepository,
@@ -439,6 +466,20 @@ class AppDependencies {
     deviceId: deviceId,
     issueEnrollmentCode: issueEnrollmentCode,
     onDevicesChanged: onDevicesChanged,
+  );
+
+  /// The accounts, for the administration. Nothing is read until it is shown.
+  UserListCubit createUserListCubit() => UserListCubit(loadUsers: loadUsers);
+
+  /// One administrative change of an account, for the dialog that asks for it.
+  ///
+  /// [onUsersChanged] reads `GET /auth/users` again.
+  UserChangeCubit createUserChangeCubit({
+    required void Function() onUsersChanged,
+  }) => UserChangeCubit(
+    createUser: createUser,
+    setUserActive: setUserActive,
+    onUsersChanged: onUsersChanged,
   );
 
   /// Rules that only exist at the level of the whole console.

@@ -22,6 +22,7 @@ import '../../../support/history_test_doubles.dart';
 import '../../../support/ice_configuration_test_doubles.dart';
 import '../../../support/realtime_test_doubles.dart';
 import '../../../support/remote_session_test_doubles.dart';
+import '../../../support/user_administration_test_doubles.dart';
 import '../../../support/webrtc_test_doubles.dart';
 
 /// What the technician reads about the connection, in the real console.
@@ -68,6 +69,7 @@ void main() {
           ),
           deviceRepository: FakeDeviceRepository()..devices = [buildDevice()],
           deviceAdministrationRepository: FakeDeviceAdministrationRepository(),
+          userAdministrationRepository: FakeUserAdministrationRepository(),
           supportRequestRepository: FakeSupportRequestRepository(),
           remoteSessionRepository: remoteSessions,
           remoteSessionHistoryRepository: FakeRemoteSessionHistoryRepository(),
