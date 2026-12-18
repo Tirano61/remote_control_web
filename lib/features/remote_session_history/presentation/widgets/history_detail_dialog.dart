@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../../auth/presentation/widgets/session_dialog.dart';
 import '../../../remote_session/domain/entities/remote_session_ended_by.dart';
 import '../../domain/entities/remote_session_history_entry.dart';
 import '../../domain/time/local_calendar.dart';
@@ -35,8 +36,10 @@ Future<void> showHistoryDetailDialog(
   required LocalCalendar calendar,
   required bool showTechnician,
   required HistoryDetailActions actions,
-}) => showDialog<void>(
-  context: context,
+}) => showSessionDialog<void>(
+  context,
+  // Nothing is lost by a click outside: it only shows a row.
+  barrierDismissible: true,
   builder: (context) => HistoryDetailDialog(
     entry: entry,
     calendar: calendar,

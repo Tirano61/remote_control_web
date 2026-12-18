@@ -12,6 +12,7 @@ import '../../../features/devices/presentation/bloc/devices/devices_bloc.dart';
 import '../../../features/remote_session/presentation/bloc/remote_session/remote_session_bloc.dart';
 import '../../../features/support/presentation/bloc/support_requests/support_requests_bloc.dart';
 import '../../composition_root.dart';
+import 'administration_notice.dart';
 
 /// Opens the administrative dialogs of the console, from the administration and
 /// from the detail of a device.
@@ -40,7 +41,10 @@ class DeviceAdministrationLauncher {
     final messenger = ScaffoldMessenger.maybeOf(context);
     final outcome = await _openForm(context, device);
     if (outcome == null) return;
-    _announce(messenger, 'Cambios guardados en ${outcome.device.displayName}.');
+    announceAdministration(
+      messenger,
+      'Cambios guardados en ${outcome.device.displayName}.',
+    );
   }
 
   /// [startNow]: the user already pressed GENERAR CÓDIGO DE ACTIVACIÓN for the
@@ -100,7 +104,7 @@ class DeviceAdministrationLauncher {
       ),
     );
     if (changed == null) return;
-    _announce(
+    announceAdministration(
       messenger,
       '${changed.displayName} quedó '
       '${changed.isActive ? 'habilitado' : 'deshabilitado'}.',
@@ -148,14 +152,4 @@ class DeviceAdministrationLauncher {
 
   static bool _isLiveOn(RemoteSessionState state, String deviceId) =>
       state.hasLiveSession && state.session?.device?.id == deviceId;
-
-  static void _announce(ScaffoldMessengerState? messenger, String message) =>
-      messenger
-        ?..hideCurrentSnackBar()
-        ..showSnackBar(
-          SnackBar(
-            content: Text(message),
-            duration: const Duration(seconds: 4),
-          ),
-        );
 }

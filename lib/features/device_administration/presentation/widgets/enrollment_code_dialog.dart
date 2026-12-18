@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
-import '../../../../core/error/failure.dart';
 import '../../../../core/presentation/format/elapsed_label.dart';
+import '../../../../core/presentation/widgets/console_dialog_parts.dart';
 import '../../../../core/presentation/widgets/console_feedback.dart';
 import '../../../../core/presentation/widgets/copy_value_button.dart';
 import '../../../../core/presentation/widgets/presence_indicator.dart';
@@ -11,7 +11,7 @@ import '../../../devices/domain/entities/device.dart';
 import '../../../devices/presentation/bloc/devices/devices_bloc.dart';
 import '../../domain/services/device_enrollment_evidence.dart';
 import '../bloc/enrollment_code/enrollment_code_cubit.dart';
-import 'administration_dialog_parts.dart';
+import 'dialog_device_identity.dart';
 
 /// Issues the activation code of [device] and shows it, once.
 ///
@@ -35,18 +35,39 @@ class EnrollmentCodeDialog extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    return BlocListener<DevicesBloc, DevicesState>(
+      // Only what a read just answered. A reload that starts emits again the list
+      // there was, which may be older than the code: the device was enabled by
+      // somebody else since, or the backend would not have issued it.
+      listenWhen: (previous, current) =>
+          current is DevicesLoaded &&
+          !(previous is DevicesLoaded &&
+              identical(previous.devices, current.devices)),
+      listener: (context, state) {
+        final isDisabled =
+            state is DevicesLoaded &&
+            state.devices.any(
+              (listed) => listed.id == device.id && !listed.isActive,
+            );
+        if (isDisabled) context.read<EnrollmentCodeCubit>().deviceDisabled();
+      },
+      child: _buildDialog(),
+    );
+  }
+
+  Widget _buildDialog() {
     final isReEnrollment = device.wasSeenActivated;
     return BlocConsumer<EnrollmentCodeCubit, EnrollmentCodeState>(
       listenWhen: (_, current) => current is EnrollmentCodeFailed,
       listener: (context, state) {
-        if (state case EnrollmentCodeFailed(failure: AuthFailure())) {
-          endRejectedSession(context);
+        if (state case EnrollmentCodeFailed(:final failure)) {
+          handleSessionFailure(context, failure);
         }
       },
       builder: (context, state) {
         final isIssuing = state is EnrollmentCodeIssuing;
         final canIssue = state is! EnrollmentCodeAvailable;
-        return AdministrationDialogFrame(
+        return ConsoleDialogFrame(
           key: const Key('enrollment_code_dialog'),
           title: switch (state) {
             EnrollmentCodeAvailable() => 'Activar dispositivo',
@@ -93,6 +114,16 @@ class EnrollmentCodeDialog extends StatelessWidget {
                   isError: true,
                 ),
               ],
+              EnrollmentCodeInvalidated() => const [
+                ConsoleBanner(
+                  key: Key('enrollment_code_device_disabled'),
+                  message:
+                      'El dispositivo fue deshabilitado y el servidor invalidó '
+                      'el código: ya no sirve, tampoco si se vuelve a '
+                      'habilitar. Habilítalo y genera otro.',
+                  isError: true,
+                ),
+              ],
               EnrollmentCodeFailed(:final failure, :final isOutcomeUnknown) => [
                 ConsoleBanner(
                   key: const Key('enrollment_code_error'),
@@ -113,7 +144,7 @@ class EnrollmentCodeDialog extends StatelessWidget {
 
   List<Widget> _consequences(bool isReEnrollment) => [
     if (hasOwnAssistance) ...[
-      const OwnAssistanceWarning(
+      const DialogWarning(
         key: Key('enrollment_code_own_assistance'),
         message:
             'Tienes una asistencia en curso con este dispositivo: terminará '
@@ -206,6 +237,9 @@ class _AvailableCode extends StatelessWidget {
             'En «Activar dispositivo», ingresa el identificador y el código, y '
                 'pulsa «Activar».',
             'Si cierras esta ventana, el código no se puede volver a ver.',
+            'Puede dejar de servir antes de vencer: si se genera otro o se '
+                'deshabilita el dispositivo. Lo que haga otro administrador '
+                'puede no verse aquí; si la tablet lo rechaza, genera otro.',
           ],
         ),
         const SizedBox(height: 4),
@@ -217,15 +251,6 @@ class _AvailableCode extends StatelessWidget {
                 ? devices.devices.where((item) => item.id == device.id)
                 : const <Device>[];
             final current = listed.isEmpty ? device : listed.first;
-            if (!current.isActive) {
-              return const ConsoleBanner(
-                key: Key('enrollment_code_device_disabled'),
-                message:
-                    'El dispositivo fue deshabilitado: el código no funciona '
-                    'mientras siga así.',
-                isError: true,
-              );
-            }
             return Wrap(
               key: const Key('enrollment_code_presence'),
               spacing: 8,

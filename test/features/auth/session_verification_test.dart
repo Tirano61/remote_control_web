@@ -96,12 +96,17 @@ void main() {
         ..checkStatusGate = gate.future
         ..checkStatusResponse = technicianSession;
 
+      final newerLogin = buildSession(
+        user: technicianSession.user,
+        token: 'newer-login-jwt',
+      );
+      await repository.keepSession(technicianSession);
       final pending = verify()();
       await settle();
-      storage.token = 'newer-login-jwt';
+      storage.signInFromAnotherTab(newerLogin);
       gate.complete();
-      await pending;
 
+      expect(await pending, isA<SessionStillValid>());
       expect(storage.token, 'newer-login-jwt');
 
       final rejected = Completer<void>();
@@ -111,10 +116,10 @@ void main() {
       storage.token = 'old-jwt';
       final pendingRejection = verify()();
       await settle();
-      storage.token = 'newer-login-jwt';
+      storage.signInFromAnotherTab(newerLogin);
       rejected.complete();
-      await pendingRejection;
 
+      expect(await pendingRejection, isA<SessionRevoked>());
       expect(storage.token, 'newer-login-jwt');
     });
 

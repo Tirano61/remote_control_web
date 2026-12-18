@@ -42,6 +42,10 @@ enum SessionRevocationReason {
 
   /// Nothing was stored any more: another tab signed out.
   noStoredToken,
+
+  /// Another tab signed in with another account. The stored token is that
+  /// session's, and is left alone.
+  replacedByAnotherUser,
 }
 
 /// The backend could not be asked, or did not answer in a way that decides
@@ -70,6 +74,8 @@ final class SessionUnverified extends SessionVerificationOutcome {
 /// 200 with console access     -> still valid
 /// ```
 ///
+/// What another tab did is known without asking anybody: [lostToAnotherTab].
+///
 /// `GET /auth/check-status` documents no `403`; one is still never read as a
 /// revocation of the token.
 class VerifySession {
@@ -78,10 +84,22 @@ class VerifySession {
 
   final AuthRepository _repository;
 
+  /// Why this tab no longer has the session it shows, or `null` while the
+  /// browser profile still holds one of that same user. A token renewed by
+  /// another tab is such a one: nothing changed.
+  Future<SessionRevocationReason?> lostToAnotherTab() async =>
+      switch (await _repository.storedSessionOwner()) {
+        StoredSessionOwner.nobody => SessionRevocationReason.noStoredToken,
+        StoredSessionOwner.anotherUser =>
+          SessionRevocationReason.replacedByAnotherUser,
+        StoredSessionOwner.thisUser => null,
+      };
+
   Future<SessionVerificationOutcome> call() async {
-    final token = await _repository.readStoredToken();
-    if (token == null || token.isEmpty) {
-      return const SessionRevoked(SessionRevocationReason.noStoredToken);
+    final lost = await lostToAnotherTab();
+    if (lost != null) {
+      await _repository.logOut();
+      return SessionRevoked(lost);
     }
 
     final result = await _repository.checkStatus();
@@ -89,7 +107,15 @@ class VerifySession {
       case Failed<UserSession>(:final failure):
         // The repository already dropped the token on a 401, and only then.
         if (failure is AuthFailure) {
-          return const SessionRevoked(SessionRevocationReason.tokenRejected);
+          final isReplaced =
+              await _repository.storedSessionOwner() ==
+              StoredSessionOwner.anotherUser;
+          await _repository.dropRejectedSession();
+          return SessionRevoked(
+            isReplaced
+                ? SessionRevocationReason.replacedByAnotherUser
+                : SessionRevocationReason.tokenRejected,
+          );
         }
         return SessionUnverified(failure);
       case Success<UserSession>(:final value):

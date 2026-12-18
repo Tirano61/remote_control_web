@@ -105,10 +105,10 @@ filtering 20 rows.
   only picking a suggestion sets the filter, and only its UUID is sent. The
   chip shows *name · publicId*. A row's detail also offers **VER ASISTENCIAS DE
   ESTE DISPOSITIVO**, using the row's own device id.
-* **Técnico** (`admin` only): the backend has **no endpoint that lists
-  technicians**, and none was invented. The selector offers the technicians that
-  appeared in authorized history rows received in this console (it grows as the
-  admin browses), plus **VER ASISTENCIAS DE ESTE TÉCNICO** in a row's detail.
+* **Técnico** (`admin` only): the selector offers the technicians that appeared in
+  authorized history rows received in this console (it grows as the admin browses).
+  When it was made the backend had no endpoint that lists accounts; `GET /auth/users`
+  exists since its Prompt 50 and the history does not use it yet. There is also **VER ASISTENCIAS DE ESTE TÉCNICO** in a row's detail.
   Both use ids the backend itself returned.
 * **Desde / Hasta**: calendar days (see *Dates*). **Hasta** includes its whole
   day. A range with *Hasta* before *Desde* is refused locally, with a message and

@@ -2,10 +2,10 @@ import 'package:equatable/equatable.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../../core/error/failure.dart';
+import '../../../../../core/error/operation_outcome.dart';
 import '../../../../../core/error/result.dart';
 import '../../../../devices/domain/entities/device.dart';
 import '../../../domain/entities/device_field.dart';
-import '../../../domain/services/operation_outcome.dart';
 import '../../../domain/usecases/create_device.dart';
 import '../../../domain/usecases/set_device_enabled.dart';
 import '../../../domain/usecases/update_device.dart';

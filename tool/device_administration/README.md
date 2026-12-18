@@ -5,8 +5,10 @@ Test tooling behind [docs/DEVICE_ADMINISTRATION.md](../../docs/DEVICE_ADMINISTRA
 console in real Chrome as a person would — it finds what is on screen, types and
 clicks — against an **isolated** backend, and checks the result in the backend.
 
-`scenarios.js` is all there is. It borrows `cdp.js`, `console_page.js` and
-`device_simulator.html` from [`tool/webrtc_watchdog`](../webrtc_watchdog/README.md).
+`scenarios.js` is what is tested and `lab.js` what it takes to test it, shared with
+[`tool/user_administration`](../user_administration/README.md). They borrow `cdp.js`,
+`console_page.js` and `device_simulator.html` from
+[`tool/webrtc_watchdog`](../webrtc_watchdog/README.md).
 
 ## Safety rules
 
@@ -39,5 +41,7 @@ node tool/device_administration/scenarios.js \
 
 C to J are a chain: each one starts where the previous one ended, and the run stops if
 one fails. `A,…,J`, `K,M`, `L` and `X,Y,Z` are independent: with `--serve` running
-apart, they can run at the same time (about a minute and a half). The backend allows
-ten sign-ins in a row; the script waits when it is told to.
+apart, they can run at the same time (under a minute). A counts the reads of the
+devices, and the tablets of the other groups cause some: when it is the one that fails,
+run it alone. The backend allows ten sign-ins in a row; the script waits when it is told
+to.

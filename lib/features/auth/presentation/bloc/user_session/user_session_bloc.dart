@@ -1,4 +1,5 @@
 import 'package:equatable/equatable.dart';
+import 'package:flutter/foundation.dart' show setEquals;
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../../core/error/failure.dart';
@@ -18,6 +19,16 @@ part 'user_session_state.dart';
 /// Shown on the login page after the session stopped being accepted.
 const String kSessionExpiredNotice =
     'Tu sesión expiró o dejó de ser válida. Inicia sesión nuevamente.';
+
+/// Shown on the login page after another tab signed out.
+const String kSignedOutInAnotherTabNotice =
+    'La sesión se cerró en otra pestaña de este navegador.';
+
+/// Shown on the login page after another tab signed in with another account.
+const String kReplacedInAnotherTabNotice =
+    'En otra pestaña de este navegador se inició sesión con otra cuenta, así '
+    'que esta se cerró. Para usar dos cuentas a la vez, abre cada una en un '
+    'perfil de navegador distinto.';
 
 /// Global authentication coordinator.
 ///
@@ -39,6 +50,7 @@ class UserSessionBloc extends Bloc<UserSessionEvent, UserSessionState> {
     on<UserSessionInvalidated>(_onInvalidated);
     on<UserSessionSignOutRequested>(_onSignOutRequested);
     on<UserSessionVerificationRequested>(_onVerificationRequested);
+    on<UserSessionStoreChanged>(_onStoreChanged);
   }
 
   final RestoreSession _restoreSession;
@@ -77,7 +89,8 @@ class UserSessionBloc extends Bloc<UserSessionEvent, UserSessionState> {
   }
 
   /// The console has a reason to doubt the session — the server closed its
-  /// `/technicians` socket — and asks the backend, once.
+  /// `/technicians` socket, or refused an administrative request — and asks the
+  /// backend, once.
   ///
   /// Only a definitive answer ends the session: `401`, or an account that may
   /// no longer use the console. A network failure, a timeout, a `5xx` or a
@@ -96,10 +109,15 @@ class UserSessionBloc extends Bloc<UserSessionEvent, UserSessionState> {
       if (isClosed || epoch != _epoch) return;
       if (state is! UserSessionAuthenticated) return;
       switch (outcome) {
-        case SessionStillValid():
+        case SessionStillValid(:final session):
           // The renewed token is already stored; the session on screen is the
-          // same one, so nothing is emitted and nothing restarts.
+          // same one, so nothing is emitted and nothing restarts — unless the
+          // account holds other roles now, and the console must show others.
           logDebug('user session confirmed by check-status');
+          final shown = (state as UserSessionAuthenticated).user;
+          if (!setEquals(shown.roles.toSet(), session.user.roles.toSet())) {
+            emit(UserSessionAuthenticated(session));
+          }
         case SessionUnverified():
           logDebug('user session could not be verified: ${outcome.failure}');
         case SessionRevoked(:final reason):
@@ -107,9 +125,7 @@ class UserSessionBloc extends Bloc<UserSessionEvent, UserSessionState> {
           _epoch++;
           emit(
             UserSessionUnauthenticated(
-              notice: reason == SessionRevocationReason.accessWithdrawn
-                  ? kTechnicianConsoleAccessDeniedMessage
-                  : event.noticeIfRevoked,
+              notice: _notice(reason, event.noticeIfRevoked, event.detail),
             ),
           );
       }
@@ -126,11 +142,60 @@ class UserSessionBloc extends Bloc<UserSessionEvent, UserSessionState> {
     // must not overwrite the reason the user is already reading.
     if (state is UserSessionUnauthenticated) return;
     _epoch++;
-    await _logOut();
+    // A request that found no token of this user to send looks like a rejected
+    // one: what another tab did is the better explanation.
+    final lost = await _verifySession.lostToAnotherTab();
+    await _logOut.afterRejection();
     // Another invalidation may have finished while the token was dropped:
     // the first reason given is the one the user reads.
     if (state is UserSessionUnauthenticated) return;
-    emit(UserSessionUnauthenticated(notice: event.notice));
+    emit(
+      UserSessionUnauthenticated(
+        notice: _notice(lost, event.notice, event.detail),
+      ),
+    );
+  }
+
+  /// The browser profile holds one session, and another tab just changed it.
+  ///
+  /// Signed in as somebody else, or signed out: this tab stops showing what
+  /// belonged to its user, at once and without asking the backend. It does not
+  /// take the new session over either — with it would come that user's
+  /// assistance, which is open in the other tab. The login page says what
+  /// happened, and the new token is left alone.
+  Future<void> _onStoreChanged(
+    UserSessionStoreChanged event,
+    Emitter<UserSessionState> emit,
+  ) async {
+    if (state is! UserSessionAuthenticated) return;
+    final epoch = _epoch;
+    final lost = await _verifySession.lostToAnotherTab();
+    if (isClosed || epoch != _epoch || lost == null) return;
+    logDebug('user session lost to another tab (${lost.name})');
+    _epoch++;
+    await _logOut();
+    if (state is! UserSessionAuthenticated) return;
+    emit(
+      UserSessionUnauthenticated(
+        notice: _notice(lost, kSessionExpiredNotice, event.detail),
+      ),
+    );
+  }
+
+  static String _notice(
+    SessionRevocationReason? reason,
+    String otherwise,
+    String? detail,
+  ) {
+    final notice = switch (reason) {
+      SessionRevocationReason.accessWithdrawn =>
+        kTechnicianConsoleAccessDeniedMessage,
+      SessionRevocationReason.noStoredToken => kSignedOutInAnotherTabNotice,
+      SessionRevocationReason.replacedByAnotherUser =>
+        kReplacedInAnotherTabNotice,
+      SessionRevocationReason.tokenRejected || null => otherwise,
+    };
+    return detail == null ? notice : '$notice $detail';
   }
 
   Future<void> _onSignOutRequested(

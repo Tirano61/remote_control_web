@@ -18,12 +18,16 @@ class InMemoryUserTokenProvider implements UserTokenProvider {
 
   String? token;
   int readCount = 0;
+  final List<String> rejected = [];
 
   @override
   Future<String?> currentToken() async {
     readCount++;
     return token;
   }
+
+  @override
+  void tokenRejected(String token) => rejected.add(token);
 }
 
 /// Scripted [DevicesRemoteDataSource].

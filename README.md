@@ -2,7 +2,7 @@
 
 Flutter Web technician console of the remote support system.
 
-Current stage: **Prompt 39 — administration of devices and enrollment**.
+Current stage: **Prompt 40 — administration of users and technicians**.
 
 Implemented so far:
 
@@ -23,11 +23,17 @@ remote control over that channel: tap, swipe, back, home, recents and text
 history of assistances, device detail, Android diagnostics
 administration of devices, for an admin: create, edit, enable, disable,
   activation codes and re-enrollment
+administration of users, for an admin: list, create, activate, deactivate
+one session per browser profile, followed by all of its tabs
 ```
 
 The commands and what each one needs are in
 [docs/CONTROL_CHANNEL.md](docs/CONTROL_CHANNEL.md); the administration, in
-[docs/DEVICE_ADMINISTRATION.md](docs/DEVICE_ADMINISTRATION.md).
+[docs/DEVICE_ADMINISTRATION.md](docs/DEVICE_ADMINISTRATION.md) and
+[docs/USER_ADMINISTRATION.md](docs/USER_ADMINISTRATION.md).
+
+To use two accounts at the same time, open each one in its **own browser profile**: the
+tabs of one profile share a single session.
 
 The WebRTC decisions that are not part of the backend contract — offerer role,
 readiness, ICE/TURN, candidate ordering, teardown — are written down in
@@ -68,7 +74,7 @@ with temporary TURN credentials when it has a TURN server
 (`GET /remote-sessions/:id/ice-config`; its variables are in
 [docs/backend/ICE_TURN_CONFIGURATION.md](docs/backend/ICE_TURN_CONFIGURATION.md)).
 **The backend has to be at its Prompt 42 or later**: without that route the
-console makes no offer. See
+console makes no offer. (The administration of users needs its Prompt 50.) See
 [docs/ICE_TURN_INTEGRATION.md](docs/ICE_TURN_INTEGRATION.md).
 
 For development, a STUN server can be given to a build. It only counts when the
@@ -102,10 +108,13 @@ docs/backend/ICE_TURN_CONFIGURATION.md
                                    STUN/TURN and its credentials, on the backend
 docs/REALTIME.md                   How the console uses realtime: invalidations,
                                    coalesced refreshes, reconnection
-docs/SECURITY_TOKEN_STORAGE.md     Why the User JWT lives in browser storage
+docs/SECURITY_TOKEN_STORAGE.md     Why the User JWT lives in browser storage, and
+                                   what the tabs that share it do
 docs/TECHNICIAN_DASHBOARD.md       Panel layout, navigation, device board
 docs/DEVICE_ADMINISTRATION.md      ADMINISTRACIÓN: devices, activation codes,
                                    disabling, re-enrollment, limits (Prompt 39)
+docs/USER_ADMINISTRATION.md        ADMINISTRACIÓN: accounts, two accounts at once,
+                                   dialogs and the session, limits (Prompt 40)
 docs/REMOTE_SESSION_HISTORY.md     Historial de asistencias: filters, roles,
                                    dates, pagination, duration, detail
 docs/SESSION_LIFECYCLE.md          Remote session lifecycle decisions
@@ -122,4 +131,4 @@ docs/GITHUB_ACTIONS_DEPLOYMENT.md  Production build, CI/CD, the VPS, Nginx,
 
 The copied contracts are never edited to fit the client: they have to be updated
 in `remote_control_backend` and copied again. The last copy is of its `main`
-`57caff2` (2026-12-18).
+`1a776af` (2026-12-18).

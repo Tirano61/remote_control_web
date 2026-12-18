@@ -10,4 +10,7 @@ class LogOut {
   final AuthRepository _repository;
 
   Future<void> call() => _repository.logOut();
+
+  /// The backend refused the session. Nothing but the refused token is dropped.
+  Future<void> afterRejection() => _repository.dropRejectedSession();
 }

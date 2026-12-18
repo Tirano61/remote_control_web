@@ -23,6 +23,7 @@ import '../../support/realtime_test_doubles.dart';
 import '../../support/webrtc_test_doubles.dart';
 import '../../support/history_test_doubles.dart';
 import '../../support/remote_session_test_doubles.dart';
+import '../../support/user_administration_test_doubles.dart';
 
 void main() {
   late FakeAuthRemoteDataSource auth;
@@ -59,6 +60,7 @@ void main() {
           deviceRepository: devices,
           deviceAdministrationRepository:
               FakeDeviceAdministrationRepository(),
+          userAdministrationRepository: FakeUserAdministrationRepository(),
           supportRequestRepository: supportRequests,
           remoteSessionRepository: remoteSessions,
           remoteSessionHistoryRepository: FakeRemoteSessionHistoryRepository(),

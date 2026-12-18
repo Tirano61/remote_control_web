@@ -38,8 +38,8 @@ class RestoreSession {
   final AuthRepository _repository;
 
   Future<Result<SessionRestoreOutcome>> call() async {
-    final token = await _repository.readStoredToken();
-    if (token == null || token.isEmpty) {
+    final owner = await _repository.storedSessionOwner();
+    if (owner == StoredSessionOwner.nobody) {
       return const Success(NoStoredSession());
     }
 
