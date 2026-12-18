@@ -8,203 +8,30 @@
 //        --out <dir> [--only A,D] [--widths 1440,420]
 //   node tool/device_administration/scenarios.js --serve --web-root … --socket-io …
 //
-// Several runs at once can share the pages of one `--serve`.
+// Several runs at once can share the pages of one `--serve`. What they have in
+// common with the administration of users is in lab.js.
 //
 // Nothing here prints a password, a token, a device secret or an activation code.
 
-const fs = require('node:fs');
-const http = require('node:http');
-const path = require('node:path');
-const { randomBytes } = require('node:crypto');
-const { launchChrome, sleep } = require('../webrtc_watchdog/cdp.js');
-const { openConsole, until } = require('../webrtc_watchdog/console_page.js');
+const { account, args, assist, call, check, ctx, enroll, must, open, readyDevice, run, sleep, tablet, until } = require('./lab.js');
 
-const args = Object.fromEntries(process.argv.slice(2).join(' ').split('--').filter(Boolean)
-  .map((a) => { const [k, ...v] = a.trim().split(' '); return [k, v.join(' ')]; }));
-const BACKEND = args.backend ?? 'http://127.0.0.1:3200';
-const CHROME = args.chrome ?? 'C:/Program Files/Google/Chrome/Application/chrome.exe';
-const WEB_PORT = 5173;
-const DEVICE_PORT = 5180;
-const OUT = path.resolve(args.out ?? '.');
-fs.mkdirSync(OUT, { recursive: true });
-if (!['127.0.0.1', 'localhost'].includes(new URL(BACKEND).hostname)) {
-  console.error(`refused: ${BACKEND} is not a loopback address`);
-  process.exit(2);
-}
+const api = () => ({ token: ctx.admin.token });
+const deviceOf = (id) => must('GET', `/devices/${id}`, api());
+/// An activation code, as it is copied and as it is read.
+const bothWays = (code) => [code, `${code.slice(0, 3)} ${code.slice(3)}`];
 
-// --- the isolated backend ---------------------------------------------------
-
-async function call(method, route, { body, token } = {}) {
-  const response = await fetch(BACKEND + route, {
-    method,
-    headers: {
-      ...(body ? { 'content-type': 'application/json' } : {}),
-      ...(token ? { authorization: `Bearer ${token}` } : {}),
-    },
-    body: body ? JSON.stringify(body) : undefined,
-  });
-  const text = await response.text();
-  return { status: response.status, data: text ? JSON.parse(text) : null };
-}
-async function must(method, route, options) {
-  let { status, data } = await call(method, route, options);
-  // Ten sign-ins in a row, then ten a minute: the contract, also for a lab.
-  while (status === 429 && data?.retryAfterSeconds) {
-    await sleep(data.retryAfterSeconds * 1000);
-    ({ status, data } = await call(method, route, options));
-  }
-  if (status >= 300) throw new Error(`${method} ${route} -> ${status}`);
-  return data;
-}
-
-const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json', '.wasm': 'application/wasm', '.png': 'image/png', '.otf': 'font/otf', '.ttf': 'font/ttf' };
-const web = http.createServer((request, response) => {
-  const wanted = path.join(path.resolve(args['web-root']), decodeURIComponent(new URL(request.url, 'http://x').pathname));
-  const file = fs.existsSync(wanted) && fs.statSync(wanted).isFile() ? wanted : path.join(args['web-root'], 'index.html');
-  response.writeHead(200, { 'content-type': TYPES[path.extname(file)] ?? 'application/octet-stream' }).end(fs.readFileSync(file));
-});
-const devicePage = http.createServer((request, response) => {
-  const file = {
-    '/': [path.join(__dirname, '../webrtc_watchdog/device_simulator.html'), 'text/html'],
-    '/socket.io.js': [args['socket-io'], 'text/javascript'],
-  }[request.url];
-  if (!file) { response.writeHead(404).end(); return; }
-  response.writeHead(200, { 'content-type': file[1] }).end(fs.readFileSync(file[0]));
-});
-
-// --- the console ------------------------------------------------------------
-
-const ctx = {};
-
-/// Counts the peer connections of the page and the frames its video decodes.
-const PROBE = `(() => {
-  const Real = RTCPeerConnection; const all = window.__peers = [];
-  window.RTCPeerConnection = class extends Real { constructor(...a) { super(...a); all.push(this); } };
-  window.__frames = async () => { let n = 0; for (const p of all) { if (p.connectionState === 'closed') continue;
-    for (const s of (await p.getStats()).values()) if (s.type === 'inbound-rtp' && s.kind === 'video') n += s.framesDecoded ?? 0; } return n; };
-})();`;
-
-async function open(token, prefix) {
-  const c = await openConsole({
-    chrome: ctx.chrome, web: `http://127.0.0.1:${WEB_PORT}`, proxyPort: new URL(BACKEND).port,
-    token, out: OUT, shotPrefix: prefix, before: PROBE,
-  });
-  const { page } = c;
-  // Everything the page ever printed, and the bodies it wrote: in memory, to
-  // look for what must not be there.
-  c.printed = [];
-  c.writes = [];
-  page.on('Runtime.consoleAPICalled', ({ args: values }) => c.printed.push(values.map((v) => v.value ?? v.description ?? '').join(' ')));
-  page.on('Runtime.exceptionThrown', ({ exceptionDetails }) => c.printed.push(`EXCEPTION ${exceptionDetails.exception?.description ?? exceptionDetails.text}`));
-  page.on('Network.requestWillBeSent', ({ request }) => {
-    if (!['POST', 'PATCH'].includes(request.method)) return;
-    c.writes.push({ what: `${request.method} ${new URL(request.url).pathname}`, body: request.postData ? JSON.parse(request.postData) : null });
-  });
-
-  /// What is on screen, values of the selectable texts and fields included.
-  c.screen = async () => {
-    const values = await page.eval(`(() => { const out = []; const walk = (r) => { for (const n of r.querySelectorAll('*')) {
-      if (['INPUT', 'TEXTAREA'].includes(n.tagName)) out.push(n.value, n.getAttribute('aria-label') ?? '');
-      if (n.shadowRoot) walk(n.shadowRoot); } }; walk(document); return out.join('\\n'); })()`);
-    return `${await c.text()}\n${values}`;
-  };
-  c.sees = (what, ms = 15000) => until(`on screen: ${what}`, async () => (what instanceof RegExp ? what.test(await c.screen()) : (await c.screen()).includes(what)), ms);
-  c.gone = (what, ms = 15000) => until(`off screen: ${what}`, async () => !(await c.screen()).includes(what), ms);
-  /// Presses a label, looking up as well as down the page for it.
-  c.tap = async (...labels) => {
-    await c.text();
-    for (let i = 0; i < 24; i++) {
-      for (const label of labels) {
-        const box = await c.find(label);
-        if (box) { await page.click(box.x, box.y); await sleep(450); return; }
-      }
-      const { w, h } = await page.eval('({ w: innerWidth, h: innerHeight })');
-      await page.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: w / 2, y: h * 0.6, deltaX: 0, deltaY: i < 4 || i >= 14 ? 260 : -400 });
-      await sleep(250);
-    }
-    throw new Error(`no button: ${labels.join(' / ')}`);
-  };
-  /// Replaces the text of the field labelled `label`.
-  c.type = async (label, text) => {
-    const box = await until(`field ${label}`, () => page.eval(`(() => { let best = null; const walk = (r) => { for (const n of r.querySelectorAll('*')) {
-      if (['INPUT', 'TEXTAREA'].includes(n.tagName) && !n.readOnly && (n.getAttribute('aria-label') ?? '').includes(${JSON.stringify(label)})) { const b = n.getBoundingClientRect(); if (b.width) best = { x: b.x + b.width / 2, y: b.y + b.height / 2 }; }
-      if (n.shadowRoot) walk(n.shadowRoot); } }; walk(document); return best; })()`), 10000);
-    await page.click(box.x, box.y);
-    await sleep(300);
-    for (const type of ['keyDown', 'keyUp']) await page.send('Input.dispatchKeyEvent', { type, key: 'a', code: 'KeyA', windowsVirtualKeyCode: 65, modifiers: 2, commands: type === 'keyDown' ? ['selectAll'] : [] });
-    await page.send('Input.insertText', { text });
-    await sleep(350);
-  };
+/// The console of an administrator, with what only the devices tab needs.
+async function openAdministrator(prefix) {
+  const c = await open(ctx.admin.token, prefix);
   c.search = async (text) => { await c.type('Buscar por nombre, identificador o modelo', text); };
   /// The menu of the only row left by the search.
   c.choose = async (action) => { await c.tap('ACCIONES'); await sleep(300); await c.tap(action); };
-  c.administration = async () => { await c.tap('Administración', 'ADMINISTRACIÓN'); await c.sees('NUEVO'); };
   /// With the list narrowed to one device: what its own row says. The words
   /// alone are not enough, the filters have the same ones.
   c.seesPresence = (isOnline) => c.sees(isOnline ? '●' : '○');
-  c.setOffline = (offline) => page.send('Network.emulateNetworkConditions', { offline, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
-  c.resize = async (width, height) => { await page.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false }); await sleep(900); };
-  c.code = async () => (/(?<!\d)(\d{3}) (\d{3})(?!\d)/.exec(await c.screen()) ?? []).slice(1).join('');
-  c.count = (what) => c.requests.filter((r) => r === what).length;
-  /// Where a code could have been left behind.
-  c.leftovers = async (code) => {
-    const stored = await page.eval('JSON.stringify([Object.entries(localStorage), Object.entries(sessionStorage), document.cookie, location.href])');
-    const spaced = `${code.slice(0, 3)} ${code.slice(3)}`;
-    const hit = (text) => text.includes(code) || text.includes(spaced);
-    return { stored: hit(stored), printed: c.printed.some(hit) };
-  };
-  ctx.open.push(c);
-  await c.sees('DISPOSITIVOS', 30000);
   return c;
 }
 
-// --- the simulated tablet ---------------------------------------------------
-
-const tablet = {
-  eval: (code) => ctx.devicePage.eval(code),
-  connect: (token) => tablet.eval(`device.connect({ backend: ${JSON.stringify(BACKEND)}, token: ${JSON.stringify(token)} })`),
-  socketOpen: () => tablet.eval('Boolean(socket?.connected)'),
-  login: ({ deviceId, deviceSecret }) => call('POST', '/device-auth/login', { body: { deviceId, deviceSecret } }),
-};
-const api = () => ({ token: ctx.admin.token });
-const deviceOf = (id) => must('GET', `/devices/${id}`, api());
-
-/// Enrolls a device through the same two calls the tablet makes.
-async function enroll(publicId, code) {
-  const activated = await must('POST', '/device-enrollment/activate', { body: { publicId, code, manufacturer: 'Simulado', model: 'SIM-39', androidVersion: '14', appVersion: '1.4.39' } });
-  return { deviceId: activated.deviceId, deviceSecret: activated.deviceSecret };
-}
-
-/// A device of its own for a scenario, ready and connected, without the UI.
-async function readyDevice(name) {
-  const created = await must('POST', '/devices', { ...api(), body: { name } });
-  const { enrollmentCode } = await must('POST', `/devices/${created.id}/enrollment`, api());
-  const credential = await enroll(created.publicId, enrollmentCode);
-  const { data } = await tablet.login(credential);
-  await tablet.connect(data.token);
-  return { ...created, credential, token: data.token };
-}
-
-/// An assistance of the signed-in administrator, through every real step.
-async function assist(c, device) {
-  const request = await must('POST', '/support-requests', { token: device.token });
-  await must('POST', `/support-requests/${request.id}/assign`, api());
-  await must('POST', `/support-requests/${request.id}/accept`, { token: device.token });
-  const session = await must('POST', '/remote-sessions', { ...api(), body: { supportRequestId: request.id } });
-  if (!(await tablet.eval(`device.join('${session.id}')`))) throw new Error('the tablet could not join');
-  await c.page.send('Page.reload');
-  await c.sees('Conexión remota establecida', 60000);
-  await until('ACTIVE', async () => (await must('GET', `/remote-sessions/${session.id}`, api())).status === 'ACTIVE', 20000);
-  await until('video', () => c.page.eval('__frames()'), 20000);
-  return session.id;
-}
-
-// --- the scenarios ----------------------------------------------------------
-
-const check = (r, what, ok, detail = '') => {
-  r.checks.push({ what, ok: Boolean(ok), detail: String(detail) });
-  console.log(`   ${ok ? 'ok  ' : 'FAIL'} ${what}${detail === '' ? '' : ` — ${detail}`}`);
-};
 const NAME = `P39 ${Date.now().toString(36)}${process.pid}`;
 
 const scenarios = {
@@ -228,11 +55,11 @@ const scenarios = {
     await c.sees('FICHA', 5000).catch(() => c.sees('ESTADO ACTUAL'));
     check(r, 'nor in the detail of a device', !/ADMINISTRACI|DESHABILITAR|RE-ENROLAR|EDITAR DATOS/.test(await c.screen()));
     await c.shot('technician-detail');
-    // Documented: hiding it is not what protects it.
-    const direct = await call('POST', '/devices', { token: ctx.tech.token, body: { name: 'directo' } });
-    check(r, 'LIMITATION: the contract lets a technician call the endpoints', direct.status === 201, `POST /devices -> ${direct.status}`);
-    const plain = await call('POST', '/devices', { token: ctx.plain.token, body: { name: 'directo' } });
-    check(r, 'any other role is refused by the backend', plain.status === 403, `${plain.status}`);
+    // Hiding it is navigation. This is the permission (BACKEND Prompt 50).
+    for (const [role, who] of [['technician', ctx.tech], ['sales account', ctx.plain]]) {
+      const direct = await call('POST', '/devices', { token: who.token, body: { name: 'directo' } });
+      check(r, `the backend refuses a ${role}`, direct.status === 403, `POST /devices -> ${direct.status}`);
+    }
     await c.page.close();
   },
 
@@ -267,7 +94,7 @@ const scenarios = {
     check(r, 'six digits, the identifier and the time left', /^\d{6}$/.test(ctx.code) && text.includes(ctx.device.publicId) && /Vence el \d\d\/\d\d \d\d:\d\d · quedan (30:00|29:\d\d)/.test(text));
     check(r, 'one request', c.writes.filter((w) => w.what.endsWith('/enrollment')).length === 1);
     await c.shot('code');
-    const left = await c.leftovers(ctx.code);
+    const left = await c.leftovers(...bothWays(ctx.code));
     check(r, 'not in any browser storage, not printed', !left.stored && !left.printed);
   },
 
@@ -377,7 +204,7 @@ const scenarios = {
     await tablet.connect(login.data.token);
     await c.seesPresence(true);
     check(r, 'the new one connects', login.status === 200);
-    const left = await c.leftovers(code);
+    const left = await c.leftovers(...bothWays(code));
     check(r, 'the second code was left nowhere either', !left.stored && !left.printed);
     await c.tap('CERRAR');
   },
@@ -386,7 +213,7 @@ const scenarios = {
     r.title = 'disable a device during its own assistance';
     const c = ctx.console;
     const device = await readyDevice(`${NAME} K`);
-    const id = await assist(c, device);
+    const id = await assist(c, device, ctx.admin.token);
     await c.administration();
     await c.sees('Tienes una asistencia en curso');
     await c.search(`${NAME} K`);
@@ -419,7 +246,7 @@ const scenarios = {
     r.title = 'create a device during the assistance of another one';
     const c = ctx.console;
     const device = await readyDevice(`${NAME} M`);
-    const id = await assist(c, device);
+    const id = await assist(c, device, ctx.admin.token);
     const peers = await c.page.eval('__peers.length');
     const reads = c.count('GET /remote-sessions/current');
     const frames = await c.page.eval('__frames()');
@@ -536,7 +363,7 @@ const scenarios = {
     await sleep(800);
     const text = await c.screen();
     check(r, 'the login page, with no dialog over it', !text.includes('Código de activación') && (await c.code()) === '');
-    const left = await c.leftovers(code);
+    const left = await c.leftovers(...bothWays(code));
     check(r, 'and the code nowhere', !left.stored && !left.printed);
     const requests = c.requests.length;
     await sleep(4000);
@@ -545,71 +372,18 @@ const scenarios = {
   },
 };
 
-(async () => {
-  for (const [server, port] of [[web, WEB_PORT], [devicePage, DEVICE_PORT]]) {
-    await new Promise((resolve, reject) => {
-      // Already there: the `--serve` of somebody else, with the same pages.
-      server.once('error', (error) => (error.code === 'EADDRINUSE' && !('serve' in args) ? resolve() : reject(error)));
-      server.listen(port, '127.0.0.1', resolve);
-    });
-  }
-  if ('serve' in args) { console.log('serving'); return; }
-  const root = JSON.parse(fs.readFileSync(args.admin, 'utf8')).admin;
-  ctx.open = [];
-  // Temporary identities of the disposable database.
-  const suffix = `${Date.now().toString(36)}${process.pid}`;
-  const account = async (name, role) => {
-    const login = { email: `${role}.${suffix}@p39.test`, password: `Aa1${randomBytes(8).toString('hex')}` };
-    await must('POST', '/auth/register', { token: ctx.root.token, body: { ...login, fullName: name, roles: [role] } });
-    return must('POST', '/auth/login', { body: login });
-  };
-  ctx.root = await must('POST', '/auth/login', { body: { email: root.email, password: root.password } });
-  ctx.admin = await account('Admin Pruebas', 'admin');
-  const only = args.only ? args.only.split(',') : Object.keys(scenarios);
-  if (only.includes('B')) {
-    ctx.tech = await account('Técnico Pruebas', 'tecnico');
-    ctx.plain = await account('Ventas Pruebas', 'sales');
-  }
-  if (!(await must('GET', '/devices', api())).length) await must('POST', '/devices', { ...api(), body: { name: 'Existente' } });
-
-  const deviceChrome = await launchChrome({
-    executable: CHROME,
-    flags: ['--disable-features=WebRtcHideLocalIpsWithMdns', '--autoplay-policy=no-user-gesture-required'],
-  });
-  ctx.chrome = await launchChrome({ executable: CHROME });
-  console.log(`Chrome: ${ctx.chrome.version}`);
-  ctx.devicePage = await deviceChrome.newPage();
-  await ctx.devicePage.send('Page.navigate', { url: `http://127.0.0.1:${DEVICE_PORT}/` });
-  await until('the simulator', () => tablet.eval('Boolean(window.device?.connect && window.io)').catch(() => false), 15000);
-  ctx.console = await open(ctx.admin.token, 'admin');
-  await ctx.console.resize(1440, 1000);
-
-  const results = [];
-  for (const id of only) {
-    const r = { id, checks: [] };
-    const startedAt = Date.now();
-    console.log(`\n${id}`);
-    try {
-      await scenarios[id](r);
-    } catch (error) {
-      check(r, 'ran to the end', false, error.message);
-      await ctx.console.shot(`${id}-error`).catch(() => {});
+run(scenarios, {
+  // From C to J each one starts where the previous one ended.
+  chain: 'CDEFGHIJ',
+  async prepare(only) {
+    ctx.admin = await account('Admin Pruebas', 'admin');
+    if (only.includes('B')) {
+      ctx.tech = await account('Técnico Pruebas', 'tecnico');
+      ctx.plain = await account('Ventas Pruebas', 'sales');
     }
-    r.seconds = Math.round((Date.now() - startedAt) / 1000);
-    r.ok = r.checks.length > 0 && r.checks.every((k) => k.ok);
-    console.log(`   ${r.ok ? 'PASS' : 'FAIL'} ${id} — ${r.title} (${r.seconds} s)`);
-    results.push(r);
-    // From C to J each one starts where the previous one ended.
-    if (!r.ok && 'CDEFGHIJ'.includes(id)) { console.log('\nstopped: the rest depends on it'); break; }
-  }
-  const secrets = [ctx.admin.token, ctx.tech?.token, ctx.credential?.deviceSecret].filter(Boolean);
-  const leaked = ctx.open.some((c) => c.printed.some((line) => secrets.some((s) => line.includes(s))));
-  const errors = ctx.open.flatMap((c) => c.printed.filter((l) => /EXCEPTION|overflowed by/.test(l)).map((l) => l.slice(0, 200)));
-  console.log(`\ntokens or secrets printed: ${leaked ? 'YES' : 'none'}; exceptions: ${errors.length}`);
-  errors.slice(0, 5).forEach((e) => console.log(`   ${e}`));
-  fs.writeFileSync(path.join(OUT, `results-${results.map((r) => r.id).join('')}${args.widths ? `-${args.widths.replaceAll(',', '-')}` : ''}.json`), JSON.stringify({ chrome: ctx.chrome.version, leaked, errors, results }, null, 2));
-  await deviceChrome.close();
-  await ctx.chrome.close();
-  console.log(`${results.filter((r) => r.ok).length}/${results.length} scenarios`);
-  process.exit(results.every((r) => r.ok) && !leaked && errors.length === 0 ? 0 : 1);
-})().catch((error) => { console.error(error.message); process.exit(1); });
+    if (!(await must('GET', '/devices', api())).length) await must('POST', '/devices', { ...api(), body: { name: 'Existente' } });
+    await ctx.startTablet();
+    ctx.console = await openAdministrator('admin');
+    await ctx.console.resize(1440, 1000);
+  },
+}).catch((error) => { console.error(error.message); process.exit(1); });

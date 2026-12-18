@@ -25,16 +25,34 @@ async function launchChrome({ executable, flags = [] }) {
   await sleep(200);
   const port = fs.readFileSync(portFile, 'utf8').split('\n')[0].trim();
   const base = `http://127.0.0.1:${port}`;
+  const prepared = async (page, close) => {
+    page.close = close;
+    await page.send('Page.enable');
+    await page.send('Runtime.enable');
+    await page.send('Network.enable');
+    return page;
+  };
+  let browser;
   return {
     version: (await (await fetch(`${base}/json/version`)).json()).Browser,
     async newPage() {
       const target = await (await fetch(`${base}/json/new?about:blank`, { method: 'PUT' })).json();
-      const page = await connect(target.webSocketDebuggerUrl);
-      page.close = async () => { await fetch(`${base}/json/close/${target.id}`).catch(() => {}); };
-      await page.send('Page.enable');
-      await page.send('Runtime.enable');
-      await page.send('Network.enable');
-      return page;
+      return prepared(await connect(target.webSocketDebuggerUrl), async () => { await fetch(`${base}/json/close/${target.id}`).catch(() => {}); });
+    },
+    /// A profile of its own, like an incognito window: its pages share storage
+    /// with each other and with nobody else.
+    async newContext() {
+      browser ??= await connect((await (await fetch(`${base}/json/version`)).json()).webSocketDebuggerUrl);
+      const { browserContextId } = await browser.send('Target.createBrowserContext');
+      return {
+        async newPage() {
+          const { targetId } = await browser.send('Target.createTarget', { url: 'about:blank', browserContextId });
+          const page = await connect(`ws://127.0.0.1:${port}/devtools/page/${targetId}`);
+          // The tab in front of this context, as a click on it would leave it.
+          page.bringToFront = () => browser.send('Target.activateTarget', { targetId });
+          return prepared(page, async () => { await browser.send('Target.closeTarget', { targetId }).catch(() => {}); });
+        },
+      };
     },
     async close() {
       child.kill();
