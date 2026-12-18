@@ -23,7 +23,7 @@ const bothWays = (code) => [code, `${code.slice(0, 3)} ${code.slice(3)}`];
 /// The console of an administrator, with what only the devices tab needs.
 async function openAdministrator(prefix) {
   const c = await open(ctx.admin.token, prefix);
-  c.search = async (text) => { await c.type('Buscar por nombre, identificador o modelo', text); };
+  c.search = c.searchDevice;
   /// The menu of the only row left by the search.
   c.choose = async (action) => { await c.tap('ACCIONES'); await sleep(300); await c.tap(action); };
   /// With the list narrowed to one device: what its own row says. The words

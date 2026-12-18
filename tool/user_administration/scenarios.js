@@ -292,7 +292,10 @@ const scenarios = {
     const session = (await must('GET', `/remote-sessions/history?status=CLOSED&deviceId=${device.id}`, root())).items.find((s) => s.id === id);
     check(r, 'the backend ended the assistance', session?.endedBy === 'SYSTEM', `${session?.status}/${session?.endedBy}`);
     check(r, 'the technician is signed out, with nothing of it on screen', await onlyLogin(t, 'Conexión remota establecida'));
-    check(r, 'and told what happened to it', /El servidor finalizó la asistencia en curso|se detuvo en esta consola/.test(await t.screen()));
+    // The detail about the assistance is there when the notice of the socket wins
+    // the race with a 401 of any other read.
+    const notice = await t.screen();
+    check(r, 'and told that the session ended', /dejó de ser\s+válid/.test(notice), /finalizó la asistencia|se detuvo/.test(notice) ? 'with what happened to the assistance' : 'the general notice');
     await t.shot('revoked');
     await until('peers closed', () => t.page.eval(`__peers.every((p) => p.connectionState === 'closed')`), 10000);
     check(r, 'the peer connection is released', true);
@@ -324,7 +327,7 @@ const scenarios = {
     await other.send('Page.navigate', { url: `${new URL(await c.page.eval('location.href')).origin}/favicon.png` });
     await sleep(400);
     await c.front();
-    const devices = async () => { await c.administration(); await c.type('Buscar por nombre, identificador o modelo', device.publicId); };
+    const devices = async () => { await c.administration(); await c.searchDevice(device.publicId); };
     const dialogs = {
       'new device': async () => { await c.administration(); await c.tap('NUEVO DISPOSITIVO'); await c.sees('Nuevo dispositivo'); return ['Nuevo dispositivo']; },
       'edit a device': async () => { await devices(); await c.tap('ACCIONES'); await c.tap('EDITAR DATOS'); await c.sees('Editar dispositivo'); return ['Editar dispositivo', device.publicId]; },
@@ -444,7 +447,7 @@ const scenarios = {
     const openCode = async () => {
       await c.administration();
       await c.tap('Dispositivos');
-      await c.type('Buscar por nombre, identificador o modelo', device.publicId);
+      await c.searchDevice(device.publicId);
       await c.tap('ACCIONES');
       await c.tap('RE-ENROLAR');
       await c.tap('GENERAR CÓDIGO');

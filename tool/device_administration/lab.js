@@ -155,6 +155,18 @@ async function open(token, prefix, { browser, expect = 'DISPOSITIVOS' } = {}) {
     }
     await sleep(350);
   };
+  /// Narrows the list of devices, and checks that the text arrived: see c.type.
+  c.searchDevice = async (text) => {
+    for (let attempt = 0; attempt < 3; attempt++) {
+      await c.type('Buscar por nombre, identificador o modelo', text);
+      if (/Mostrando \d+ de|Ningún dispositivo coincide/.test(await c.screen())) return;
+      await page.send('Page.reload');
+      await sleep(500);
+      await c.sees('DISPOSITIVOS', 30000);
+      await c.administration();
+    }
+    throw new Error('the search of devices never got the text');
+  };
   c.administration = async () => { await c.tap('Administración', 'ADMINISTRACIÓN'); await c.sees('NUEVO'); };
   c.setOffline = (offline) => page.send('Network.emulateNetworkConditions', { offline, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
   c.resize = async (width, height) => { await page.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false }); await sleep(900); };
