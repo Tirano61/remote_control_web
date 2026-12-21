@@ -165,6 +165,8 @@ class ConsoleAdministrationViewState extends State<ConsoleAdministrationView> {
                     onCreate: () => _userLauncher.createUser(context),
                     onChangeAccess: (user) =>
                         _userLauncher.changeAccess(context, user),
+                    onChangePassword: (user) =>
+                        _userLauncher.changePassword(context, user),
                   ),
                 ),
               },

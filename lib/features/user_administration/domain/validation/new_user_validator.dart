@@ -1,4 +1,5 @@
 import '../../../auth/domain/entities/user_role.dart';
+import 'password_rules.dart';
 
 /// The rules `POST /auth/register` applies (`docs/backend/ENDPOINTS.md`), checked
 /// before the request so that the form can say which one fails: the backend only
@@ -9,19 +10,15 @@ import '../../../auth/domain/entities/user_role.dart';
 class NewUserValidator {
   const NewUserValidator();
 
-  static const int minPasswordLength = 6;
-  static const int maxPasswordLength = 50;
+  static const int minPasswordLength = PasswordRules.registrationMinLength;
+  static const int maxPasswordLength = PasswordRules.maxLength;
+
+  static const PasswordRules _passwordRules = PasswordRules.registration;
 
   /// What the password needs, in one line.
   static const String passwordRules =
       'De $minPasswordLength a $maxPasswordLength caracteres, con una '
       'mayúscula, una minúscula y un número o un símbolo.';
-
-  /// The very expression of the backend. The other checks are there to explain;
-  /// this one decides.
-  static final RegExp _passwordPattern = RegExp(
-    r'^(?![\s\S]{51})[\s\S]*?(?:(?=.*\d)|(?=.*\W+))(?![.\n])(?=.*[A-Z])(?=.*[a-z]).*$',
-  );
 
   static final RegExp _localPart = RegExp(
     r"^[a-z\d!#$%&'*+\-/=?^_`{|}~\u00A1-\uD7FF\uF900-\uFDCF\uFDF0-\uFFEF]+$",
@@ -49,29 +46,11 @@ class NewUserValidator {
     return _isEmail(value) ? null : 'El correo electrónico no es válido.';
   }
 
-  String? validatePassword(String? password) {
-    final value = password ?? '';
-    if (value.isEmpty) return 'Escribe una contraseña.';
-    if (value.runes.length < minPasswordLength) {
-      return 'Mínimo $minPasswordLength caracteres.';
-    }
-    if (value.length > maxPasswordLength) {
-      return 'Máximo $maxPasswordLength caracteres.';
-    }
-    if (!value.contains(RegExp('[A-Z]'))) return 'Falta una mayúscula.';
-    if (!value.contains(RegExp('[a-z]'))) return 'Falta una minúscula.';
-    if (!value.contains(RegExp(r'[\d\W]'))) {
-      return 'Falta un número o un símbolo.';
-    }
-    return _passwordPattern.hasMatch(value)
-        ? null
-        : 'El servidor no acepta esta contraseña. Usa otra.';
-  }
+  String? validatePassword(String? password) =>
+      _passwordRules.validate(password);
 
-  String? validateConfirmation(String? confirmation, {required String of}) {
-    if ((confirmation ?? '').isEmpty) return 'Repite la contraseña.';
-    return confirmation == of ? null : 'Las contraseñas no coinciden.';
-  }
+  String? validateConfirmation(String? confirmation, {required String of}) =>
+      _passwordRules.validateConfirmation(confirmation, of: of);
 
   /// The backend takes any non-empty set. Without roles it would create an
   /// account that can do nothing.

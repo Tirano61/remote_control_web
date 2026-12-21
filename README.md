@@ -23,7 +23,8 @@ remote control over that channel: tap, swipe, back, home, recents and text
 history of assistances, device detail, Android diagnostics
 administration of devices, for an admin: create, edit, enable, disable,
   activation codes and re-enrollment
-administration of users, for an admin: list, create, activate, deactivate
+administration of users, for an admin: list, create, activate, deactivate, and
+  set a new password for any account, the own one included
 one session per browser profile, followed by all of its tabs
 the Balanzas Hook logo on the sign-in screens, and the corporate web icons
 ```
@@ -114,8 +115,9 @@ docs/SECURITY_TOKEN_STORAGE.md     Why the User JWT lives in browser storage, an
 docs/TECHNICIAN_DASHBOARD.md       Panel layout, navigation, device board
 docs/DEVICE_ADMINISTRATION.md      ADMINISTRACIÓN: devices, activation codes,
                                    disabling, re-enrollment, limits (Prompt 39)
-docs/USER_ADMINISTRATION.md        ADMINISTRACIÓN: accounts, two accounts at once,
-                                   dialogs and the session, limits (Prompt 40)
+docs/USER_ADMINISTRATION.md        ADMINISTRACIÓN: accounts, passwords, two accounts
+                                   at once, dialogs and the session, limits
+                                   (Prompts 40 and 43)
 docs/REMOTE_SESSION_HISTORY.md     Historial de asistencias: filters, roles,
                                    dates, pagination, duration, detail
 docs/SESSION_LIFECYCLE.md          Remote session lifecycle decisions

@@ -56,8 +56,11 @@ class FakeUserAdministrationRepository implements UserAdministrationRepository {
   final List<UserListRequest> listRequests = [];
   final List<NewUser> created = [];
   final List<({String id, bool isActive})> accessChanges = [];
+  final List<({String id, String newPassword, bool isOwnAccount})>
+  passwordChanges = [];
 
-  int get changeCount => created.length + accessChanges.length;
+  int get changeCount =>
+      created.length + accessChanges.length + passwordChanges.length;
 
   @override
   Future<Result<UserPage>> loadUsers(UserListRequest request) async {
@@ -137,9 +140,22 @@ class FakeUserAdministrationRepository implements UserAdministrationRepository {
     });
   }
 
-  Future<Result<AdministeredUser>> _answer(
-    Result<AdministeredUser> Function() apply,
-  ) async {
+  @override
+  Future<Result<void>> changeUserPassword({
+    required String id,
+    required String newPassword,
+    required bool isOwnAccount,
+  }) {
+    passwordChanges.add((
+      id: id,
+      newPassword: newPassword,
+      isOwnAccount: isOwnAccount,
+    ));
+    // Nothing of the account changes: the backend answers the same one.
+    return _answer<void>(() => const Success<void>(null));
+  }
+
+  Future<Result<T>> _answer<T>(Result<T> Function() apply) async {
     final failure = changeFailure;
     final gate = changeGate;
     if (gate != null) await gate;
