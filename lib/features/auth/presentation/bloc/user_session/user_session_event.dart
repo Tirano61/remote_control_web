@@ -72,6 +72,36 @@ final class UserSessionSignOutRequested extends UserSessionEvent {
   const UserSessionSignOutRequested();
 }
 
+/// The backend answered, to a request of [session] itself, that it revoked that
+/// session: its user changed the password of their own account
+/// (`PATCH /auth/users/:id/password`, `docs/backend/ENDPOINTS.md`). Every token
+/// the account had is refused from then on, the one of this tab included.
+///
+/// Unlike [UserSessionInvalidated] there is nothing to find out, so nothing is
+/// asked: the refused token is dropped and the login page says [notice]. Only
+/// [session] ends. One that took its place — a new login, here or in another
+/// tab — is not touched, and an answer about it arriving late changes nothing.
+///
+/// If the session had already ended because the backend refused it — the
+/// socket the change closed got there first — only [notice] replaces the
+/// explanation, which was that same revocation.
+final class UserSessionPasswordChanged extends UserSessionEvent {
+  const UserSessionPasswordChanged({
+    required this.session,
+    required this.notice,
+  });
+
+  /// The session that sent the change.
+  final UserSession session;
+  final String notice;
+
+  @override
+  List<Object?> get props => [session, notice];
+
+  @override
+  String toString() => 'UserSessionPasswordChanged(user: ${session.user.id})';
+}
+
 /// The console has evidence that the User JWT may have been revoked — the
 /// backend closed the `/technicians` socket on purpose, which is what a
 /// deactivated technician sees (`docs/backend/REALTIME.md`) — or that the
