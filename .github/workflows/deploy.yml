@@ -8,6 +8,11 @@
 #
 # Una pull request no puede desplegar: el job "deploy" no se ejecuta para ella, y el
 # environment `production` (el unico con la clave) solo admite la rama main.
+#
+# En paralelo: "build" (formato, analisis, test de produccion, compilacion y
+# artefacto) y "test" (la suite entera, repartida en dos shards). "verify" pasa solo
+# si pasaron todos, y "deploy" usa el artefacto de esta misma ejecucion. Nada se
+# reutiliza de otra ejecucion: un push a main lo comprueba todo otra vez.
 name: Web
 
 on:
@@ -46,10 +51,10 @@ defaults:
     shell: bash
 
 jobs:
-  verify:
-    name: Comprobar y compilar
+  build:
+    name: Analizar y compilar
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 20
     permissions:
       contents: read
     outputs:
@@ -62,28 +67,11 @@ jobs:
           # El formato se comprueba sobre los .dart que cambian: hace falta la base.
           fetch-depth: 0
 
-      # Guarda el .tar ya descomprimido. install-flutter.sh lo comprueba antes de
-      # extraerlo, venga de donde venga; si no coincide, no lo usa.
-      - name: SDK de Flutter, de la cache
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - uses: ./.github/actions/setup-flutter
         with:
-          path: ~/.cache/flutter-sdk
-          key: flutter-sdk-tar-linux-${{ env.FLUTTER_VERSION }}-${{ env.FLUTTER_TAR_SHA256 }}
-
-      - name: Instalar Flutter ${{ env.FLUTTER_VERSION }}
-        run: |
-          infra/web/ci/install-flutter.sh "$FLUTTER_VERSION" "$FLUTTER_SHA256" \
-            "$RUNNER_TEMP/flutter" "$HOME/.cache/flutter-sdk"
-          echo "$RUNNER_TEMP/flutter/bin" >>"$GITHUB_PATH"
-
-      - name: Dependencias, de la cache
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.pub-cache
-          key: pub-${{ runner.os }}-${{ env.FLUTTER_VERSION }}-${{ hashFiles('pubspec.lock') }}
-
-      - name: Dependencias
-        run: flutter pub get --enforce-lockfile
+          version: ${{ env.FLUTTER_VERSION }}
+          sha256: ${{ env.FLUTTER_SHA256 }}
+          tar-sha256: ${{ env.FLUTTER_TAR_SHA256 }}
 
       - name: Formato de los .dart cambiados
         run: infra/web/ci/check-format.sh "$BASE"
@@ -92,11 +80,6 @@ jobs:
 
       - name: Analisis
         run: flutter analyze
-
-      # Toda la suite, con tantos procesos como CPU: sin -j, flutter test usaria uno
-      # solo en un runner de 2 vCPU.
-      - name: Tests
-        run: infra/web/ci/test-shard.sh 0 1
 
       - name: Configuracion de produccion
         run: >-
@@ -125,6 +108,62 @@ jobs:
           if-no-files-found: error
           compression-level: 0
           retention-days: 7
+
+  test:
+    name: Tests ${{ matrix.shard }} de ${{ strategy.job-total }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    strategy:
+      # Cada shard termina aunque otro falle: se ven todos los fallos de una vez.
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup-flutter
+        with:
+          version: ${{ env.FLUTTER_VERSION }}
+          sha256: ${{ env.FLUTTER_SHA256 }}
+          tar-sha256: ${{ env.FLUTTER_TAR_SHA256 }}
+
+      # Indice y total de la propia matriz. El script comprueba antes que el reparto
+      # cubre cada *_test.dart una sola vez.
+      - name: Tests
+        run: infra/web/ci/test-shard.sh "$INDEX" "$TOTAL"
+        env:
+          INDEX: ${{ strategy.job-index }}
+          TOTAL: ${{ strategy.job-total }}
+
+  # Un resultado para todo, con el nombre de siempre (y el de la regla de la rama, si
+  # la hay). Se ejecuta aunque algo falle, para fallar el tambien: un job saltado
+  # contaria como correcto.
+  verify:
+    name: Comprobar y compilar
+    needs: [build, test]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: {}
+    outputs:
+      sha256: ${{ needs.build.outputs.sha256 }}
+
+    steps:
+      - name: Compilacion y todos los tests, correctos
+        run: |
+          echo "Compilacion: $BUILD. Tests: $TESTS."
+          if [ "$BUILD" != success ] || [ "$TESTS" != success ]; then
+            echo "::error::No se puede publicar: compilacion $BUILD, tests $TESTS"
+            exit 1
+          fi
+        env:
+          BUILD: ${{ needs.build.result }}
+          TESTS: ${{ needs.test.result }}
 
   deploy:
     name: Desplegar
