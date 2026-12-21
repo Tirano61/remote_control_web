@@ -4,9 +4,11 @@ How a commit of `main` becomes the technician console at
 `https://soporte.balanzashook.com.ar`, how to set it up the first time, and what to do
 when something fails.
 
-**Nothing is deployed yet, and the public console does not exist yet.** The DNS records
-are pending, the VPS was not touched, and the workflow has never run on GitHub. The
-scripts were run in a disposable Ubuntu 24.04: [what was validated](#what-was-validated).
+The console is in production. Since WEB Prompt 42 the pipeline runs the build and the
+tests in parallel jobs, splits the test suite in two shards and caches the Flutter SDK
+already decompressed: [the CI pipeline](#the-ci-pipeline), before and after. **That
+pipeline was tested in a disposable Ubuntu 24.04, not yet on GitHub**:
+[what was validated](#what-was-validated).
 
 * First time: [Setup](#setup), in order.
 * It failed: [Troubleshooting](#troubleshooting).
@@ -18,12 +20,20 @@ scripts were run in a disposable Ubuntu 24.04: [what was validated](#what-was-va
 
 ```text
 pull request to main, push to main, Run workflow
-   │
-   ▼
-GitHub Actions: job "verify"                      (no secret, no access to the VPS)
-   Flutter 3.41.6 (SHA-256 pinned) → pub get --enforce-lockfile → format of the
-   changed .dart → analyze → tests → production config test → build web
-   → bundle checks → web.tar.gz + SHA-256 → GitHub artifact (7 days)
+   │                                              (no secret, no access to the VPS)
+   ├─────────────────────────────────────┬─────────────────────────────┐
+   ▼                                     ▼                             ▼
+job "build"                              job "test", shard 1 of 2      shard 2 of 2
+   Flutter 3.41.6 (SHA-256 pinned)          Flutter, pub get              the other
+   → pub get --enforce-lockfile             → its half of the test        half
+   → format of the changed .dart            files (test-shards.py)
+   → analyze → production config test
+   → build web → bundle checks
+   → web.tar.gz + SHA-256 → GitHub artifact (7 days)
+   │                                     │                             │
+   └─────────────────┬───────────────────┴─────────────────────────────┘
+                     ▼
+job "verify" (Comprobar y compilar): passes only if build and both shards passed
    │
    ▼  only from main: Run workflow + "deploy", or every push with WEB_AUTO_DEPLOY=true
 GitHub Actions: job "deploy"                      (environment `production`)
@@ -52,6 +62,7 @@ a symbolic link.
 
 ```text
 .github/workflows/deploy.yml       the workflow
+.github/actions/setup-flutter/     Flutter and pub get, the same in every job
 config/production.json             the production build configuration (public)
 infra/web/
   setup-vps.sh                     prepares the server; run by hand, as root
@@ -59,6 +70,9 @@ infra/web/
   nginx/                           HTTP (certificates) and HTTPS; nobody installs them
   ci/install-flutter.sh            the pinned Flutter SDK, SHA-256 checked
   ci/check-format.sh               dart format on the .dart files a change touches
+  ci/test-shards.py                splits the test files among the shards
+  ci/test-weights.tsv              the duration of each test file, for that split
+  ci/test-shard.sh                 runs one shard
   ci/build-web.sh                  flutter build web, production
   ci/check-bundle.sh               what the bundle must and must not contain
   ci/build-artifact.sh             web.tar.gz + SHA-256
@@ -302,16 +316,21 @@ deployed. Delete it, or set anything else, to turn it off.
 | Started by | Verifies and builds | Deploys |
 |---|---|---|
 | Pull request to `main` | yes; a new commit cancels the previous run | never |
-| Push to `main` | yes | only with `WEB_AUTO_DEPLOY` = `true` |
+| Push to `main` | yes, everything again | only with `WEB_AUTO_DEPLOY` = `true` |
 | *Run workflow* on `main` | yes | only with *deploy* ticked |
 | *Run workflow* on another branch | yes | never |
 
+Every run verifies and builds on its own: nothing is taken from another run, not even
+from the pull request that was merged ([why](#nothing-is-reused-between-runs)).
+
 * `GITHUB_TOKEN` can only read the code. The actions are the official ones, pinned by
   commit: `checkout` v7.0.1, `cache` v6.1.0, `upload-artifact` v7.0.2,
-  `download-artifact` v8.0.2 (the same commits as the backend where they overlap).
+  `download-artifact` v8.0.2 (the same commits as the backend where they overlap), and
+  the repository's own `.github/actions/setup-flutter`.
 * Flutter is the official archive of 3.41.6, the version of `.metadata`, checked against
-  the SHA-256 Google publishes, and never upgraded. It and `~/.pub-cache` are cached;
-  the archive is checked again after every restore.
+  the SHA-256 Google publishes, and never upgraded. The cache keeps it decompressed and
+  checks it again after every restore ([the SDK cache](#the-flutter-sdk-cache));
+  `~/.pub-cache` is cached too.
 * **Format.** `main` already has files `dart format` would change, so the rule is the one
   the project follows: the `.dart` files a change touches must be formatted. The base
   is the base of the pull request, the previous commit of a push, or `HEAD^`.
@@ -337,6 +356,172 @@ Before packaging, `check-bundle.sh` refuses a bundle without `index.html`,
 production backend; with a development URL (`http://localhost`, `127.`, private
 addresses, Dev Tunnels); with source maps, Dart sources, keys or `.env` files; or with
 anything shaped like a private key, a JWT, a connection string or a backend secret name.
+
+---
+
+## The CI pipeline
+
+### Before Prompt 42
+
+One job, *Comprobar y compilar*, did everything in series: Flutter (the `.tar.xz` from
+the cache, decompressed with `xz` every time), `pub get`, format, analyze, the whole
+suite in one `flutter test`, the production configuration test, the build and the
+artifact; then `deploy`. A pull request ran it, and the push of the merge ran it again.
+
+Measured on GitHub, in runs of the same workflow on a public copy of the repository (4
+vCPU runners, the code of Prompt 38, 2767 tests): the job took 286-290 s. Installing
+Flutter took 45-47 s even with the archive in the cache, `pub get` 7-11 s, analyze 18 s,
+the tests 140-142 s, the production test 7 s and the build 28-29 s. Two things were
+slow for no reason:
+
+* `xz` decompresses the 1.4 GB archive in a single thread: about 40 s of every
+  installation, also when the archive comes from the cache.
+* `flutter test` without `-j` runs half as many processes as there are CPUs. The
+  standard runners of a **private** repository, like this one, have 2 vCPU (GitHub's
+  documentation; public ones, 4): one process.
+
+### Now
+
+| | Pull request | Push to `main` | *Run workflow* |
+|---|---|---|---|
+| Jobs | `build`, `test` ×2, `verify` | the same, and `deploy` with `WEB_AUTO_DEPLOY` | the same, and `deploy` with *deploy* |
+| The whole test suite | once, in two halves at the same time | once | once |
+| Production builds | one | one | one |
+| Secrets | none | only `deploy` | only `deploy` |
+
+`build` and the two shards of `test` start together. `verify` keeps the name *Comprobar
+y compilar* (the one a branch rule would require) and passes only if `build` and both
+shards passed. It runs even when they fail, to fail too: a skipped job counts as passed
+for GitHub. `deploy` depends on `verify` and deploys the artifact of the same run.
+
+### The tests
+
+* **Split by file.** `test-shards.py` takes every `*_test.dart` under `test/` (what
+  `flutter test` finds without arguments, compared with what git knows) and gives each
+  file to exactly one shard, the longest first to the least loaded one. It checks the
+  whole split before any shard runs: a file in no shard or in two, or a shard without
+  files, stops the job. `flutter test --total-shards` was not used: it splits the tests
+  *inside* each file, so every shard would compile all of them.
+* **Durations** come from `test-weights.tsv`. A new file counts as the median until they
+  are measured again. Old durations only unbalance the shards; they never leave a test
+  out.
+* **Concurrency** `-j` = the runner's CPUs (`nproc`). On 2 vCPU, `-j 2` was the fastest;
+  more processes were slower and used more memory.
+* **Failures.** A failing test fails its shard, the shard fails `verify` and nothing is
+  deployed. The other shard runs to the end (`fail-fast: false`), so all failures show at
+  once. There are no retries.
+* The production configuration test runs in `build`, with `config/production.json`.
+
+Compared in a disposable Ubuntu 24.04 (WSL), each job limited to two threads of one core,
+like a 2 vCPU runner, with the 3125 tests of Prompt 41:
+
+| | Tests | Memory peak | Runners |
+|---|---|---|---|
+| A. As before: `flutter test`, one process | 210 s | not measured | 1 |
+| B. One runner, `-j 2` | 157 s | 2.3 GB | 1 |
+| B. One runner, `-j 4` | 175 s | 3.3 GB | 1 |
+| C. Two shards, `-j 2` | 79-80 s each | 1.8-1.9 GB each | 2 |
+| C. Three shards | 62-70 s each | 1.8-2.2 GB each | 3 |
+| C. Four shards | 45-59 s each | 1.5-1.9 GB each | 4 |
+
+The lab is faster than a GitHub runner. The same commit of Prompt 38 took 95.5 s there
+and 142 s on GitHub: about ×1.5 for the tests, ×1.2-1.3 for analyze and the build. Two
+shards was chosen: a third saves some 15 s, and each runner costs its own setup (about
+40 s) and at least one billed minute. To change it, edit the matrix (`shard: [1, 2]`):
+nothing else depends on the number.
+
+To measure the durations again, after many tests change:
+
+```bash
+flutter test -j 1 --file-reporter json:/tmp/report.json
+python3 infra/web/ci/test-shards.py --update-weights /tmp/report.json
+python3 infra/web/ci/test-shards.py --total 2      # the split, checked
+```
+
+### The Flutter SDK cache
+
+The cache keeps `flutter_linux_<version>-stable.tar`, the official archive already
+decompressed (1.5 GB in the cache, 2.5 GB on disk). `install-flutter.sh` checks its
+SHA-256 against `FLUTTER_TAR_SHA256` before extracting it, every time; a different
+`.tar` is deleted and never used. Only when the cache does not have it, it downloads the
+`.tar.xz`, checks the SHA-256 Google publishes (`FLUTTER_SHA256`), decompresses it and
+checks the result against `FLUTTER_TAR_SHA256`. In the lab, installing went from 41-49 s
+to 5 s.
+
+`FLUTTER_TAR_SHA256` is the SHA-256 of `xz -dc` over the official archive: anyone can
+compute it from that archive. When the Flutter version changes, the first run stops with
+`el .tar del SDK comprobado tiene el SHA-256 <value>`: that value comes from the archive
+already checked, and goes into the workflow.
+
+GitHub keeps the caches of a pull request apart: `main` never reads them. The pub cache
+(`~/.pub-cache`, by `pubspec.lock`) is not checked file by file after a restore: `pub get
+--enforce-lockfile` compares hashes when it downloads, not what is already in the cache.
+That was already so before Prompt 42.
+
+### Nothing is reused between runs
+
+Reusing the validation (or the artifact) of a pull request after its merge was evaluated
+and rejected:
+
+* What a pull request run validates is a temporary merge commit (`refs/pull/N/merge`)
+  that GitHub does not record per run. Knowing which tree it was would mean believing
+  what that run says about itself, and a pull request runs the workflow of its own
+  branch.
+* The only sound test would be the same git tree as the new commit of `main`, from a run
+  of the same workflow file. A squash, a rebase or a merge commit can give that tree; a
+  change in `main` in between, a direct push, or a branch that was not up to date do not.
+  Each case, plus cancelled runs and expired artifacts, would need its own handling.
+* Even with the same tree, the artifact names in `release.txt` the commit that built
+  it, and the server and the public check expect the deployed commit: it would have to
+  be built again.
+* Caches cannot carry it either: those of a pull request are not visible from `main`.
+
+The gain would be the tests of the push, about two minutes. So a push to `main` checks
+everything again, always, and the only thing passed between jobs is the artifact of the
+same run: same run, same commit, and its SHA-256 checked by `deploy-over-ssh.sh` and by
+the server.
+
+### Concurrency and order of deployments
+
+Unchanged. Runs of `main` go one at a time and the one in progress is never cancelled;
+of those waiting, GitHub keeps only the newest. Before connecting, `deploy` checks that
+its commit is still the last one of `main`:
+
+* Two pushes in a row: the run of the first one refuses to deploy (*main ya esta en ...*)
+  and the second one deploys. The first run shows red: that is expected.
+* *Re-run* of an old run, or of its failed jobs: the same refusal.
+* A *Run workflow* without *deploy* while a push waits replaces that push's run: that
+  commit is not deployed automatically. Run the workflow with *deploy*.
+
+### Timings
+
+On GitHub only the runs of the public copy were measured, and only before this change.
+The rest are estimates for this repository's 2 vCPU runners: lab times by the
+calibration above.
+
+| | Before | Now |
+|---|---|---|
+| Installing Flutter, with the cache | 45-47 s (measured) | about 7 s (estimate) |
+| Restoring the SDK cache | 9-15 s (measured) | about 15 s (estimate: a bigger file to write) |
+| Analyze | 18 s on 4 vCPU (measured); about 20 s on 2 vCPU | about 20 s, in `build` |
+| Tests | 140-142 s on 4 vCPU (measured, 2767 tests); about 5 min on 2 vCPU (estimate) | about 2-2.3 min per shard, both at once (estimate) |
+| Build | 28-29 s (measured) | about 31 s, in `build` |
+| A pull request | about 7.5 min (estimate) | about 3 min (estimate) |
+| Merge to deployed | about 7.5 min + `deploy` (not measured) | about 3 min + `deploy` (not measured) |
+| Runner minutes per run | about 7.5 (8 billed) | about 7-7.5 (9 billed: 4 jobs, each rounded up) |
+| Whole suite per merged pull request | 2 | 2 |
+
+### Diagnosis and recovery
+
+* **`verify` failed**: its message says which part (`compilacion failure`, `tests
+  failure`). Open that job; each shard lists its files before running them.
+* **A shard failed**: locally, `infra/web/ci/test-shard.sh <index> 2` (index from 0) runs
+  the same files, or `flutter test <file>` the one that failed.
+* **Re-running**: *Re-run failed jobs* repeats only what failed; `verify` runs again, and
+  on `main` `deploy` still checks the commit is the last one.
+* **A suspicious SDK cache**: delete `flutter-sdk-tar-linux-...` in *Actions → Caches*.
+  The next run builds it again from Google's archive.
+* **Flutter changed and the first run stops on the `.tar`**: see *Updating*.
 
 ---
 
@@ -537,7 +722,12 @@ file, `nginx -t && systemctl reload nginx`, and repeat the assistance.
   previous one), and the secret in GitHub. To cut access right away:
   `rm /var/lib/rc-web-deploy/.ssh/authorized_keys`.
 * **Flutter**: `FLUTTER_VERSION` and `FLUTTER_SHA256` in the workflow, from
-  `releases_linux.json`, together with the developers' version (`.metadata`).
+  `releases_linux.json`, together with the developers' version (`.metadata`). Then
+  `FLUTTER_TAR_SHA256`: the first run stops and says it (`el .tar del SDK comprobado
+  tiene el SHA-256 ...`), or locally `xz -dc flutter_linux_<version>-stable.tar.xz |
+  sha256sum` once the archive's own SHA-256 was checked.
+* **The test split**: `infra/web/ci/test-weights.tsv`, measured again
+  ([the tests](#the-tests)); the number of shards, in the matrix of the workflow.
 * **The production backend URL**: `config/production.json`, `BACKEND` in
   `infra/web/bin/rc-web-deploy` (then `setup-vps.sh`), the `connect-src` of the CSP, and
   the CORS variables of the backend.
@@ -555,6 +745,10 @@ file, `nginx -t && systemctl reload nginx`, and repeat the assistance.
 | `Connection timed out` | Port 22 at the DigitalOcean firewall |
 | `main ya esta en ...` | A newer commit exists: run the workflow again, not the old run |
 | `Hay .dart cambiados sin formatear` | `dart format <files>` on the files it lists, and commit |
+| `No se puede publicar: compilacion ..., tests ...` | The job that is not `success`: `Analizar y compilar` or a `Tests N de 2` |
+| `test-shards: ...` | A test file in no shard or in two, a shard without files (more shards than files), or files git does not know. The message names them |
+| `install-flutter: el .tar del SDK comprobado tiene el SHA-256 ...` | Flutter changed: that value is the new `FLUTTER_TAR_SHA256` (see *Updating*) |
+| `install-flutter: el SDK descargado no tiene el SHA-256 ...` | The download is not Google's archive for that version. Never change `FLUTTER_SHA256` to make it pass: check `releases_linux.json` |
 | `config/production.json: ...` | Only `APP_ENVIRONMENT=production` and an `https://` origin are accepted |
 | `check-bundle: ...` | The bundle lacks something, or contains a development URL or something secret |
 | `release.txt no apunta a https://api-soporte...` | The release was built for another backend: see *Updating* |
@@ -569,6 +763,8 @@ file, `nginx -t && systemctl reload nginx`, and repeat the assistance.
 
 ## Pending: DNS
 
+*Written for Prompt 38, before the first deployment; kept as a record.*
+
 | | Needed for |
 |---|---|
 | `soporte.balanzashook.com.ar` A → `157.245.243.9` | [step 5](#5-nginx-and-https) onwards: certificate, Nginx, the public check |
@@ -581,6 +777,41 @@ operational**.
 ---
 
 ## What was validated
+
+### Prompt 42: the CI pipeline
+
+2026-12-21. Nothing ran on GitHub, on the VPS or against production, and no secret,
+variable or setting of GitHub was touched.
+
+**GitHub, read only**: the six runs of the workflow in the public copy of the repository
+(2026-12-17 and 18), their jobs and steps through the API: the *Before* times of
+[the CI pipeline](#the-ci-pipeline). The runs of this repository could not be read (it
+is private), so nothing of `deploy` was measured.
+
+**In a disposable Ubuntu 24.04** (WSL on a Ryzen 9 9950X; each job limited to two
+threads of one core, like a 2 vCPU runner, in a cgroup of 7 GB), with Flutter 3.41.6
+from Google's archive and the workflow's SHA-256:
+
+| | |
+|---|---|
+| `install-flutter.sh` | 24 checks: the `.tar` created from the checked `.tar.xz`, then used from the cache (5 s instead of 41-49 s); an altered `.tar` neither used nor kept; a wrong `FLUTTER_TAR_SHA256` installs nothing and names the right one; another `.tar.xz` is still refused; without `FLUTTER_TAR_SHA256`, as before |
+| `check-workflow.py` | 58 checks: triggers, permissions, the secret in one step, actions pinned, the jobs and their dependencies, no `continue-on-error` or retries, the matrix and the split, cache keys, `shellcheck` on every `run:`, `verify` with the 16 combinations of results, `deploy` with 108 combinations of event, branch, input and variable |
+| `ci-lab.sh` | 33 checks. A: `build` and both shards at once (54, 90 and 92 s), the shards adding up to the 117 files and 3124 passed tests. B: a failing test fails its shard and `verify`. D: a pull request and a change of `main` that pass alone and do not compile together. F, G: the SDK cache missing and altered. H: a broken build. I: a missing, altered or foreign artifact is not sent (no connection is made). M: the run of an older commit does not deploy. O: a change to the workflow caught by `check-workflow.py`; more shards than files refused |
+| Tests | The measurements of [the tests](#the-tests): the whole suite with `-j 1`, `2` and `4`, and in 2, 3 and 4 shards; every run complete and passing |
+
+With 16 processes on 2 vCPU, which `flutter test` chooses in the lab (Dart sees the 32
+CPUs of the host), *repeated readiness never produces a second negotiation* of
+`technician_console_coordinator_test.dart` failed once: it waits with real timers and
+the console has some of one second. It passed in every run with `-j` up to the CPUs, and
+10 times out of 10 alone. The CI never runs more processes than CPUs.
+
+**Not validated**: GitHub itself (the matrix and `strategy.job-index`, the local action,
+restoring the `.tar` from its cache, `!cancelled()`, re-runs, concurrency, billing), so
+the times on GitHub are estimates; and `actionlint`, not available here (PyYAML,
+`shellcheck` and `check-workflow.py` instead). The first runs of a pull request with
+these changes, and then of `main`, are that test.
+
+### Prompt 38: the deployment
 
 2026-12-17, Prompt 38. Nothing was run on the VPS, on GitHub or against Neon, and no DNS,
 certificate or tablet was involved.
