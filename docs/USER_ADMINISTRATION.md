@@ -1,8 +1,9 @@
 # Administration of users and technicians
 
-WEB Prompt 40. How an administrator lists, creates, activates and deactivates
-accounts from the console, what each operation really does, and what happens when the
-session of the administrator ends or changes hands in the middle of it.
+WEB Prompts 40 and 43. How an administrator lists, creates, activates, deactivates and
+gives a new password to accounts from the console, what each operation really does, and
+what happens when the session of the administrator ends or changes hands in the middle
+of it.
 
 The contract is [backend/ENDPOINTS.md](backend/ENDPOINTS.md), "Authentication — Web".
 The other half of ADMINISTRACIÓN is in
@@ -15,8 +16,9 @@ The other half of ADMINISTRACIÓN is in
 | List, search, filter, page | `GET /auth/users` | `page`, `limit`, and `role`, `isActive`, `search` only when they are used |
 | Create | `POST /auth/register` | `email`, `password`, `fullName`, `roles` |
 | Activate, deactivate | `PATCH /auth/users/:id` | `isActive` alone |
+| Change the password | `PATCH /auth/users/:id/password` | `newPassword` alone. Answers `204` with no body |
 
-The three are for `admin` only, in the backend: a technician who calls them without
+The four are for `admin` only, in the backend: a technician who calls them without
 the console gets `403`. The console not showing them is navigation.
 
 `POST /auth/register` answers the account and **no token** (Backend Prompt 50).
@@ -34,9 +36,11 @@ session. If an older backend sends a token it is not read.
 * **NUEVO USUARIO**, *Técnico* by default. Creating an administrator is asked about a
   second time.
 * **DESACTIVAR / ACTIVAR**, after a dialog that says what it does.
-* The administrator's own account says *Tu cuenta* and offers nothing. The backend
-  refuses a self-deactivation (`409 USER_SELF_DEACTIVATION`), which is what guarantees
-  that there is always an active administrator.
+* **CAMBIAR CONTRASEÑA**, in every account: technicians, other administrators,
+  inactive accounts and the own one ([Changing a password](#changing-a-password)).
+* The administrator's own account says *Tu cuenta* and offers only CAMBIAR
+  CONTRASEÑA. The backend refuses a self-deactivation (`409 USER_SELF_DEACTIVATION`),
+  which is what guarantees that there is always an active administrator.
 
 ### Rules of a new account
 
@@ -64,7 +68,8 @@ The sign-in form sends the email in lower case too: the backend compares it exac
 It exists in the two fields of the form and in the body of one request. It is in no
 BLoC state, storage, URL or log, and the fields are wiped when the form closes,
 whatever closed it. The console never shows it again: whoever creates the account has
-to hand it over, and nobody can change it afterwards (see [Limitations](#limitations)).
+to hand it over. Afterwards only an administrator can set another one
+([Changing a password](#changing-a-password)).
 
 ### Deactivating
 
@@ -76,6 +81,105 @@ online.
 
 Activating lets the person sign in again with the same password. Nothing from before
 comes back: not a token, not a session, not an assistance.
+
+## Changing a password
+
+CAMBIAR CONTRASEÑA, in the row of any account, opens a dialog with:
+
+* the name and the email of the account, and *Tu cuenta* or *Cuenta inactiva* when
+  it is so;
+* **Nueva contraseña** and **Confirmar nueva contraseña**, hidden at first, each with
+  its own button to show or hide it;
+* the rules of the backend, ticked off while the password is typed;
+* what the change does, and for the own account a warning before anything else;
+* CANCELAR and CAMBIAR CONTRASEÑA.
+
+Nothing else is asked for: neither the previous password of the account nor the
+administrator's. The backend authorizes the change by the `admin` token alone.
+
+### Rules
+
+| Rule | |
+|---|---|
+| Length | **10**–50 characters |
+| Content | an upper case letter, a lower case one, and a digit or a symbol |
+| Confirmation | the same, character by character. Checked here and never sent |
+
+The pattern is the one of the creation and the login; only the minimum is higher. A
+password that this dialog accepts is one the login accepts. The creation and the login
+keep their 6–50: an account whose password is shorter keeps signing in.
+
+They were given to the `ChangeUserPasswordDto` of the backend:
+`tool/user_administration/password_rules_check.js`, no difference over the 16 values
+of `password_change_test.dart`. The backend stays the authority.
+
+### What it does
+
+The backend applies it as a **revocation**, before it answers `204`: the account signs
+in only with the new password, every token it had is refused, its `/technicians`
+sockets are closed, and its live assistance, if any, is closed with `endedBy: SYSTEM`
+(the tablet stays online). Its name, email, roles and state do not change. No email is
+sent: the new password reaches its user by another way.
+
+| Account | Here |
+|---|---|
+| a technician, another administrator | the dialog closes: *Se cambió la contraseña de … Sus sesiones abiertas se cerraron.* The administrator goes on, with their own session and their own assistance. The list is not read again: nothing in it changed |
+| an inactive one | the same. It stays inactive and cannot sign in until it is reactivated; then the new password works and the previous one does not |
+| **the own one** | the backend revokes this session too. The console drops its token and goes to the login page: *Cambiaste tu contraseña: el servidor cerró tu sesión en todas partes y, si atendías una asistencia, la finalizó. Inicia sesión con la contraseña nueva.* Nothing signs in on its own |
+
+Whoever had a session of that account sees what a deactivated technician sees: the
+console goes to the login page by itself ([SESSION_LIFECYCLE.md](SESSION_LIFECYCLE.md)),
+and an assistance in progress ends there.
+
+#### The own account, in detail
+
+The backend closes the sockets of the account **before** it answers `204`, so this
+console hears two things about the same change:
+
+```text
+socket closed (io server disconnect)  -> GET /auth/check-status, which takes a request
+204 to the change                     -> the session ends at once, saying why
+```
+
+The `204` normally arrives first. The session that sent the change ends without asking
+anything: the token it was sent with is reported as refused and dropped — only that
+one, so a login made since in another tab stays — and the verification of the socket,
+answered later, is about a session that is gone and is dropped. If the verification
+got there first, the session had already ended as refused; the `204` only makes its
+notice precise.
+
+The answer is only applied to the session that sent the change. If another one took
+its place in the meantime — another account signed in in another tab, or the same
+person signed in again — that one is not touched, and the login page keeps saying what
+it said.
+
+### Errors of a password change
+
+| Answer | Shown in the dialog | Also |
+|---|---|---|
+| `400` | the backend refused the new password; the fields keep what was typed | |
+| `401` | — | login page, dialog gone, as everywhere |
+| `403` | not authorized | the backend is asked who the user is now ([below](#the-account-stops-being-an-administrator)) |
+| `404` | the account no longer exists | the list is read again |
+| `429 AUTH_RATE_LIMITED` | too many changes in a row, nothing was applied: *Espera N segundos* with the `retryAfterSeconds` of the backend | the list is not read again |
+| `429` without a code | too many requests (the reverse proxy) | |
+| `500 USER_REVOCATION_INCOMPLETE` | the new password **was** saved, and the server did not finish closing the sessions and connections of the account: repeat the change to complete it | own account: login page, saying so — its token is refused already |
+| network, timeout, other `5xx`, unreadable answer | **it is not known whether the password changed**, and it was not sent again. For the own account: if it changed, the session will close and the new password is the one to use | |
+
+Nothing is ever sent again on its own, not even when the answer is lost. Repeating it
+is the administrator's decision, and it is safe: the backend stores the password
+again and applies the whole revocation again. A double click, Enter or a key held
+down send one request; while it is on its way the dialog cannot be closed.
+
+The limit of the backend is 10 changes in a row and then 10 a minute, per address,
+counted after the token and the role have been accepted.
+
+### The new password
+
+The same rules as the one of a new account: it lives in the two fields and in the body
+of one request (`{"newPassword": …}`, nothing else), in no state, storage, URL, error
+message or log, and the fields are wiped when the dialog closes, whatever closed it —
+CANCELAR, the change done, or the session that ended.
 
 ## Errors
 
@@ -91,6 +195,8 @@ comes back: not a token, not a session, not an assistance.
 | `500 USER_REVOCATION_INCOMPLETE` | the change **was** saved and something is left to revoke: repeat it | yes |
 | network, timeout, other `5xx`, unreadable answer | **it is not known whether it was applied** | yes |
 
+Those of a password change are [above](#errors-of-a-password-change).
+
 Nothing is ever sent again on its own. When the answer to a creation is lost, the form
 says that the account may exist and offers ACTUALIZAR EL LISTADO, which looks for that
 email. Trying again is safe: if it had been created, the backend answers that the
@@ -100,13 +206,15 @@ email is taken.
 
 ```text
 lib/features/user_administration/
-  domain/      AdministeredUser, NewUser, UserFilters, NewUserValidator, the failures
-               with a code of their own, the three use cases
+  domain/      AdministeredUser, NewUser, UserFilters, NewUserValidator, PasswordRules
+               (6–50 for a new account, 10–50 for a change), the failures with a
+               code of their own, the four use cases
   data/        UserAdministrationRemoteDataSource, AdministeredUserDto, repository
   presentation/
-    bloc/user_list/     UserListCubit: one query and its page
-    bloc/user_change/   UserChangeCubit: one change, for one dialog
-    widgets/            the section, the rows, the two dialogs
+    bloc/user_list/        UserListCubit: one query and its page
+    bloc/user_change/      UserChangeCubit: one change, for one dialog
+    bloc/password_change/  PasswordChangeCubit: one password, for one dialog
+    widgets/               the section, the rows, the three dialogs
 lib/app/console/administration/
   administration_view.dart             the tabs; owns the list of accounts
   user_administration_launcher.dart    opens the dialogs
@@ -189,8 +297,11 @@ Of the contract. None of them is offered on screen:
 1. An account **cannot be deleted**.
 2. The **roles** of an existing account cannot be changed.
 3. Nor its **name or email**.
-4. Nor its **password**, by anybody: there is no reset and no change. If one is lost or
-   leaks, deactivate the account and create another, with another email.
+4. Its **password** is changed only by an administrator: there is no way for the
+   account itself, no recovery by email, no temporary password and no change forced
+   at the next sign-in. The new password has to reach its user by another way. When
+   no administrator can sign in, the backend has a console command
+   (`npm run reset:admin-password`) that this console does not offer.
 5. Nobody is told when another administrator creates or changes an account.
 6. Nothing says who created or deactivated one, nor when.
 
@@ -206,6 +317,15 @@ Of the console:
 * A tab closes its session when the browser says that the stored one changed. If both
   tabs write in the same instant the last one wins, and the other goes to the login
   page: never a mix of the two.
+* After a change of the **own** password, the other tabs of the same browser profile
+  go to the login page too, but most of them say *La sesión se cerró en otra pestaña*:
+  the tab that asked drops the shared token first. Whatever they say, the new password
+  is the one to use.
+* A change of the own password answered while the session on screen is a renewed one
+  with other roles (an administrator given a role in the database while the dialog
+  was open) is taken for another session and does not end it here. The token is
+  refused all the same, so the closed socket or the next request ends it, with the
+  general notice.
 
 ## Validation
 
@@ -220,6 +340,14 @@ Requests and answers against the contract, every error of the table, the rules o
 account, double sending, answers out of order, the password in states, storage and log,
 roles, the session of the administrator after creating an account, the tabs, the
 dialogs, an assistance in progress and the layout from 1920 to 360 px.
+
+For the password change (WEB Prompt 43), the scenarios of the prompt over the whole
+console with fakes — `test/app/console/administration/administration_users_password_widget_test.dart`,
+A to V by letter — plus `PATCH /auth/users/:id/password` byte by byte and every answer
+of the contract (`password_change_contract_test.dart`), the rules
+(`password_change_test.dart`), the cubit (`password_change_cubit_test.dart`) and the
+end of the own session, with every order of the `204` and of the closed socket
+(`test/features/auth/own_password_change_session_test.dart`).
 
 ### In Chrome
 
@@ -252,6 +380,41 @@ every administrative operation. Run on 2026-12-18 with Chrome 159 against
 Not validated: a physical tablet, production, and the `429` of the reverse proxy
 (covered by tests only).
 
+#### Password changes (WEB Prompt 43)
+
+`tool/user_administration/password_scenarios.js`, the same laboratory. Run on
+2026-12-21 with Chrome 159 against `remote_control_backend` `main` (`f9e9e80`, BACKEND
+Prompt 51), in a debug build and in a release one; every scenario passed in both. The
+letters are those of the prompt:
+
+| | Scenario | Result |
+|---|---|---|
+| A | a technician | ✔ both fields hidden at first; `{"newPassword"}` and nothing else, once; `204`; the administrator still signed in; the technician's console goes to the login page by itself; the previous password `401`, the new one `200` |
+| B | another administrator | ✔ signed out everywhere; this administrator goes on |
+| C | the own account | ✔ warned before; login page saying why; nothing stored; no sign-in attempted; the other tab of the profile signed out too; the new password works from the login page |
+| D | an inactive account | ✔ stays inactive and `401` while it is; reactivated, the new password works and the previous one does not |
+| E | a technician | ✔ no administration, no action; the backend answers `403` |
+| F, G, H | invalid, different, cancelled | ✔ nothing sent; each field shown on its own; opened again, empty and hidden |
+| I | `204` with no body | ✔ (in A) |
+| J | `400` of the backend | ✔ said in the dialog, nothing changed |
+| K | `401`: the administrator got a new password meanwhile | ✔ login page; the held change answered `401` and changed nothing |
+| L | `403`: no longer an administrator | ✔ the administration goes, the session stays, nothing changed |
+| M | `404` | ✔ said, the list read again |
+| N | `429` | ✔ *Espera 6 segundos* from `retryAfterSeconds`; nothing read or sent again |
+| O | `500 USER_REVOCATION_INCOMPLETE` (answer replaced, change real) | ✔ *quedó guardada*, not sent again; the own account goes to the login page saying so |
+| P | the answer is lost | ✔ *No se sabe si la contraseña cambió*, not sent again; it had been applied |
+| Q | a double click | ✔ one request |
+| R | signing out in another tab with the dialog open | ✔ login page, nothing of the dialog nor of the password left |
+| S | another identity while a change is on its way | ✔ the late answer shows nothing and touches neither the new session nor what the login page says — for another account and for the own one |
+| T | an assistance in progress | ✔ `CLOSED`/`SYSTEM`, peer released, tablet online — the technician's, and the administrator's own while changing their own password |
+| U | passwords in storage or logs | ✔ none, in every scenario |
+| V | 1440, 1024, 768, 420, 360 px | ✔ no overflow, no sideways scroll, every field and button named |
+
+How J, K, M, O and P make their answers is in the
+[README](../tool/user_administration/README.md#password-changes-web-prompt-43). The
+scenarios of WEB Prompt 40 were run again against the same backend: all of them pass
+(X alone: run with the others it counts their creations).
+
 ### By hand, after a deployment
 
 With an `admin` account, and an email made for the test — it cannot be deleted
@@ -262,4 +425,9 @@ afterwards, only deactivated:
 2. In **another browser profile**, sign in with it: PANEL and HISTORIAL, no
    ADMINISTRACIÓN.
 3. DESACTIVAR it: the other window goes to the login page.
-4. ACTIVAR it: it can sign in again. DESACTIVAR it to finish.
+4. ACTIVAR it: it can sign in again.
+5. CAMBIAR CONTRASEÑA of that account, with the other window signed in with it: the
+   other window goes to the login page, the previous password is refused and the new
+   one works. You are still signed in as yourself. DESACTIVAR it to finish.
+6. Only if you can afford it: CAMBIAR CONTRASEÑA of your own account. The console goes
+   to the login page and asks for the new password.
