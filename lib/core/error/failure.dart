@@ -100,7 +100,9 @@ base class ServerFailure extends Failure {
 ///
 /// Maps to HTTP 429 where an operation has to tell it apart, because nothing
 /// was applied: waiting and asking again is safe.
-final class TooManyRequestsFailure extends ServerFailure {
+///
+/// `base` so that a feature can refine it with the wait the backend asked for.
+base class TooManyRequestsFailure extends ServerFailure {
   const TooManyRequestsFailure([
     super.message =
         'El servidor recibió demasiadas solicitudes y no procesó esta. '
