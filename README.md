@@ -2,7 +2,7 @@
 
 Flutter Web technician console of the remote support system.
 
-Current stage: **Prompt 41 — corporate visual identity**.
+Current stage: **Prompt 42 — faster CI/CD**.
 
 Implemented so far:
 
@@ -127,7 +127,8 @@ docs/WEBRTC_CONNECTIVITY_AUDIT.md  What connects across which networks (Prompt 3
 docs/INTEGRATED_E2E_VALIDATION.md  Diagnostics, video, control, navigation and
                                    Wi-Fi loss together on the T10A (Prompt 34)
 docs/GITHUB_ACTIONS_DEPLOYMENT.md  Production build, CI/CD, the VPS, Nginx,
-                                   releases, rollback, browser cache (Prompt 38)
+                                   releases, rollback, browser cache (Prompt 38);
+                                   parallel jobs, test shards, SDK cache (Prompt 42)
 docs/CORPORATE_BRANDING.md         Logo, web icons, where they come from and how
                                    to regenerate them (Prompt 41)
 ```
