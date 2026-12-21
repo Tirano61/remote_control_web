@@ -1,0 +1,49 @@
+# Flutter de la version fijada y las dependencias de pubspec.lock, igual en cada job
+# del workflow Web que los necesita. Guia: docs/GITHUB_ACTIONS_DEPLOYMENT.md
+name: Flutter y dependencias
+description: >-
+  Instala Flutter con su SHA-256 comprobado (infra/web/ci/install-flutter.sh) y
+  resuelve las dependencias exactamente como dice pubspec.lock.
+
+inputs:
+  version:
+    description: Version de Flutter (FLUTTER_VERSION del workflow)
+    required: true
+  sha256:
+    description: SHA-256 del .tar.xz oficial, el de releases_linux.json (FLUTTER_SHA256)
+    required: true
+  tar-sha256:
+    description: SHA-256 de ese archivo descomprimido, `xz -dc` (FLUTTER_TAR_SHA256)
+    required: true
+
+runs:
+  using: composite
+  steps:
+    # Guarda el .tar ya descomprimido. install-flutter.sh lo comprueba antes de
+    # extraerlo, venga de donde venga; si no coincide, no lo usa.
+    - name: SDK de Flutter, de la cache
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.cache/flutter-sdk
+        key: flutter-sdk-tar-linux-${{ inputs.version }}-${{ inputs.tar-sha256 }}
+
+    - name: Instalar Flutter
+      shell: bash
+      run: |
+        infra/web/ci/install-flutter.sh "$VERSION" "$SHA256" \
+          "$RUNNER_TEMP/flutter" "$HOME/.cache/flutter-sdk"
+        echo "$RUNNER_TEMP/flutter/bin" >>"$GITHUB_PATH"
+      env:
+        VERSION: ${{ inputs.version }}
+        SHA256: ${{ inputs.sha256 }}
+        FLUTTER_TAR_SHA256: ${{ inputs.tar-sha256 }}
+
+    - name: Dependencias, de la cache
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.pub-cache
+        key: pub-${{ runner.os }}-${{ inputs.version }}-${{ hashFiles('pubspec.lock') }}
+
+    - name: Dependencias
+      shell: bash
+      run: flutter pub get --enforce-lockfile
