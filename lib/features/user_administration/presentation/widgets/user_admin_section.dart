@@ -22,6 +22,7 @@ class UserAdminSection extends StatelessWidget {
     required this.ownUserId,
     required this.onCreate,
     required this.onChangeAccess,
+    required this.onChangePassword,
     super.key,
   });
 
@@ -29,6 +30,7 @@ class UserAdminSection extends StatelessWidget {
   final String ownUserId;
   final VoidCallback onCreate;
   final ValueChanged<AdministeredUser> onChangeAccess;
+  final ValueChanged<AdministeredUser> onChangePassword;
 
   @override
   Widget build(BuildContext context) {
@@ -109,6 +111,7 @@ class UserAdminSection extends StatelessWidget {
           users: result.items,
           ownUserId: ownUserId,
           onChangeAccess: onChangeAccess,
+          onChangePassword: onChangePassword,
         ),
         const SizedBox(height: 16),
         ConsolePaginationBar(
