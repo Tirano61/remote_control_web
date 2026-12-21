@@ -26,7 +26,9 @@ jobs=${TEST_CONCURRENCY:-$(nproc)}
 python3 -I infra/web/ci/test-shards.py --total "$total"
 listing=$(python3 -I infra/web/ci/test-shards.py --total "$total" --index "$index")
 mapfile -t files <<<"$listing"
-[ -n "$listing" ] && [ ${#files[@]} -gt 0 ] || die "el shard $index no tiene ficheros"
+if [ -z "$listing" ] || [ ${#files[@]} = 0 ]; then
+  die "el shard $index no tiene ficheros"
+fi
 
 echo "Shard $((index + 1)) de $total: ${#files[@]} ficheros, -j $jobs"
 # Plegados en el log de GitHub; fuera de el, una lista normal.

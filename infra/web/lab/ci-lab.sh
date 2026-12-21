@@ -56,8 +56,8 @@ FLUTTER_TAR_SHA256=$(sed -n 's/^  FLUTTER_TAR_SHA256: //p' .github/workflows/dep
 ARCHIVE=flutter_linux_$FLUTTER_VERSION-stable.tar.xz TARBALL=flutter_linux_$FLUTTER_VERSION-stable.tar
 cp "$FLUTTER_CACHE/$ARCHIVE" "$W/cache/" || exit 1
 echo "rama $BRANCH ($(git rev-parse --short HEAD)), Flutter $FLUTTER_VERSION, CPU por job: ${LAB_CPUS:-sin fijar}"
-check 'el workflow, leido y ejecutado lo que se puede (check-workflow.py)' \
-  sh -c 'python3 infra/web/lab/check-workflow.py >$0 2>&1' "$W/out/check-workflow.log"
+check_workflow() { python3 infra/web/lab/check-workflow.py >"$W/out/check-workflow.log" 2>&1; }
+check 'el workflow, leido y ejecutado lo que se puede (check-workflow.py)' check_workflow
 
 # --- F y G: la cache del SDK ----------------------------------------------------
 
@@ -166,7 +166,7 @@ git commit -qam 'lab: main renombra elapsedLabel mientras tanto'
 check 'main sola pasa el analisis' flutter analyze --no-pub
 check 'el merge no tiene conflictos de texto' git merge -q --no-edit lab-pr
 refuse '   pero no compila: el push a main lo vuelve a comprobar todo y falla' flutter analyze --no-pub
-check '   el arbol de main no es el que se valido' [ "$(git rev-parse HEAD^{tree})" != "$(git rev-parse lab-pr^{tree})" ]
+check '   el arbol de main no es el que se valido' [ "$(git rev-parse 'HEAD^{tree}')" != "$(git rev-parse 'lab-pr^{tree}')" ]
 cd "$W/src" || exit 1
 
 # --- H: la compilacion falla --------------------------------------------------------
@@ -200,7 +200,9 @@ says '   el bueno pasa esa comprobacion (y se para en la clave falsa)' 'no es un
 section 'M. Dos actualizaciones seguidas de main'
 head_step=$(python3 -c "import yaml; w=yaml.safe_load(open('.github/workflows/deploy.yml')); print(w['jobs']['deploy']['steps'][0]['run'])")
 mkdir -p "$W/fake-gh"
-# gh que responde con el ultimo commit de main que le digamos.
+# gh que responde con el ultimo commit de main que le digamos. $LAB_MAIN_HEAD va
+# literal: lo expande el gh falso.
+# shellcheck disable=SC2016
 printf '#!/bin/sh\necho "$LAB_MAIN_HEAD"\n' >"$W/fake-gh/gh" && chmod +x "$W/fake-gh/gh"
 head_check() { PATH="$W/fake-gh:$PATH" LAB_MAIN_HEAD=$1 GITHUB_SHA=$2 GITHUB_REPOSITORY=lab/web bash -eo pipefail -c "$head_step"; }
 check 'la ejecucion del ultimo commit puede desplegar' head_check aaaa aaaa
