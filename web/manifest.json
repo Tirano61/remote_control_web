@@ -1,11 +1,11 @@
 {
-    "name": "remote_control_web",
-    "short_name": "remote_control_web",
+    "name": "Remote Control — Panel técnico",
+    "short_name": "Remote Control",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "background_color": "#161C43",
+    "theme_color": "#161C43",
+    "description": "Consola web de asistencia remota de Balanzas Hook.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

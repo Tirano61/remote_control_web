@@ -23,7 +23,8 @@ class AuthScaffold extends StatelessWidget {
   }
 }
 
-/// Product wordmark used on every unauthenticated screen.
+/// Product wordmark used on every unauthenticated screen: the Balanzas Hook
+/// logo above the name of the console.
 class AppWordmark extends StatelessWidget {
   const AppWordmark({super.key});
 
@@ -32,12 +33,8 @@ class AppWordmark extends StatelessWidget {
     final theme = Theme.of(context);
     return Column(
       children: [
-        Icon(
-          Icons.desktop_windows_outlined,
-          size: 44,
-          color: theme.colorScheme.primary,
-        ),
-        const SizedBox(height: 12),
+        const CorporateLogo(),
+        const SizedBox(height: 16),
         Text(
           'REMOTE CONTROL',
           style: theme.textTheme.titleLarge?.copyWith(
@@ -57,6 +54,42 @@ class AppWordmark extends StatelessWidget {
   }
 }
 
+/// The Balanzas Hook logo, `assets/logo.png`, at its own proportions.
+///
+/// The file is a square with transparent bands above and below the oval. Only
+/// the oval's height is laid out: those bands are left out of the picture, not
+/// squeezed, so the logo does not push the form down with empty space. It
+/// narrows with the screen, never past [maxWidth].
+class CorporateLogo extends StatelessWidget {
+  const CorporateLogo({this.maxWidth = 180, super.key});
+
+  static const asset = 'assets/logo.png';
+  static const semanticLabel = 'Balanzas Hook';
+
+  /// Width over height of what is drawn: the whole width of the 1182 × 1182
+  /// file over 806 of its rows. [BoxFit.cover] fills that box by cropping 188
+  /// rows above and 188 below, all of them transparent: the oval spans rows
+  /// 189 to 993.
+  static const aspectRatio = 1182 / 806;
+
+  final double maxWidth;
+
+  @override
+  Widget build(BuildContext context) {
+    return ConstrainedBox(
+      constraints: BoxConstraints(maxWidth: maxWidth),
+      child: AspectRatio(
+        aspectRatio: aspectRatio,
+        child: Image.asset(
+          asset,
+          fit: BoxFit.cover,
+          semanticLabel: semanticLabel,
+        ),
+      ),
+    );
+  }
+}
+
 /// Inline, user safe message box.
 class AuthMessage extends StatelessWidget {
   const AuthMessage({required this.message, this.isError = true, super.key});
@@ -67,9 +100,12 @@ class AuthMessage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final background = isError ? scheme.errorContainer : scheme.secondaryContainer;
-    final foreground =
-        isError ? scheme.onErrorContainer : scheme.onSecondaryContainer;
+    final background = isError
+        ? scheme.errorContainer
+        : scheme.secondaryContainer;
+    final foreground = isError
+        ? scheme.onErrorContainer
+        : scheme.onSecondaryContainer;
 
     return Container(
       width: double.infinity,
