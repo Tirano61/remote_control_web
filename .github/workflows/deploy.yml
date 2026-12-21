@@ -36,6 +36,10 @@ env:
   # Google en releases_linux.json; cambiar la version exige cambiar los dos.
   FLUTTER_VERSION: 3.41.6
   FLUTTER_SHA256: 503b3e6b7d352fca5d21b6474eca95ad544d8fc3b053782eab63a360c7fc7569
+  # SHA-256 de ese archivo descomprimido (`xz -dc`): el .tar que guarda la cache. Al
+  # cambiar de version, install-flutter.sh dice el nuevo (lo calcula del archivo ya
+  # comprobado y se niega a seguir hasta que coincide).
+  FLUTTER_TAR_SHA256: 5598f16441bb8e7a8893ea04c7bc364baad4a90ae5db66f9b190922de174bb5a
 
 defaults:
   run:
@@ -58,11 +62,13 @@ jobs:
           # El formato se comprueba sobre los .dart que cambian: hace falta la base.
           fetch-depth: 0
 
+      # Guarda el .tar ya descomprimido. install-flutter.sh lo comprueba antes de
+      # extraerlo, venga de donde venga; si no coincide, no lo usa.
       - name: SDK de Flutter, de la cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/flutter-sdk
-          key: flutter-sdk-linux-${{ env.FLUTTER_VERSION }}-${{ env.FLUTTER_SHA256 }}
+          key: flutter-sdk-tar-linux-${{ env.FLUTTER_VERSION }}-${{ env.FLUTTER_TAR_SHA256 }}
 
       - name: Instalar Flutter ${{ env.FLUTTER_VERSION }}
         run: |
