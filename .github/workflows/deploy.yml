@@ -93,8 +93,10 @@ jobs:
       - name: Analisis
         run: flutter analyze
 
+      # Toda la suite, con tantos procesos como CPU: sin -j, flutter test usaria uno
+      # solo en un runner de 2 vCPU.
       - name: Tests
-        run: flutter test
+        run: infra/web/ci/test-shard.sh 0 1
 
       - name: Configuracion de produccion
         run: >-
