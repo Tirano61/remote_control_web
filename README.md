@@ -2,7 +2,7 @@
 
 Flutter Web technician console of the remote support system.
 
-Current stage: **Prompt 40 — administration of users and technicians**.
+Current stage: **Prompt 41 — corporate visual identity**.
 
 Implemented so far:
 
@@ -25,6 +25,7 @@ administration of devices, for an admin: create, edit, enable, disable,
   activation codes and re-enrollment
 administration of users, for an admin: list, create, activate, deactivate
 one session per browser profile, followed by all of its tabs
+the Balanzas Hook logo on the sign-in screens, and the corporate web icons
 ```
 
 The commands and what each one needs are in
@@ -127,6 +128,8 @@ docs/INTEGRATED_E2E_VALIDATION.md  Diagnostics, video, control, navigation and
                                    Wi-Fi loss together on the T10A (Prompt 34)
 docs/GITHUB_ACTIONS_DEPLOYMENT.md  Production build, CI/CD, the VPS, Nginx,
                                    releases, rollback, browser cache (Prompt 38)
+docs/CORPORATE_BRANDING.md         Logo, web icons, where they come from and how
+                                   to regenerate them (Prompt 41)
 ```
 
 The copied contracts are never edited to fit the client: they have to be updated

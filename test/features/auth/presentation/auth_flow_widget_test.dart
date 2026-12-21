@@ -9,6 +9,7 @@ import 'package:remote_control_web/features/auth/domain/usecases/log_in.dart';
 import 'package:remote_control_web/features/auth/presentation/pages/connection_error_page.dart';
 import 'package:remote_control_web/features/auth/presentation/pages/login_page.dart';
 import 'package:remote_control_web/features/auth/presentation/pages/startup_page.dart';
+import 'package:remote_control_web/features/auth/presentation/widgets/auth_scaffold.dart';
 import 'package:remote_control_web/features/signaling/data/technician_signaling_client_impl.dart';
 
 import '../../../support/auth_test_doubles.dart';
@@ -38,10 +39,13 @@ void main() {
     realtime = FakeTechnicianRealtimeClient();
   });
 
-  Future<void> pumpApp(WidgetTester tester) async {
+  Future<void> pumpApp(
+    WidgetTester tester, {
+    Size size = const Size(1400, 1000),
+  }) async {
     // The console targets a desktop browser; the header collapses to icon-only
     // actions below 900px, which would hide the labels asserted below.
-    tester.view.physicalSize = const Size(1400, 1000);
+    tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
 
@@ -106,6 +110,58 @@ void main() {
     expect(find.text('INICIAR SESIÓN'), findsOneWidget);
     expect(remote.checkStatusTokens, isEmpty);
   });
+
+  for (final size in const [
+    Size(360, 640),
+    Size(768, 1024),
+    Size(1920, 1080),
+  ]) {
+    testWidgets(
+      'at ${size.width.toInt()} px the login page shows the logo above the '
+      'form, at its proportions',
+      (tester) async {
+        final semantics = tester.ensureSemantics();
+        await pumpApp(tester, size: size);
+        await tester.pumpAndSettle();
+
+        final logo = find.byWidgetPredicate(
+          (widget) =>
+              widget is Image &&
+              widget.image is AssetImage &&
+              (widget.image as AssetImage).assetName == CorporateLogo.asset,
+        );
+        expect(logo, findsOneWidget);
+        expect(
+          find.bySemanticsLabel(CorporateLogo.semanticLabel),
+          findsOneWidget,
+        );
+
+        final box = tester.getRect(logo);
+        expect(
+          box.width / box.height,
+          closeTo(CorporateLogo.aspectRatio, 1e-6),
+        );
+        expect(box.width, lessThanOrEqualTo(180));
+        expect(box.left, greaterThanOrEqualTo(0));
+        expect(box.right, lessThanOrEqualTo(size.width));
+        expect(box.center.dx, closeTo(size.width / 2, 0.5));
+        expect(
+          box.bottom,
+          lessThan(tester.getRect(find.text('REMOTE CONTROL')).top),
+        );
+        final email = tester.getRect(
+          find.byKey(const Key('login_email_field')),
+        );
+        expect(box.bottom, lessThan(email.top));
+        // The whole form is on the first screen, also on a phone.
+        final submit = tester.getRect(
+          find.byKey(const Key('login_submit_button')),
+        );
+        expect(submit.bottom, lessThanOrEqualTo(size.height));
+        semantics.dispose();
+      },
+    );
+  }
 
   testWidgets('a successful admin login opens the dashboard', (tester) async {
     remote.loginResponse = adminSession;
