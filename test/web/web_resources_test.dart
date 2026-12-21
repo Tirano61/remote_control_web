@@ -79,4 +79,14 @@ void main() {
       expect([0, 2], contains(png.colourType), reason: '${icon['src']}');
     }
   });
+
+  test("nothing of Flutter's template is left", () {
+    expect(manifest['name'], isNot('remote_control_web'));
+    expect(manifest['short_name'], isNot('remote_control_web'));
+    expect(manifest['description'], isNot(contains('Flutter')));
+    expect(manifest['background_color'], isNot('#0175C2'));
+    expect(manifest['theme_color'], isNot('#0175C2'));
+    expect(index, isNot(contains('A new Flutter project')));
+    expect(index, isNot(contains('<title>remote_control_web</title>')));
+  });
 }
