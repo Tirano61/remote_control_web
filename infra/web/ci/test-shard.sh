@@ -29,4 +29,8 @@ mapfile -t files <<<"$listing"
 [ -n "$listing" ] && [ ${#files[@]} -gt 0 ] || die "el shard $index no tiene ficheros"
 
 echo "Shard $((index + 1)) de $total: ${#files[@]} ficheros, -j $jobs"
+# Plegados en el log de GitHub; fuera de el, una lista normal.
+echo '::group::Ficheros de este shard'
+printf '%s\n' "${files[@]}"
+echo '::endgroup::'
 exec flutter test --no-pub -j "$jobs" "${files[@]}"
