@@ -2,8 +2,11 @@
 #
 # Ejecuta los tests del job "Comprobar y compilar".
 #
-#   infra/web/ci/run-tests.sh                                   # la suite entera
-#   TEST_SCOPE=changed BASE=<commit> infra/web/ci/run-tests.sh  # los que pueden cambiar
+#   infra/web/ci/run-tests.sh [ARGUMENTOS]                                   # la suite entera
+#   TEST_SCOPE=changed BASE=<commit> infra/web/ci/run-tests.sh [ARGUMENTOS]  # los que pueden cambiar
+#
+# ARGUMENTOS van a `flutter test`, antes de los ficheros (el laboratorio pide asi un
+# informe: --file-reporter json:<fichero>).
 #
 # TEST_SCOPE=all (por defecto): `flutter test` sin ficheros, la suite entera. Es lo que
 # hacen un push a main y Run workflow.
@@ -52,7 +55,7 @@ fi
 if [ "$scope" = all ]; then
   echo "Suite completa, -j $jobs"
   summary '**Tests**: la suite completa.'
-  exec flutter test --no-pub -j "$jobs"
+  exec flutter test --no-pub -j "$jobs" "$@"
 fi
 
 if [ ${#files[@]} = 0 ]; then
@@ -63,4 +66,4 @@ fi
 
 echo "${#files[@]} ficheros de test, -j $jobs"
 summary "**Tests**: ${#files[@]} ficheros, los que estos cambios pueden hacer cambiar (select-tests.py)."
-exec flutter test --no-pub -j "$jobs" "${files[@]}"
+exec flutter test --no-pub -j "$jobs" "$@" "${files[@]}"
