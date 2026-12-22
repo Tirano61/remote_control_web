@@ -13,7 +13,7 @@ The contracts are [backend/ENDPOINTS.md](backend/ENDPOINTS.md) and
 ## Layout
 
 ```text
-┌ App bar ─ REMOTE CONTROL [PANEL|HISTORIAL] · ACTUALIZAR · user · SALIR ─┐
+┌ App bar ─ REMOTE CONTROL [PANEL|HISTORIAL|AYUDA] · ACTUALIZAR · SALIR ──┐
 │ ASISTENCIA REMOTA            only while a session is live, full width   │
 │ ┌ conectados ┐┌ desconectados ┐┌ solicitudes pend. ┐┌ tus asistencias ┐ │
 │ DISPOSITIVOS (3/5)                     │ SOLICITUDES DE ASISTENCIA (2/5) │
@@ -48,7 +48,8 @@ IndexedStack
 ├ 0 panel          assistance · summary · devices · requests   (always mounted)
 ├ 1 history        built on first HISTORIAL, then kept
 ├ 2 device detail  exists while a device is selected (DeviceDetailCubit)
-└ 3 administration built on first ADMINISTRACIÓN, then kept; `admin` only
+├ 3 administration built on first ADMINISTRACIÓN, then kept; `admin` only
+└ 4 help           built on first AYUDA, then kept, with its guide
 ```
 
 The detail belongs to the place it was opened from: the switch keeps naming it
@@ -60,6 +61,12 @@ and the [users](USER_ADMINISTRATION.md) (WEB Prompt 40), and an
 ADMINISTRACIÓN block in the detail of a device. For a `tecnico` nothing changed.
 See [DEVICE_ADMINISTRATION.md](DEVICE_ADMINISTRATION.md).
 
+Every role has a last segment, **AYUDA** (WEB Prompt 44): the manual of the console,
+static, with a back button to the place it was opened from. While it is on screen
+ACTUALIZAR is disabled. The header measures its labels with the font it is drawn with
+to choose between labels and icons, and the product name gives way first. See
+[DEVICE_ONBOARDING_GUIDE.md](DEVICE_ONBOARDING_GUIDE.md).
+
 | Control | Effect |
 |---|---|
 | Tile *Dispositivos conectados* / *desconectados* | selects that filter and scrolls to the board |
@@ -70,6 +77,7 @@ See [DEVICE_ADMINISTRATION.md](DEVICE_ADMINISTRATION.md).
 | Detail **VOLVER AL PANEL** | closes the detail; board, search, filter and scroll as left |
 | Detail **VER ASISTENCIA** / **VOLVER A LA ASISTENCIA** | closes the detail, panel, scrolls to the assistance |
 | Detail **VER HISTORIAL COMPLETO** | HISTORIAL filtered by that device; PANEL returns to the detail |
+| **AYUDA** in the header of DISPOSITIVOS (*Cómo agregar una balanza*) | the help on *Agregar una balanza nueva*; **VOLVER AL PANEL** returns to the board as it was |
 
 ## Data available
 

@@ -98,6 +98,11 @@ are **two** filters, because they are two questions:
 
 ## Creating a device
 
+**AYUDA**, next to NUEVO DISPOSITIVO (*Cómo agregar una balanza*), opens the guide of the
+console that goes through the whole of it — creating the device, the code, the tablet,
+accessibility and a test assistance — and comes back to this tab as it was left:
+[DEVICE_ONBOARDING_GUIDE.md](DEVICE_ONBOARDING_GUIDE.md).
+
 Name, manufacturer, model (1–100 characters), Android version and application version
 (1–50). **All optional**, as in the contract; a blank field is not sent. The tablet
 may overwrite the technical ones when it is activated.
