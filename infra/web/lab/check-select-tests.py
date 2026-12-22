@@ -232,9 +232,11 @@ def parser_checks(repo):
 
 def run_tests_checks(repo):
     print("== run-tests.sh, con un flutter falso")
-    fake = os.path.join(repo.path, ".fake-bin")
-    os.makedirs(fake, exist_ok=True)
-    log = os.path.join(repo.path, ".flutter-args")
+    # Fuera del repositorio: reset() hace git clean.
+    outside = tempfile.mkdtemp(prefix="check-select-tests-bin-")
+    fake = os.path.join(outside, "bin")
+    os.makedirs(fake)
+    log = os.path.join(outside, "flutter-args")
     with open(os.path.join(fake, "flutter"), "w", encoding="utf-8", newline="\n") as handle:
         handle.write(f'#!/bin/sh\necho "$*" >>"{log}"\nexit ${{FAKE_FLUTTER_EXIT:-0}}\n')
     os.chmod(os.path.join(fake, "flutter"), 0o755)
@@ -242,7 +244,7 @@ def run_tests_checks(repo):
     def run(env):
         if os.path.exists(log):
             os.unlink(log)
-        summary = os.path.join(repo.path, ".summary")
+        summary = os.path.join(outside, "summary")
         if os.path.exists(summary):
             os.unlink(summary)
         full_env = {"PATH": f"{fake}:{os.environ['PATH']}", "HOME": os.environ.get("HOME", "/tmp"),
@@ -296,6 +298,7 @@ def run_tests_checks(repo):
           calls == ["test --no-pub -j 2 test/a_test.dart all"], str(calls))
     with open(selector, "w", encoding="utf-8") as handle:
         handle.write(original)
+    shutil.rmtree(outside)
 
 
 def main():
