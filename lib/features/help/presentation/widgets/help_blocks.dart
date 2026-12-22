@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../domain/entities/help_guide.dart';
+import 'help_screenshot.dart';
 
 /// Text of the manual. `**bold**` marks the name of a button, a screen or a
 /// field, as in Markdown; nothing else is interpreted.
@@ -48,7 +49,10 @@ class HelpBlockView extends StatelessWidget {
   @override
   Widget build(BuildContext context) => switch (block) {
     HelpParagraph(:final text) => HelpRichText(text),
-    HelpSteps(:final items) => _NumberedList(items: items),
+    HelpSteps(:final items, :final start) => _NumberedList(
+      items: items,
+      start: start,
+    ),
     HelpBullets(:final items) => _BulletList(items: items),
     HelpDefinitions(:final items) => _DefinitionList(items: items),
     HelpCallout(:final kind, :final text) => HelpCalloutBox(
@@ -59,6 +63,7 @@ class HelpBlockView extends StatelessWidget {
       text: isAdministrator ? administrator : technician,
       isAdministrator: isAdministrator,
     ),
+    final HelpImage image => HelpScreenshot(image: image),
   };
 }
 
@@ -86,9 +91,12 @@ class HelpBlockColumn extends StatelessWidget {
 }
 
 class _NumberedList extends StatelessWidget {
-  const _NumberedList({required this.items});
+  const _NumberedList({required this.items, required this.start});
 
   final List<String> items;
+
+  /// The number of the first item.
+  final int start;
 
   @override
   Widget build(BuildContext context) {
@@ -105,7 +113,7 @@ class _NumberedList extends StatelessWidget {
                 SizedBox(
                   width: 28,
                   child: Text(
-                    '${index + 1}.',
+                    '${start + index}.',
                     style: theme.textTheme.bodyMedium?.copyWith(
                       fontWeight: FontWeight.w700,
                       color: theme.colorScheme.primary,

@@ -35,11 +35,38 @@ node tool/help/scenarios.js --admin <json: {"admin": {"email": …, "password": 
 The letters are those of the prompt: A administrator, B technician (and F, what they are
 told), C creating the device, D activating on Android, E re-enrolling and
 troubleshooting, G AYUDA of the lists of devices, H back to the console as it was (with
-an assistance behind), I widths, J keyboard, K SALIR, L no request while reading. They are
-independent; a whole run takes about five minutes, most of it I.
+an assistance behind), I widths, J keyboard, K SALIR, L nothing to the backend and
+nothing but the screenshots of the help (from the site, once each, `200`) while
+reading, M the screenshots (enlarged with the pointer and with Tab + Enter, Escape,
+narrow windows). They are independent; a whole run takes about six minutes, most of
+it I. `page.js` is how they read and use the page.
 
 Headless Chrome follows the colour scheme of the computer: `--theme` sets it.
 
 How the page is read: Flutter's semantics tree, where a heading is a real `<h1>`–`<h6>`
 element and a chip is a `checkbox`. The tree holds a little more than what is seen, so
 `scrollTo` waits until the text is inside the window before a screenshot.
+
+## The screenshots of the guides
+
+`assets/help/*.webp` come from two places, and `make_help_images.py` turns both into
+what the help shows: cropped, an orange frame around what has to be pressed, what
+identifies a real tablet pixelated, WebP.
+
+```bash
+# the console, on a database that does not have them yet (it creates a device):
+node tool/help/capture_web.js --admin <json> --web-root <web root> \
+  --socket-io <socket.io.min.js> --out <web dir> [--from panel]
+
+# the tablet: adb exec-out screencap -p > <tablet dir>/<name>.png, with the names of
+# TABLET in make_help_images.py; never press the accessibility toggle or its dialog
+# through adb: the user does (remote_control_device, docs/webrtc/CONTROL_CHANNEL.md)
+
+python tool/help/make_help_images.py --tablet <tablet dir> --web <web dir> [--check]
+```
+
+`capture_web.js` goes through the real flow with fictitious data and writes each
+screenshot with where its button is (`boxes.json`). The activation code it shows only
+ever existed in the disposable database, and is replaced right after the screenshot.
+How each screenshot was taken, and what to hide in a new one:
+[docs/DEVICE_ONBOARDING_GUIDE.md](../../docs/DEVICE_ONBOARDING_GUIDE.md#screenshots).
