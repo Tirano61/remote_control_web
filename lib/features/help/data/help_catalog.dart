@@ -1,0 +1,801 @@
+import '../domain/entities/help_guide.dart';
+
+/// The manual of the console: static content, compiled into the application.
+///
+/// Reading it makes no request of any kind: not to the backend, and not for an
+/// asset either, because on Flutter Web an asset is a download. Every name in
+/// **bold** is the one the console or the Android application shows, taken
+/// from their code (`remote_control_device` for the tablet), and the rules of
+/// the activation code are the ones of `docs/backend/ENDPOINTS.md`.
+///
+/// `docs/DEVICE_ONBOARDING_GUIDE.md` carries the same text, written from this
+/// file by `tool/help/sync_guide_doc.dart`; a test fails while they differ.
+/// How to change a guide: that document, "Updating the help".
+abstract final class HelpCatalog {
+  /// The guides, in the order of the menu. The first one is the one the help
+  /// opens on.
+  static const List<HelpGuide> guides = [
+    addScale,
+    reEnrollTablet,
+    troubleshooting,
+  ];
+
+  static HelpGuide guide(HelpGuideId id) =>
+      guides.firstWhere((guide) => guide.id == id);
+
+  /// What the reader's account can do, at the top of the help.
+  static const HelpRoleNote permissions = HelpRoleNote(
+    administrator:
+        'Tu cuenta es **administradora**: puedes registrar balanzas, generar '
+        'códigos de activación y re-enrolar tablets desde **ADMINISTRACIÓN**, '
+        'además de atender asistencias.',
+    technician:
+        'Tu cuenta es de **técnico**: puedes consultar estas guías y atender '
+        'asistencias. Crear dispositivos, generar códigos de activación y '
+        're-enrolar tablets requiere una cuenta **administradora**: pide a un '
+        'administrador que haga esos pasos.',
+  );
+
+  // -- Agregar una balanza nueva ----------------------------------------------
+
+  static const HelpGuide addScale = HelpGuide(
+    id: HelpGuideId.addScale,
+    title: 'Agregar una balanza nueva',
+    summary:
+        'Cómo registrar una balanza en la consola, activar su tablet Android y '
+        'comprobar que está lista para recibir asistencia remota.',
+    intro: [
+      HelpParagraph('Antes de empezar, ten a mano:'),
+      HelpBullets([
+        'La tablet Android de la balanza, cargada y con acceso a Internet.',
+        'El APK de producción de **Asistencia remota** de Balanzas Hook, que '
+            'se distribuye internamente.',
+        'Una cuenta **administradora** de esta consola, para los pasos 2 y 3.',
+        'Una persona junto a la tablet para los pasos 4 a 7: escribe el '
+            'código, habilita la accesibilidad y acepta la asistencia de '
+            'prueba.',
+      ]),
+      HelpCallout.note(
+        'Los nombres en negrita son los que aparecen en la consola y en la '
+        'tablet. Los ejemplos de nombres y códigos son ficticios.',
+      ),
+    ],
+    sections: [
+      HelpSection(
+        title: 'Preparar la tablet',
+        blocks: [
+          HelpSteps([
+            'Instala en la tablet el APK de producción de **Asistencia '
+                'remota**. Usa sólo el archivo que Balanzas Hook distribuye '
+                'internamente.',
+            'Comprueba que la tablet tiene Internet: que está conectada a una '
+                'red Wi-Fi o de datos y que, por ejemplo, abre una página web '
+                'en el navegador.',
+            'Verifica que es la aplicación de producción: en la lista de '
+                'aplicaciones se llama **Asistencia remota**. La de desarrollo '
+                'se llama **DEV Asistencia remota**. Las dos tienen el mismo '
+                'ícono: fíjate en el nombre.',
+            'Abre **Asistencia remota**. Si nunca fue activada, muestra la '
+                'pantalla **Activar dispositivo**: déjala así para el paso 4, '
+                '«Activar la tablet».',
+          ]),
+          HelpCallout.note(
+            'La activación de la aplicación de desarrollo no sirve para '
+            'producción: cada aplicación se activa por separado, contra su '
+            'propio servidor.',
+          ),
+          HelpCallout.warning(
+            'Si la tablet ya tenía **Asistencia remota** de producción, '
+            'actualízala instalando el APK nuevo encima. No la desinstales '
+            'antes: desinstalarla borra su activación y habría que re-enrolarla.',
+          ),
+        ],
+      ),
+      HelpSection(
+        title: 'Crear el dispositivo en la web',
+        requiresAdministrator: true,
+        blocks: [
+          HelpSteps([
+            'Ingresa a la consola con una cuenta administradora.',
+            'Abre **ADMINISTRACIÓN** en la barra superior. En pantallas '
+                'angostas es el ícono del escudo.',
+            'Entra en la pestaña **Dispositivos**.',
+            'Pulsa **NUEVO DISPOSITIVO** (en pantallas angostas, **NUEVO**). '
+                'Se abre el formulario **Nuevo dispositivo**.',
+            'Completa los campos y pulsa **CREAR DISPOSITIVO**.',
+            'Aparece **Dispositivo creado**, con el **Identificador del '
+                'dispositivo** que asignó el servidor. Sigue con el paso 3 '
+                'desde ahí mismo, o pulsa **CERRAR** si la tablet todavía no '
+                'está lista.',
+          ]),
+          HelpParagraph('Los campos del formulario:'),
+          HelpDefinitions([
+            HelpDefinition(
+              'Nombre',
+              'Cómo se va a ver la balanza en el panel, en el historial y en '
+                  'la pantalla de la tablet. Hasta 100 caracteres. El servidor '
+                  'no lo exige, pero sin nombre la balanza sólo se reconoce '
+                  'por su identificador.',
+            ),
+            HelpDefinition(
+              'Fabricante',
+              'El de la tablet. Opcional, hasta 100 caracteres.',
+            ),
+            HelpDefinition(
+              'Modelo',
+              'El de la tablet. Opcional, hasta 100 caracteres.',
+            ),
+            HelpDefinition(
+              'Versión de Android',
+              'Opcional, hasta 50 caracteres.',
+            ),
+            HelpDefinition(
+              'Versión de la aplicación',
+              'Opcional, hasta 50 caracteres.',
+            ),
+          ]),
+          HelpParagraph(
+            'Los datos técnicos (fabricante, modelo y versiones) pueden quedar '
+            'vacíos: la tablet los informa al activarse y puede reemplazar lo '
+            'que escribas. El identificador no se escribe: lo genera el '
+            'servidor.',
+          ),
+          HelpParagraph(
+            'Para el nombre, usa uno que diga de quién es la balanza y cuál '
+            'es, siempre en el mismo orden: cliente, lugar y balanza. Por '
+            'ejemplo:',
+          ),
+          HelpBullets([
+            'Cliente Demo - Planta Norte - Balanza 1',
+            'Acopio Ejemplo - Báscula de camiones',
+            'Molino Prueba - Sucursal Centro - Tolva 2',
+          ]),
+          HelpCallout.warning(
+            'Revisa el nombre antes de crear. La consola no permite eliminar '
+            'un dispositivo: se puede corregir con **EDITAR DATOS** o '
+            'deshabilitar, pero no borrar.',
+          ),
+          HelpCallout.note(
+            'Si aparece un aviso de que no se sabe si el dispositivo llegó a '
+            'crearse (por ejemplo, por un corte de red), revisa el listado '
+            'antes de volver a intentarlo, o podrías crearlo dos veces.',
+          ),
+        ],
+      ),
+      HelpSection(
+        title: 'Generar la activación',
+        requiresAdministrator: true,
+        blocks: [
+          HelpCallout.note(
+            'Genera el código cuando la tablet ya esté preparada (paso 1) y '
+            'haya alguien junto a ella: vence a los 30 minutos.',
+          ),
+          HelpSteps([
+            'Si acabas de crear el dispositivo, pulsa **GENERAR CÓDIGO DE '
+                'ACTIVACIÓN** en **Dispositivo creado**. Si no, busca la '
+                'balanza en **ADMINISTRACIÓN** > **Dispositivos**, abre su menú '
+                '**ACCIONES** y elige **GENERAR CÓDIGO DE ACTIVACIÓN**. También '
+                'está en su ficha (**VER FICHA**), en el bloque '
+                '**ADMINISTRACIÓN**.',
+            'La ventana explica qué hace el código. Pulsa **GENERAR CÓDIGO**.',
+            'La ventana **Activar dispositivo** muestra dos valores: el '
+                '**Identificador del dispositivo**, tres grupos de tres dígitos '
+                '(por ejemplo, 000-000-000), y el **Código de activación**, de '
+                '6 dígitos, separado en dos grupos de tres para dictarlo.',
+            'El identificador es el que se ingresa en la tablet junto con el '
+                'código. Díctale los dos valores a quien está con la tablet, o '
+                'cópialos con **COPIAR** si los vas a escribir tú.',
+            'Deja la ventana abierta: abajo indica si el dispositivo está '
+                '**Online** u **Offline**, y pasa a **Online** cuando la tablet '
+                'se activa y se conecta.',
+          ]),
+          HelpParagraph('Lo que hay que saber del código:'),
+          HelpBullets([
+            'Dura **30 minutos** desde que se genera: la ventana muestra cuándo '
+                'vence y cuánto falta.',
+            'Sirve **una sola vez**.',
+            'Se muestra una sola vez: si cierras la ventana, no se puede volver '
+                'a ver. Genera otro.',
+            'Generar otro código invalida el anterior, aunque no haya vencido.',
+            'Deshabilitar el dispositivo invalida sus códigos pendientes, '
+                'también si después se vuelve a habilitar.',
+            'Después de 5 intentos fallidos con un código, el servidor lo '
+                'invalida.',
+            'Sólo se puede generar para un dispositivo habilitado.',
+          ]),
+          HelpCallout.warning(
+            'Mientras el código está vigente, cualquier tablet que lo use se '
+            'activa como esta balanza. No lo publiques en grupos ni en capturas '
+            'de pantalla, y no lo guardes. El identificador, en cambio, no es '
+            'una contraseña: sólo dice qué balanza es.',
+          ),
+        ],
+      ),
+      HelpSection(
+        title: 'Activar la tablet',
+        blocks: [
+          HelpSteps([
+            'Abre **Asistencia remota** en la tablet. Muestra la pantalla '
+                '**Activar dispositivo**.',
+            'En **Identificador del dispositivo**, escribe el identificador del '
+                'paso 3, con sus guiones.',
+            'En **Código de activación**, escribe los 6 dígitos, sin espacios.',
+            'Pulsa **Activar**.',
+            'La tablet pasa a su pantalla principal. Comprueba que en '
+                '**NOMBRE** aparece el nombre que pusiste en la web, en '
+                '**DISPOSITIVO** el identificador, y que **CONEXIÓN** dice '
+                '**Conectado**.',
+          ]),
+          HelpParagraph('Lo que puede mostrar la tablet:'),
+          HelpDefinitions([
+            HelpDefinition(
+              'Conectando... o Reconectando...',
+              'Espera unos segundos: la aplicación se conecta sola.',
+            ),
+            HelpDefinition(
+              'Sin conexión',
+              'La tablet no llega al servidor. Revisa su Internet (guía '
+                  '**Solución de problemas**).',
+            ),
+            HelpDefinition(
+              'El identificador o el código no son válidos, o el código ya '
+                  'expiró.',
+              'El servidor rechazó el código. Revisa lo escrito o genera un '
+                  'código nuevo (paso 3).',
+            ),
+            HelpDefinition(
+              'No se pudo contactar al servidor.',
+              'La tablet no tiene Internet o el servidor no responde. Revisa '
+                  'la conexión y vuelve a intentarlo; si el código venció, '
+                  'genera otro.',
+            ),
+          ]),
+          HelpCallout.note(
+            'Si la tablet ya estaba activada y muestra su pantalla principal, '
+            'no pide código. Para cambiar su activación, consulta la guía '
+            '**Re-enrolar una tablet**.',
+          ),
+        ],
+      ),
+      HelpSection(
+        title: 'Habilitar accesibilidad',
+        blocks: [
+          HelpParagraph(
+            'El servicio de accesibilidad **Control remoto de asistencia** es '
+            'el que ejecuta en la tablet lo que hace el técnico: toques, '
+            'gestos, **Atrás**, **Inicio**, **Recientes** y el texto que '
+            'escribe. Sin él, el técnico puede ver la pantalla compartida, pero '
+            'no controlarla.',
+          ),
+          HelpParagraph(
+            'Sólo actúa durante una asistencia que el usuario aceptó en la '
+            'tablet; fuera de una asistencia no ejecuta nada. Tenerlo '
+            'habilitado no autoriza a nadie: cada asistencia hay que aceptarla.',
+          ),
+          HelpSteps([
+            'En la tablet, abre los **Ajustes** de Android y entra en '
+                '**Accesibilidad**.',
+            'Busca **Control remoto de asistencia**. Según el fabricante y la '
+                'versión de Android, está directamente en la lista o dentro de '
+                'un apartado de aplicaciones o servicios instalados.',
+            'Ábrelo y actívalo. Android muestra una advertencia de que el '
+                'servicio podrá ver y controlar la pantalla: es el aviso de '
+                'Android para cualquier servicio de accesibilidad. Léela con el '
+                'usuario y confirma.',
+            'Vuelve a **Asistencia remota**.',
+          ]),
+          HelpCallout.warning(
+            'Lo habilita el usuario de la tablet, a mano. Ni la aplicación ni la '
+            'consola pueden hacerlo por él.',
+          ),
+          HelpCallout.note(
+            'Durante una asistencia, si el servicio está apagado, la tablet '
+            'muestra **Control remoto: requiere habilitar accesibilidad** y el '
+            'botón **HABILITAR CONTROL REMOTO**, que abre los ajustes de '
+            'accesibilidad de Android. Con el servicio habilitado y la '
+            'asistencia activa dice **Control remoto: habilitado**.',
+          ),
+          HelpParagraph('Cómo distinguir producción de desarrollo:'),
+          HelpDefinitions([
+            HelpDefinition(
+              'Producción',
+              'La aplicación **Asistencia remota** y el servicio **Control '
+                  'remoto de asistencia**.',
+            ),
+            HelpDefinition(
+              'Desarrollo',
+              'La aplicación **DEV Asistencia remota** y el servicio **DEV '
+                  'Control remoto de asistencia**. No es para balanzas de '
+                  'clientes.',
+            ),
+          ]),
+          HelpParagraph(
+            'Si las dos aplicaciones están en la misma tablet, habilita el '
+            'servicio de la que se usa: habilitar el otro deja sin control '
+            'remoto a la de producción.',
+          ),
+          HelpCallout.note(
+            'En Android 13 o posterior, si el APK se instaló abriéndolo desde '
+            'la propia tablet, el servicio puede aparecer desactivado como '
+            'configuración restringida. Abre la información de la aplicación '
+            '**Asistencia remota** en los **Ajustes** de Android, elige en su '
+            'menú la opción que permite la configuración restringida y vuelve '
+            'a intentarlo. El texto exacto depende del fabricante.',
+          ),
+          HelpCallout.note(
+            'Android puede apagar el servicio cuando se actualiza la '
+            'aplicación. Revísalo después de cada actualización.',
+          ),
+        ],
+      ),
+      HelpSection(
+        title: 'Comprobar desde la web',
+        blocks: [
+          HelpSteps([
+            'Abre **PANEL**. En **DISPOSITIVOS**, busca la balanza por su nombre '
+                'o su identificador.',
+            'Verifica que aparece **Online**. Si dice **Offline**, revisa '
+                '**CONEXIÓN** en la tablet (guía **Solución de problemas**).',
+            'Abre su ficha, con la fila o con **VER FICHA**. En **DATOS DEL '
+                'DISPOSITIVO**, revisa el nombre, el **ID público** y el '
+                'fabricante y modelo que informó la tablet.',
+            'En **DIAGNÓSTICO ANDROID**, revisa la **Versión instalada** de la '
+                'aplicación, la **Batería** y el **Estado de carga**. Si dice '
+                'que el servidor no tiene ningún diagnóstico, puede ser una '
+                'versión de la aplicación que no lo envía: no impide la '
+                'asistencia.',
+            'Haz una asistencia de prueba, como se explica a continuación.',
+          ]),
+          HelpParagraph(
+            'Asistencia de prueba, siempre con el consentimiento de quien está '
+            'en la tablet:',
+          ),
+          HelpSteps([
+            'En la tablet, el usuario pulsa **SOLICITAR ASISTENCIA**.',
+            'En la consola, la solicitud aparece en **SOLICITUDES DE '
+                'ASISTENCIA** y la fila de la balanza dice **SOLICITA '
+                'ASISTENCIA**. Pulsa **TOMAR SOLICITUD**.',
+            'La tablet muestra **Asistencia técnica**, la lista de lo que el '
+                'técnico podrá hacer y la pregunta **¿Desea permitir la '
+                'asistencia?**. El usuario pulsa **PERMITIR**.',
+            'En la consola, la fila dice **AUTORIZADA**. Pulsa **INICIAR '
+                'ASISTENCIA**.',
+            'Android pregunta en la tablet si se permite compartir la pantalla, '
+                'y el usuario lo acepta. Mientras se comparte, Android muestra '
+                'una notificación de **Asistencia remota**: **Compartiendo '
+                'pantalla**.',
+            'En la consola, la sección **ASISTENCIA REMOTA** muestra la '
+                'pantalla de la tablet. Prueba un toque y el botón **Atrás**.',
+          ]),
+          HelpCallout.warning(
+            'Sin **PERMITIR** en la tablet, y sin aceptar el aviso de Android '
+            'para compartir la pantalla, no hay imagen ni control. Ese '
+            'consentimiento no se puede saltear desde la consola.',
+          ),
+          HelpCallout.note(
+            'Sólo se puede tomar la solicitud de una balanza **Online**, y cada '
+            'técnico puede tener una sola asistencia abierta a la vez.',
+          ),
+        ],
+      ),
+      HelpSection(
+        title: 'Finalizar la prueba',
+        blocks: [
+          HelpSteps([
+            'En la consola, pulsa **FINALIZAR ASISTENCIA**. El usuario también '
+                'puede finalizarla en la tablet, con su botón **FINALIZAR '
+                'ASISTENCIA**.',
+            'En la consola, la sección **ASISTENCIA REMOTA** deja de mostrar la '
+                'pantalla de la tablet.',
+            'En la tablet aparece **Asistencia finalizada**: «El técnico ya no '
+                'puede controlar esta tablet ni ver su pantalla.» La '
+                'notificación **Compartiendo pantalla** desaparece: así indica '
+                'Android que la captura terminó.',
+            'Si corresponde, abre **HISTORIAL**: la asistencia figura '
+                '**Finalizada**, con la balanza, el técnico y quién la '
+                'finalizó.',
+            'Deja la tablet en su pantalla principal, con **CONEXIÓN**: '
+                '**Conectado**.',
+          ]),
+          HelpCallout.note(
+            'Si la notificación **Compartiendo pantalla** sigue en la tablet '
+            'después de finalizar, anota la hora y la balanza y reporta el caso.',
+          ),
+        ],
+      ),
+    ],
+  );
+
+  // -- Re-enrolar una tablet -------------------------------------------------
+
+  static const HelpGuide reEnrollTablet = HelpGuide(
+    id: HelpGuideId.reEnrollTablet,
+    title: 'Re-enrolar una tablet',
+    summary:
+        'Cuándo y cómo volver a activar una balanza que ya existe en la '
+        'consola: después de reinstalar la aplicación, de borrar sus datos o de '
+        'reemplazar la tablet.',
+    numbered: false,
+    intro: [
+      HelpParagraph(
+        'Re-enrolar es generar un código nuevo para un dispositivo que ya '
+        'existe y activar con él una tablet. El dispositivo conserva su nombre, '
+        'su identificador y su historial; la tablet recibe una credencial nueva '
+        'y la anterior deja de valer.',
+      ),
+    ],
+    sections: [
+      HelpSection(
+        title: 'Cuándo usarlo',
+        blocks: [
+          HelpBullets([
+            'Se reinstaló **Asistencia remota** o se borraron sus datos: la '
+                'tablet vuelve a mostrar **Activar dispositivo**.',
+            'Se reemplazó la tablet de una balanza por otra y se quiere '
+                'conservar el mismo dispositivo, con su nombre y su historial.',
+            'La tablet muestra **Autenticación rechazada**, el dispositivo está '
+                'habilitado en la consola y **Reintentar** no lo resuelve.',
+          ]),
+          HelpParagraph('No hace falta re-enrolar:'),
+          HelpBullets([
+            'Si la balanza sólo aparece **Offline**: es un problema de conexión '
+                '(guía **Solución de problemas**).',
+            'Si el dispositivo está deshabilitado: un administrador lo habilita '
+                'con **HABILITAR** y, en la tablet, el usuario pulsa '
+                '**Reintentar**. La credencial que tenía vuelve a valer.',
+            'Para una balanza nueva: usa la guía **Agregar una balanza nueva**.',
+          ]),
+        ],
+      ),
+      HelpSection(
+        title: 'Qué hace el servidor',
+        blocks: [
+          HelpDefinitions([
+            HelpDefinition(
+              'Al generar el código',
+              'Los códigos pendientes de ese dispositivo dejan de servir. La '
+                  'tablet actual sigue conectada y su asistencia, si hay una, '
+                  'continúa.',
+            ),
+            HelpDefinition(
+              'Cuando una tablet usa el código',
+              'En una sola operación, el servidor revoca la credencial '
+                  'anterior, corta las conexiones de la tablet que la usaba, '
+                  'finaliza la asistencia abierta con ese dispositivo (figura '
+                  'finalizada por el **Sistema**, y su solicitud queda '
+                  'completada) y entrega la credencial nueva.',
+            ),
+            HelpDefinition(
+              'Después',
+              'La tablet anterior ya no puede conectarse: el servidor rechaza su '
+                  'credencial y muestra **Autenticación rechazada**. Las '
+                  'credenciales de otras balanzas no cambian.',
+            ),
+          ]),
+        ],
+      ),
+      HelpSection(
+        title: 'Antes de empezar',
+        blocks: [
+          HelpCallout.warning(
+            'Cuando la tablet use el código nuevo se corta, sin preguntar, '
+            'cualquier asistencia abierta con esa balanza, tuya o de otro '
+            'técnico. Si alguien puede estar atendiéndola, coordina antes. '
+            'Generar el código, en cambio, no interrumpe nada.',
+          ),
+          HelpParagraph(
+            'Si tienes una asistencia abierta con esa balanza, la ventana del '
+            'código te lo avisa: «Tienes una asistencia en curso con este '
+            'dispositivo: terminará cuando una tablet use el código.» Las '
+            'asistencias de otros técnicos no se ven en tu consola.',
+          ),
+        ],
+      ),
+      HelpSection(
+        title: 'Generar el código nuevo',
+        requiresAdministrator: true,
+        blocks: [
+          HelpSteps([
+            'Abre **ADMINISTRACIÓN** > **Dispositivos** y busca la balanza.',
+            'En su menú **ACCIONES**, elige **RE-ENROLAR**. Si el dispositivo '
+                'nunca se vio conectado, la acción se llama **GENERAR CÓDIGO DE '
+                'ACTIVACIÓN**: es la misma operación.',
+            'Lee los avisos de la ventana **Re-enrolar dispositivo** y pulsa '
+                '**GENERAR CÓDIGO**.',
+            'Pasa a quien está con la tablet el **Identificador del '
+                'dispositivo**, que es el mismo de siempre (re-enrolar no lo '
+                'cambia), y el **Código de activación** nuevo.',
+          ]),
+          HelpCallout.note(
+            'Valen las mismas reglas que en la primera activación: dura 30 '
+            'minutos, sirve una sola vez y se muestra una sola vez.',
+          ),
+        ],
+      ),
+      HelpSection(
+        title: 'Activar la tablet con el código nuevo',
+        blocks: [
+          HelpParagraph(
+            'Primero hay que llegar al formulario **Activar dispositivo**. '
+            'Depende de cómo esté la tablet:',
+          ),
+          HelpDefinitions([
+            HelpDefinition(
+              'Reinstalada, con los datos borrados, o una tablet nueva',
+              'La aplicación muestra **Activar dispositivo** al abrirla.',
+            ),
+            HelpDefinition(
+              'Muestra Autenticación rechazada',
+              'Pulsa **Activar de nuevo**. La activación guardada se conserva '
+                  'hasta que la nueva se complete, y **Cancelar** vuelve '
+                  'atrás.',
+            ),
+            HelpDefinition(
+              'Activada y funcionando',
+              'La aplicación no pide código. Para re-enrolarla habría que '
+                  'reinstalarla o borrar sus datos; si funciona, normalmente '
+                  'no hace falta.',
+            ),
+          ]),
+          HelpSteps([
+            'En **Identificador del dispositivo**, escribe el identificador.',
+            'En **Código de activación**, escribe el código nuevo, sin '
+                'espacios.',
+            'Pulsa **Activar**.',
+            'Comprueba que la tablet muestra el nombre de la balanza y '
+                '**CONEXIÓN**: **Conectado**, y que en la consola aparece '
+                '**Online**.',
+            'Si la aplicación se reinstaló o es una tablet nueva, revisa que '
+                '**Control remoto de asistencia** esté habilitado (paso 5 de '
+                '**Agregar una balanza nueva**).',
+            'Si reemplazaste la tablet, la anterior queda en **Autenticación '
+                'rechazada**: ya no puede recibir asistencias como esa balanza.',
+          ]),
+        ],
+      ),
+    ],
+  );
+
+  // -- Solución de problemas -------------------------------------------------
+
+  static const HelpGuide troubleshooting = HelpGuide(
+    id: HelpGuideId.troubleshooting,
+    title: 'Solución de problemas',
+    summary:
+        'Respuestas breves a los problemas más comunes, separadas por tipo: '
+        'conexión, enrolamiento, accesibilidad, consentimiento de captura y '
+        'permisos de la consola.',
+    numbered: false,
+    intro: [
+      HelpCallout.note(
+        'La consola sólo sabe lo que le informa el servidor: si una tablet '
+        'está conectada, sus datos y su último diagnóstico. No ve la red de la '
+        'tablet ni sus ajustes de Android; por eso, muchas veces, la respuesta '
+        'está en lo que muestra la tablet.',
+      ),
+    ],
+    sections: [
+      HelpSection(
+        title: 'La tablet no tiene Internet',
+        category: HelpCategory.connection,
+        blocks: [
+          HelpBullets([
+            'En la tablet, **CONEXIÓN** dice **Sin conexión**, o '
+                '**Conectando...** durante mucho tiempo. Al activar puede '
+                'aparecer «No se pudo contactar al servidor. Verificá la '
+                'conexión e intentá de nuevo.»',
+            'Revisa que la tablet esté conectada a una red Wi-Fi o de datos y '
+                'que abra una página web en el navegador.',
+            'Cuando vuelve Internet, la aplicación se reconecta sola. No hace '
+                'falta re-enrolar.',
+          ]),
+        ],
+      ),
+      HelpSection(
+        title: 'El dispositivo aparece Offline',
+        category: HelpCategory.connection,
+        blocks: [
+          HelpParagraph(
+            '**Offline** quiere decir que ahora la tablet no tiene una conexión '
+            'abierta con el servidor. La consola no sabe por qué: mira qué '
+            'muestra la tablet.',
+          ),
+          HelpDefinitions([
+            HelpDefinition(
+              'Conectado',
+              'Espera unos segundos y pulsa **ACTUALIZAR** en la consola.',
+            ),
+            HelpDefinition(
+              'Conectando... o Reconectando...',
+              'Hay un problema de red o del servidor; la aplicación reintenta '
+                  'sola.',
+            ),
+            HelpDefinition(
+              'Sin conexión',
+              'La tablet no tiene Internet (respuesta anterior).',
+            ),
+            HelpDefinition(
+              'Autenticación rechazada',
+              'El servidor rechazó su credencial: el dispositivo está '
+                  'deshabilitado, o la balanza se activó en otra tablet. Revisa '
+                  'en **ADMINISTRACIÓN** si dice **DESHABILITADO**; si no, '
+                  're-enrola la tablet.',
+            ),
+            HelpDefinition(
+              'Activar dispositivo',
+              'La tablet no está activada (respuestas de enrolamiento).',
+            ),
+          ]),
+          HelpParagraph(
+            'Si la tablet está apagada o nadie puede verla, pide que la '
+            'enciendan y abran **Asistencia remota**.',
+          ),
+        ],
+      ),
+      HelpSection(
+        title: 'El código de activación venció',
+        category: HelpCategory.enrollment,
+        blocks: [
+          HelpBullets([
+            'El código dura 30 minutos. En la consola, la ventana del código lo '
+                'indica: «El código venció y ya no sirve. Genera otro para '
+                'activar la tablet.»',
+            'En la tablet aparece «El identificador o el código no son válidos, '
+                'o el código ya expiró.»',
+            'Un administrador genera otro con **GENERAR OTRO CÓDIGO**, o desde '
+                '**ACCIONES** en **ADMINISTRACIÓN** > **Dispositivos**. Mejor '
+                'con la tablet ya preparada.',
+          ]),
+        ],
+      ),
+      HelpSection(
+        title: 'El código ya se usó o no es válido',
+        category: HelpCategory.enrollment,
+        blocks: [
+          HelpParagraph(
+            'Para no dar pistas a quien intente adivinar, el servidor responde '
+            'lo mismo a un código equivocado, vencido, ya usado o invalidado, '
+            'y la tablet sólo dice «El identificador o el código no son '
+            'válidos, o el código ya expiró.» Revisa:',
+          ),
+          HelpBullets([
+            'Que el identificador sea el de esa balanza, con sus guiones, y que '
+                'el código tenga 6 dígitos, sin espacios.',
+            'Que sea el último código generado: generar otro invalida el '
+                'anterior, también si lo generó otro administrador.',
+            'Que el dispositivo esté habilitado.',
+            'Que no se haya intentado 5 veces con ese código: después se '
+                'invalida.',
+          ]),
+          HelpParagraph('Si hay dudas, genera un código nuevo.'),
+        ],
+      ),
+      HelpSection(
+        title: 'La aplicación sigue mostrando Activar dispositivo',
+        category: HelpCategory.enrollment,
+        blocks: [
+          HelpBullets([
+            'La activación no se completó. Lee el mensaje que aparece en el '
+                'formulario después de pulsar **Activar** y busca aquí su '
+                'respuesta.',
+            '«No se pudo guardar la activación en este dispositivo. Intentá de '
+                'nuevo.»: vuelve a pulsar **Activar**; si el código ya no '
+                'sirve, genera otro.',
+            'Si la tablet ya funcionaba y vuelve a pedir la activación, '
+                'seguramente se reinstaló la aplicación o se borraron sus '
+                'datos: re-enrólala (guía **Re-enrolar una tablet**).',
+            'Comprueba que abres **Asistencia remota** y no **DEV Asistencia '
+                'remota**: cada una tiene su propia activación.',
+          ]),
+        ],
+      ),
+      HelpSection(
+        title: 'La tablet se conecta, pero no permite control remoto',
+        category: HelpCategory.accessibility,
+        blocks: [
+          HelpParagraph(
+            'Durante la asistencia, la tablet muestra una línea **Control '
+            'remoto:** que dice qué pasa:',
+          ),
+          HelpDefinitions([
+            HelpDefinition(
+              'Control remoto: requiere habilitar accesibilidad',
+              'El servicio está apagado. El usuario pulsa **HABILITAR CONTROL '
+                  'REMOTO** y lo habilita (paso 5 de **Agregar una balanza '
+                  'nueva**).',
+            ),
+            HelpDefinition(
+              'Control remoto: disponible cuando la asistencia esté activa',
+              'La asistencia todavía se está conectando: espera.',
+            ),
+            HelpDefinition(
+              'Control remoto: suspendido hasta confirmar con el servidor',
+              'La tablet perdió la conexión con el servidor; se reanuda cuando '
+                  'vuelve.',
+            ),
+            HelpDefinition(
+              'Control remoto: deshabilitado en esta asistencia',
+              'Android detuvo la captura de pantalla y el control se retiró con '
+                  'ella. Finaliza la asistencia y empieza otra.',
+            ),
+          ]),
+          HelpParagraph(
+            'En la consola, el aviso «El dispositivo no tiene habilitado el '
+            'control remoto.» quiere decir lo mismo que la primera línea. '
+            'Revisa también que el servicio habilitado sea **Control remoto de '
+            'asistencia** y no el de **DEV**, y que no se haya apagado con una '
+            'actualización.',
+          ),
+        ],
+      ),
+      HelpSection(
+        title: 'No aparece el video',
+        category: HelpCategory.captureConsent,
+        blocks: [
+          HelpParagraph(
+            'La consola muestra **Esperando pantalla del dispositivo...** hasta '
+            'recibir la imagen. La línea **Pantalla:** de la tablet indica la '
+            'causa:',
+          ),
+          HelpDefinitions([
+            HelpDefinition(
+              'Pantalla: esperando autorización',
+              'Android pregunta si se permite compartir la pantalla: el usuario '
+                  'tiene que aceptarlo.',
+            ),
+            HelpDefinition(
+              'Pantalla: permiso rechazado',
+              'El usuario no aceptó compartir la pantalla. Finaliza la '
+                  'asistencia y empieza otra: Android vuelve a preguntar.',
+            ),
+            HelpDefinition(
+              'Pantalla: Android detuvo la captura',
+              'La captura se detuvo desde Android. Finaliza la asistencia y '
+                  'empieza otra.',
+            ),
+            HelpDefinition(
+              'Pantalla: error al compartir',
+              'Finaliza la asistencia y empieza otra. Si se repite, reporta el '
+                  'caso.',
+            ),
+            HelpDefinition(
+              'Pantalla: compartiendo',
+              'La tablet envía la imagen. Si la consola sigue esperando, el '
+                  'problema está en la conexión entre las dos.',
+            ),
+          ]),
+          HelpParagraph(
+            'Una asistencia nueva empieza otra vez por **SOLICITAR ASISTENCIA** '
+            'y **PERMITIR** en la tablet.',
+          ),
+          HelpParagraph(
+            'En la consola, **Conexión WebRTC**, dentro de la asistencia, '
+            'muestra el estado de la conexión y si llega video. Avisos como '
+            '**Conexión interrumpida** o **Transmisión no disponible** indican '
+            'un problema de red, no de permisos. La consola no puede confirmar '
+            'la causa exacta.',
+          ),
+        ],
+      ),
+      HelpSection(
+        title: 'El técnico no encuentra ADMINISTRACIÓN',
+        category: HelpCategory.permissions,
+        blocks: [
+          HelpBullets([
+            '**ADMINISTRACIÓN** sólo aparece para cuentas administradoras. Con '
+                'una cuenta de técnico no se ve, y el servidor rechaza esas '
+                'operaciones aunque se intenten por otro medio.',
+            'Para registrar una balanza o generar un código, pide a un '
+                'administrador que lo haga. Desde la consola no se pueden '
+                'cambiar los roles de una cuenta existente.',
+            'Si te confirman que tu cuenta ya es administradora, cierra sesión '
+                'con **SALIR** y vuelve a ingresar.',
+            'En ventanas angostas la barra superior muestra sólo íconos: '
+                '**ADMINISTRACIÓN** es el escudo, y su nombre aparece al dejar '
+                'el puntero encima.',
+          ]),
+        ],
+      ),
+    ],
+  );
+}
