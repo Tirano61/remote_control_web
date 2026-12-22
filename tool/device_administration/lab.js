@@ -52,7 +52,7 @@ async function must(method, route, options) {
   return data;
 }
 
-const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json', '.wasm': 'application/wasm', '.png': 'image/png', '.otf': 'font/otf', '.ttf': 'font/ttf' };
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json', '.wasm': 'application/wasm', '.png': 'image/png', '.webp': 'image/webp', '.otf': 'font/otf', '.ttf': 'font/ttf' };
 const web = http.createServer((request, response) => {
   const wanted = path.join(path.resolve(args['web-root']), decodeURIComponent(new URL(request.url, 'http://x').pathname));
   const file = fs.existsSync(wanted) && fs.statSync(wanted).isFile() ? wanted : path.join(args['web-root'], 'index.html');

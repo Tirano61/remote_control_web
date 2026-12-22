@@ -101,9 +101,9 @@ void _blocks(StringBuffer out, List<HelpBlock> blocks) {
     switch (block) {
       case HelpParagraph(:final text):
         out.writeln(text);
-      case HelpSteps(:final items):
+      case HelpSteps(:final items, :final start):
         for (var index = 0; index < items.length; index++) {
-          out.writeln('${index + 1}. ${items[index]}');
+          out.writeln('${start + index}. ${items[index]}');
         }
       case HelpBullets(:final items):
         for (final item in items) {
@@ -117,6 +117,12 @@ void _blocks(StringBuffer out, List<HelpBlock> blocks) {
         out.writeln('> **${kind.label}:** $text');
       case HelpRoleNote():
         _roleNote(out, block, trailingBlankLine: false);
+      // The document is in docs/, the picture in assets/help/.
+      case HelpImage(:final asset, :final description, :final caption):
+        out
+          ..writeln('![$description](../$asset)')
+          ..writeln()
+          ..writeln('*$caption*');
     }
     out.writeln();
   }

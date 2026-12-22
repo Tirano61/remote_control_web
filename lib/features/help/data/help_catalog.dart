@@ -2,11 +2,13 @@ import '../domain/entities/help_guide.dart';
 
 /// The manual of the console: static content, compiled into the application.
 ///
-/// Reading it makes no request of any kind: not to the backend, and not for an
-/// asset either, because on Flutter Web an asset is a download. Every name in
-/// **bold** is the one the console or the Android application shows, taken
-/// from their code (`remote_control_device` for the tablet), and the rules of
-/// the activation code are the ones of `docs/backend/ENDPOINTS.md`.
+/// The text makes no request: it is part of the application. The screenshots
+/// are files of the application too (`assets/help/`), downloaded from the site of
+/// the console when a guide is shown, never from the backend. Every name in
+/// **bold** is the one the console or the Android application shows, taken from
+/// their code (`remote_control_device` for the tablet) or, for Android's own
+/// screens, from a T10A with Android 16; the rules of the activation code are the
+/// ones of `docs/backend/ENDPOINTS.md`.
 ///
 /// `docs/DEVICE_ONBOARDING_GUIDE.md` carries the same text, written from this
 /// file by `tool/help/sync_guide_doc.dart`; a test fails while they differ.
@@ -57,7 +59,10 @@ abstract final class HelpCatalog {
       ]),
       HelpCallout.note(
         'Los nombres en negrita son los que aparecen en la consola y en la '
-        'tablet. Los ejemplos de nombres y códigos son ficticios.',
+        'tablet. Los ejemplos de nombres y códigos son ficticios. Las capturas '
+        'de la consola son de un entorno de prueba; las de la tablet, de una '
+        'T10A con Android 16: en otras tablets los menús de Android pueden '
+        'verse distintos. Toca una captura para verla más grande.',
       ),
     ],
     sections: [
@@ -72,13 +77,29 @@ abstract final class HelpCatalog {
                 'red Wi-Fi o de datos y que, por ejemplo, abre una página web '
                 'en el navegador.',
             'Verifica que es la aplicación de producción: en la lista de '
-                'aplicaciones se llama **Asistencia remota**. La de desarrollo '
-                'se llama **DEV Asistencia remota**. Las dos tienen el mismo '
-                'ícono: fíjate en el nombre.',
+                'aplicaciones se llama **Asistencia remota** y tiene el ícono '
+                'de Balanzas Hook. La de desarrollo se llama **DEV Asistencia '
+                'remota**; una versión de desarrollo anterior aparece como '
+                '**remote_control_device**, con el ícono de Flutter.',
+          ]),
+          HelpImage(
+            asset: 'assets/help/tablet-buscar-app.webp',
+            kind: HelpImageKind.tablet,
+            width: 600,
+            height: 170,
+            caption:
+                'En la tablet: el buscador de aplicaciones con **Asistencia '
+                'remota**, la de producción.',
+            description:
+                'Buscador de aplicaciones de Android con la palabra Asistencia '
+                'y un resultado: Asistencia remota, con el ícono de Balanzas '
+                'Hook.',
+          ),
+          HelpSteps([
             'Abre **Asistencia remota**. Si nunca fue activada, muestra la '
                 'pantalla **Activar dispositivo**: déjala así para el paso 4, '
                 '«Activar la tablet».',
-          ]),
+          ], start: 4),
           HelpCallout.note(
             'La activación de la aplicación de desarrollo no sirve para '
             'producción: cada aplicación se activa por separado, contra su '
@@ -102,12 +123,22 @@ abstract final class HelpCatalog {
             'Entra en la pestaña **Dispositivos**.',
             'Pulsa **NUEVO DISPOSITIVO** (en pantallas angostas, **NUEVO**). '
                 'Se abre el formulario **Nuevo dispositivo**.',
-            'Completa los campos y pulsa **CREAR DISPOSITIVO**.',
-            'Aparece **Dispositivo creado**, con el **Identificador del '
-                'dispositivo** que asignó el servidor. Sigue con el paso 3 '
-                'desde ahí mismo, o pulsa **CERRAR** si la tablet todavía no '
-                'está lista.',
           ]),
+          HelpImage(
+            asset: 'assets/help/web-01-administracion.webp',
+            kind: HelpImageKind.webPage,
+            width: 1100,
+            height: 489,
+            caption:
+                'En la consola: **ADMINISTRACIÓN** > **Dispositivos**, con '
+                '**NUEVO DISPOSITIVO** arriba a la derecha.',
+            description:
+                'La sección ADMINISTRACIÓN de la consola, pestaña Dispositivos: '
+                'la lista de balanzas y el botón NUEVO DISPOSITIVO resaltado.',
+          ),
+          HelpSteps([
+            'Completa los campos y pulsa **CREAR DISPOSITIVO**.',
+          ], start: 5),
           HelpParagraph('Los campos del formulario:'),
           HelpDefinitions([
             HelpDefinition(
@@ -134,6 +165,19 @@ abstract final class HelpCatalog {
               'Opcional, hasta 50 caracteres.',
             ),
           ]),
+          HelpImage(
+            asset: 'assets/help/web-02-nuevo-dispositivo.webp',
+            kind: HelpImageKind.webDialog,
+            width: 572,
+            height: 476,
+            caption:
+                'El formulario **Nuevo dispositivo** con un nombre de ejemplo y '
+                'los datos técnicos vacíos.',
+            description:
+                'Ventana Nuevo dispositivo: el campo Nombre con Cliente Demo - '
+                'Sucursal Sur - Balanza 3, los campos técnicos vacíos y el '
+                'botón CREAR DISPOSITIVO resaltado.',
+          ),
           HelpParagraph(
             'Los datos técnicos (fabricante, modelo y versiones) pueden quedar '
             'vacíos: la tablet los informa al activarse y puede reemplazar lo '
@@ -150,6 +194,25 @@ abstract final class HelpCatalog {
             'Acopio Ejemplo - Báscula de camiones',
             'Molino Prueba - Sucursal Centro - Tolva 2',
           ]),
+          HelpSteps([
+            'Aparece **Dispositivo creado**, con el **Identificador del '
+                'dispositivo** que asignó el servidor. Sigue con el paso 3 '
+                'desde ahí mismo, o pulsa **CERRAR** si la tablet todavía no '
+                'está lista.',
+          ], start: 6),
+          HelpImage(
+            asset: 'assets/help/web-03-dispositivo-creado.webp',
+            kind: HelpImageKind.webDialog,
+            width: 572,
+            height: 350,
+            caption:
+                '**Dispositivo creado**: el identificador que asignó el '
+                'servidor y **GENERAR CÓDIGO DE ACTIVACIÓN**.',
+            description:
+                'Ventana Dispositivo creado con el nombre de la balanza, su '
+                'identificador y el botón GENERAR CÓDIGO DE ACTIVACIÓN '
+                'resaltado.',
+          ),
           HelpCallout.warning(
             'Revisa el nombre antes de crear. La consola no permite eliminar '
             'un dispositivo: se puede corregir con **EDITAR DATOS** o '
@@ -172,23 +235,40 @@ abstract final class HelpCatalog {
           ),
           HelpSteps([
             'Si acabas de crear el dispositivo, pulsa **GENERAR CÓDIGO DE '
-                'ACTIVACIÓN** en **Dispositivo creado**. Si no, busca la '
-                'balanza en **ADMINISTRACIÓN** > **Dispositivos**, abre su menú '
-                '**ACCIONES** y elige **GENERAR CÓDIGO DE ACTIVACIÓN**. También '
-                'está en su ficha (**VER FICHA**), en el bloque '
-                '**ADMINISTRACIÓN**.',
-            'La ventana explica qué hace el código. Pulsa **GENERAR CÓDIGO**.',
+                'ACTIVACIÓN** en **Dispositivo creado**: el código se genera '
+                'en ese momento.',
+            'Si no, busca la balanza en **ADMINISTRACIÓN** > **Dispositivos**, '
+                'abre su menú **ACCIONES** y elige **GENERAR CÓDIGO DE '
+                'ACTIVACIÓN** (también está en su ficha, **VER FICHA**, en el '
+                'bloque **ADMINISTRACIÓN**). Esa ventana primero explica qué '
+                'hace el código: pulsa **GENERAR CÓDIGO**.',
             'La ventana **Activar dispositivo** muestra dos valores: el '
                 '**Identificador del dispositivo**, tres grupos de tres dígitos '
                 '(por ejemplo, 000-000-000), y el **Código de activación**, de '
                 '6 dígitos, separado en dos grupos de tres para dictarlo.',
+          ]),
+          HelpImage(
+            asset: 'assets/help/web-04-codigo.webp',
+            kind: HelpImageKind.webDialog,
+            width: 572,
+            height: 570,
+            caption:
+                'La ventana **Activar dispositivo**: identificador, código, '
+                'vencimiento y si la tablet ya se conectó. El código de la '
+                'captura es de un entorno de prueba y no sirve.',
+            description:
+                'Ventana Activar dispositivo con el identificador del '
+                'dispositivo, el código de activación, la hora en que vence, '
+                'las instrucciones para la tablet y la presencia Offline.',
+          ),
+          HelpSteps([
             'El identificador es el que se ingresa en la tablet junto con el '
                 'código. Díctale los dos valores a quien está con la tablet, o '
                 'cópialos con **COPIAR** si los vas a escribir tú.',
             'Deja la ventana abierta: abajo indica si el dispositivo está '
                 '**Online** u **Offline**, y pasa a **Online** cuando la tablet '
                 'se activa y se conecta.',
-          ]),
+          ], start: 4),
           HelpParagraph('Lo que hay que saber del código:'),
           HelpBullets([
             'Dura **30 minutos** desde que se genera: la ventana muestra cuándo '
@@ -221,11 +301,41 @@ abstract final class HelpCatalog {
                 'paso 3, con sus guiones.',
             'En **Código de activación**, escribe los 6 dígitos, sin espacios.',
             'Pulsa **Activar**.',
+          ]),
+          HelpImage(
+            asset: 'assets/help/tablet-activar.webp',
+            kind: HelpImageKind.tablet,
+            width: 520,
+            height: 604,
+            caption:
+                'En la tablet: la pantalla **Activar dispositivo**, con sus dos '
+                'campos y **Activar**.',
+            description:
+                'Pantalla de la aplicación Asistencia remota con el logo de '
+                'Balanzas Hook, el título Activar dispositivo, los campos '
+                'Identificador del dispositivo y Código de activación, y el '
+                'botón Activar resaltado.',
+          ),
+          HelpSteps([
             'La tablet pasa a su pantalla principal. Comprueba que en '
                 '**NOMBRE** aparece el nombre que pusiste en la web, en '
                 '**DISPOSITIVO** el identificador, y que **CONEXIÓN** dice '
                 '**Conectado**.',
-          ]),
+          ], start: 5),
+          HelpImage(
+            asset: 'assets/help/tablet-pantalla-principal.webp',
+            kind: HelpImageKind.tablet,
+            width: 520,
+            height: 590,
+            caption:
+                'La pantalla principal de la tablet activada, con **CONEXIÓN**: '
+                '**Conectado**. El identificador y el nombre de la tablet real '
+                'están ocultos en la captura.',
+            description:
+                'Pantalla principal de Asistencia remota: DISPOSITIVO y NOMBRE '
+                'con sus valores ocultos, CONEXIÓN Conectado resaltado y el '
+                'botón SOLICITAR ASISTENCIA.',
+          ),
           HelpParagraph('Lo que puede mostrar la tablet:'),
           HelpDefinitions([
             HelpDefinition(
@@ -273,17 +383,80 @@ abstract final class HelpCatalog {
             'habilitado no autoriza a nadie: cada asistencia hay que aceptarla.',
           ),
           HelpSteps([
-            'En la tablet, abre los **Ajustes** de Android y entra en '
-                '**Accesibilidad**.',
-            'Busca **Control remoto de asistencia**. Según el fabricante y la '
-                'versión de Android, está directamente en la lista o dentro de '
-                'un apartado de aplicaciones o servicios instalados.',
-            'Ábrelo y actívalo. Android muestra una advertencia de que el '
-                'servicio podrá ver y controlar la pantalla: es el aviso de '
-                'Android para cualquier servicio de accesibilidad. Léela con el '
-                'usuario y confirma.',
-            'Vuelve a **Asistencia remota**.',
+            'En la tablet, abre **Configuración** (los ajustes de Android) y '
+                'entra en **Accesibilidad**.',
           ]),
+          HelpImage(
+            asset: 'assets/help/tablet-configuracion.webp',
+            kind: HelpImageKind.tablet,
+            width: 560,
+            height: 709,
+            caption: 'En la tablet: **Configuración**, con **Accesibilidad**.',
+            description:
+                'La lista de Configuración de Android, con la opción '
+                'Accesibilidad resaltada.',
+          ),
+          HelpSteps([
+            'En **Apps descargadas**, toca **Control remoto de asistencia**, el '
+                'que tiene el ícono de Balanzas Hook. Según el fabricante y la '
+                'versión de Android, este apartado puede llamarse de otra '
+                'forma o estar más abajo.',
+          ], start: 2),
+          HelpImage(
+            asset: 'assets/help/tablet-accesibilidad.webp',
+            kind: HelpImageKind.tablet,
+            width: 600,
+            height: 360,
+            caption:
+                '**Accesibilidad** > **Apps descargadas**. El resaltado es el '
+                'de producción, con el ícono de Balanzas Hook. El de arriba, '
+                'con el ícono de Flutter, es de una versión de desarrollo '
+                'anterior: no es ese.',
+            description:
+                'Pantalla Accesibilidad de Android: en Apps descargadas hay dos '
+                'servicios llamados Control remoto de asistencia, uno con el '
+                'ícono de Flutter y otro, resaltado, con el ícono de Balanzas '
+                'Hook.',
+          ),
+          HelpSteps([
+            'Activa **Usar Control remoto de asistencia**.',
+          ], start: 3),
+          HelpImage(
+            asset: 'assets/help/tablet-servicio.webp',
+            kind: HelpImageKind.tablet,
+            width: 600,
+            height: 480,
+            caption:
+                'La página del servicio: el interruptor **Usar Control remoto '
+                'de asistencia** (en la captura, ya activado) y, debajo, para '
+                'qué se usa.',
+            description:
+                'Página Control remoto de asistencia en la configuración de '
+                'Android, con el interruptor Usar Control remoto de asistencia '
+                'activado y resaltado, y la descripción del servicio.',
+          ),
+          HelpSteps([
+            'Android pregunta **¿Deseas permitir que Control remoto de '
+                'asistencia tenga el control total del dispositivo?**. Es el '
+                'aviso de Android para cualquier servicio de accesibilidad. '
+                'Léelo con el usuario y, si está de acuerdo, pulsa '
+                '**Permitir**.',
+          ], start: 4),
+          HelpImage(
+            asset: 'assets/help/tablet-aviso.webp',
+            kind: HelpImageKind.tablet,
+            width: 520,
+            height: 535,
+            caption:
+                'El aviso de Android al activarlo: **Permitir** lo habilita; '
+                '**Rechazar** lo deja apagado.',
+            description:
+                'Aviso de Android: Deseas permitir que Control remoto de '
+                'asistencia tenga el control total del dispositivo, con Ver y '
+                'controlar la pantalla, Ver y realizar acciones, y los botones '
+                'Permitir, resaltado, Rechazar y Desinstalar.',
+          ),
+          HelpSteps(['Vuelve a **Asistencia remota**.'], start: 5),
           HelpCallout.warning(
             'Lo habilita el usuario de la tablet, a mano. Ni la aplicación ni la '
             'consola pueden hacerlo por él.',
@@ -300,13 +473,16 @@ abstract final class HelpCatalog {
             HelpDefinition(
               'Producción',
               'La aplicación **Asistencia remota** y el servicio **Control '
-                  'remoto de asistencia**.',
+                  'remoto de asistencia**, los dos con el ícono de Balanzas '
+                  'Hook.',
             ),
             HelpDefinition(
               'Desarrollo',
               'La aplicación **DEV Asistencia remota** y el servicio **DEV '
-                  'Control remoto de asistencia**. No es para balanzas de '
-                  'clientes.',
+                  'Control remoto de asistencia**. Una versión de desarrollo '
+                  'anterior aparece como **remote_control_device**, y su '
+                  'servicio con el mismo nombre que el de producción pero con '
+                  'el ícono de Flutter. No es para balanzas de clientes.',
             ),
           ]),
           HelpParagraph(
@@ -318,9 +494,9 @@ abstract final class HelpCatalog {
             'En Android 13 o posterior, si el APK se instaló abriéndolo desde '
             'la propia tablet, el servicio puede aparecer desactivado como '
             'configuración restringida. Abre la información de la aplicación '
-            '**Asistencia remota** en los **Ajustes** de Android, elige en su '
-            'menú la opción que permite la configuración restringida y vuelve '
-            'a intentarlo. El texto exacto depende del fabricante.',
+            '**Asistencia remota** en **Configuración**, elige en su menú la '
+            'opción que permite la configuración restringida y vuelve a '
+            'intentarlo. El texto exacto depende del fabricante.',
           ),
           HelpCallout.note(
             'Android puede apagar el servicio cuando se actualiza la '
@@ -336,6 +512,21 @@ abstract final class HelpCatalog {
                 'o su identificador.',
             'Verifica que aparece **Online**. Si dice **Offline**, revisa '
                 '**CONEXIÓN** en la tablet (guía **Solución de problemas**).',
+          ]),
+          HelpImage(
+            asset: 'assets/help/web-05-panel.webp',
+            kind: HelpImageKind.webPage,
+            width: 1100,
+            height: 489,
+            caption:
+                'En la consola: **PANEL** > **DISPOSITIVOS**, con la balanza de '
+                'ejemplo **Online**, su batería y la versión de la aplicación.',
+            description:
+                'El panel de la consola: resumen de actividad, la lista '
+                'DISPOSITIVOS con una balanza Online y tres Offline, y '
+                'SOLICITUDES DE ASISTENCIA sin solicitudes.',
+          ),
+          HelpSteps([
             'Abre su ficha, con la fila o con **VER FICHA**. En **DATOS DEL '
                 'DISPOSITIVO**, revisa el nombre, el **ID público** y el '
                 'fabricante y modelo que informó la tablet.',
@@ -344,8 +535,24 @@ abstract final class HelpCatalog {
                 'que el servidor no tiene ningún diagnóstico, puede ser una '
                 'versión de la aplicación que no lo envía: no impide la '
                 'asistencia.',
+          ], start: 3),
+          HelpImage(
+            asset: 'assets/help/web-06-ficha.webp',
+            kind: HelpImageKind.webPage,
+            width: 1100,
+            height: 642,
+            caption:
+                'La ficha de la balanza: **ESTADO ACTUAL**, **DIAGNÓSTICO '
+                'ANDROID** y el historial de asistencias.',
+            description:
+                'Ficha del dispositivo: nombre e identificador, Online, estado '
+                'actual, acciones de administración, diagnóstico Android con '
+                'versión 1.0.0 y batería al 86 % cargando, e historial de '
+                'intervenciones.',
+          ),
+          HelpSteps([
             'Haz una asistencia de prueba, como se explica a continuación.',
-          ]),
+          ], start: 5),
           HelpParagraph(
             'Asistencia de prueba, siempre con el consentimiento de quien está '
             'en la tablet:',
@@ -355,18 +562,61 @@ abstract final class HelpCatalog {
             'En la consola, la solicitud aparece en **SOLICITUDES DE '
                 'ASISTENCIA** y la fila de la balanza dice **SOLICITA '
                 'ASISTENCIA**. Pulsa **TOMAR SOLICITUD**.',
+          ]),
+          HelpImage(
+            asset: 'assets/help/web-07-tomar-solicitud.webp',
+            kind: HelpImageKind.webPage,
+            width: 1100,
+            height: 374,
+            caption:
+                'La balanza pide asistencia: **TOMAR SOLICITUD**, en su fila o '
+                'en **SOLICITUDES DE ASISTENCIA**.',
+            description:
+                'Panel con la fila de la balanza marcada SOLICITA ASISTENCIA y '
+                'el botón TOMAR SOLICITUD resaltado, y la solicitud en '
+                'Esperando técnico a la derecha.',
+          ),
+          HelpSteps([
             'La tablet muestra **Asistencia técnica**, la lista de lo que el '
                 'técnico podrá hacer y la pregunta **¿Desea permitir la '
                 'asistencia?**. El usuario pulsa **PERMITIR**.',
             'En la consola, la fila dice **AUTORIZADA**. Pulsa **INICIAR '
                 'ASISTENCIA**.',
+          ], start: 3),
+          HelpImage(
+            asset: 'assets/help/web-08-iniciar-asistencia.webp',
+            kind: HelpImageKind.webPage,
+            width: 1100,
+            height: 374,
+            caption:
+                'El usuario aceptó: la fila dice **AUTORIZADA** y aparece '
+                '**INICIAR ASISTENCIA**.',
+            description:
+                'Panel con la fila de la balanza marcada AUTORIZADA y el botón '
+                'INICIAR ASISTENCIA resaltado; a la derecha, la solicitud '
+                'asignada al técnico.',
+          ),
+          HelpSteps([
             'Android pregunta en la tablet si se permite compartir la pantalla, '
-                'y el usuario lo acepta. Mientras se comparte, Android muestra '
-                'una notificación de **Asistencia remota**: **Compartiendo '
-                'pantalla**.',
+                'y el usuario lo acepta. La línea **Pantalla:** de la tablet '
+                'pasa a **Pantalla: compartiendo**.',
             'En la consola, la sección **ASISTENCIA REMOTA** muestra la '
                 'pantalla de la tablet. Prueba un toque y el botón **Atrás**.',
-          ]),
+          ], start: 5),
+          HelpImage(
+            asset: 'assets/help/web-09-asistencia.webp',
+            kind: HelpImageKind.webPage,
+            width: 1100,
+            height: 642,
+            caption:
+                'La asistencia en curso: la pantalla de la tablet, los '
+                'controles y **FINALIZAR ASISTENCIA**. En la captura, la tablet '
+                'es simulada.',
+            description:
+                'Sección ASISTENCIA REMOTA en curso: la imagen de una tablet '
+                'simulada, los botones Atrás, Inicio, Recientes, Texto y '
+                'Acción, y FINALIZAR ASISTENCIA resaltado.',
+          ),
           HelpCallout.warning(
             'Sin **PERMITIR** en la tablet, y sin aceptar el aviso de Android '
             'para compartir la pantalla, no hay imagen ni control. Ese '
@@ -388,9 +638,8 @@ abstract final class HelpCatalog {
             'En la consola, la sección **ASISTENCIA REMOTA** deja de mostrar la '
                 'pantalla de la tablet.',
             'En la tablet aparece **Asistencia finalizada**: «El técnico ya no '
-                'puede controlar esta tablet ni ver su pantalla.» La '
-                'notificación **Compartiendo pantalla** desaparece: así indica '
-                'Android que la captura terminó.',
+                'puede controlar esta tablet ni ver su pantalla.» Android deja '
+                'de indicar que la pantalla se está compartiendo.',
             'Si corresponde, abre **HISTORIAL**: la asistencia figura '
                 '**Finalizada**, con la balanza, el técnico y quién la '
                 'finalizó.',
@@ -398,8 +647,8 @@ abstract final class HelpCatalog {
                 '**Conectado**.',
           ]),
           HelpCallout.note(
-            'Si la notificación **Compartiendo pantalla** sigue en la tablet '
-            'después de finalizar, anota la hora y la balanza y reporta el caso.',
+            'Si después de finalizar Android sigue indicando que la pantalla se '
+            'comparte, anota la hora y la balanza y reporta el caso.',
           ),
         ],
       ),
@@ -506,6 +755,20 @@ abstract final class HelpCatalog {
                 'dispositivo**, que es el mismo de siempre (re-enrolar no lo '
                 'cambia), y el **Código de activación** nuevo.',
           ]),
+          HelpImage(
+            asset: 'assets/help/web-10-reenrolar.webp',
+            kind: HelpImageKind.webDialog,
+            width: 558,
+            height: 388,
+            caption:
+                'La ventana **Re-enrolar dispositivo**: qué pasa con los '
+                'códigos y con la tablet anterior, antes de **GENERAR '
+                'CÓDIGO**.',
+            description:
+                'Ventana Re-enrolar dispositivo con la balanza de ejemplo, la '
+                'lista de consecuencias y los botones CANCELAR y GENERAR '
+                'CÓDIGO, este resaltado.',
+          ),
           HelpCallout.note(
             'Valen las mismas reglas que en la primera activación: dura 30 '
             'minutos, sirve una sola vez y se muestra una sola vez.',
@@ -702,7 +965,7 @@ abstract final class HelpCatalog {
               'Control remoto: requiere habilitar accesibilidad',
               'El servicio está apagado. El usuario pulsa **HABILITAR CONTROL '
                   'REMOTO** y lo habilita (paso 5 de **Agregar una balanza '
-                  'nueva**).',
+                  'nueva**, con capturas de cada pantalla).',
             ),
             HelpDefinition(
               'Control remoto: disponible cuando la asistencia esté activa',
@@ -723,8 +986,9 @@ abstract final class HelpCatalog {
             'En la consola, el aviso «El dispositivo no tiene habilitado el '
             'control remoto.» quiere decir lo mismo que la primera línea. '
             'Revisa también que el servicio habilitado sea **Control remoto de '
-            'asistencia** y no el de **DEV**, y que no se haya apagado con una '
-            'actualización.',
+            'asistencia** con el ícono de Balanzas Hook, y no el de **DEV** ni '
+            'el de una versión de desarrollo anterior, y que no se haya apagado '
+            'con una actualización.',
           ),
         ],
       ),

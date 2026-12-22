@@ -101,9 +101,12 @@ final class HelpParagraph extends HelpBlock {
 
 /// Things to do in this order, numbered.
 final class HelpSteps extends HelpBlock {
-  const HelpSteps(this.items);
+  const HelpSteps(this.items, {this.start = 1});
 
   final List<String> items;
+
+  /// The number of the first item: a list goes on after a screenshot.
+  final int start;
 }
 
 /// A list with no order.
@@ -151,6 +154,47 @@ final class HelpCallout extends HelpBlock {
 
   final HelpCalloutKind kind;
   final String text;
+}
+
+/// What a screenshot shows, which decides how wide it is drawn.
+enum HelpImageKind {
+  /// A screen of the tablet, in portrait.
+  tablet,
+
+  /// A dialog of the console.
+  webDialog,
+
+  /// A page of the console.
+  webPage,
+}
+
+/// A screenshot of the tablet or of the console.
+///
+/// It is a file of the application, `assets/help/`, downloaded from the site of
+/// the console when the guide is shown: never from the backend. [width] and
+/// [height] are its size in pixels, so that the guide does not move while it
+/// loads; a test checks them against the file.
+final class HelpImage extends HelpBlock {
+  const HelpImage({
+    required this.asset,
+    required this.kind,
+    required this.width,
+    required this.height,
+    required this.caption,
+    required this.description,
+  });
+
+  /// Path in the bundle, such as `assets/help/tablet-servicio.webp`.
+  final String asset;
+  final HelpImageKind kind;
+  final int width;
+  final int height;
+
+  /// Shown under it.
+  final String caption;
+
+  /// What it shows, for whoever cannot see it.
+  final String description;
 }
 
 /// What the reader can do depends on the role of their account.

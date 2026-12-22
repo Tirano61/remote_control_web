@@ -5,6 +5,9 @@ import 'package:remote_control_web/core/error/failure.dart';
 import 'package:remote_control_web/features/auth/domain/entities/user_role.dart';
 import 'package:remote_control_web/features/auth/presentation/pages/login_page.dart';
 import 'package:remote_control_web/features/device_administration/domain/entities/device_field.dart';
+import 'package:remote_control_web/features/help/data/help_catalog.dart';
+import 'package:remote_control_web/features/help/domain/entities/help_guide.dart';
+import 'package:remote_control_web/features/help/presentation/widgets/help_screenshot.dart';
 
 import '../../support/administration_console_harness.dart';
 import '../../support/auth_test_doubles.dart';
@@ -164,7 +167,9 @@ void main() {
         'En Código de activación, escribe los 6 dígitos',
         'Pulsa Activar.',
         'CONEXIÓN dice Conectado',
-        'Busca Control remoto de asistencia',
+        'En Apps descargadas, toca Control remoto de asistencia',
+        'Activa Usar Control remoto de asistencia',
+        'pulsa Permitir',
         'DEV Control remoto de asistencia',
       ]) {
         expect(inHelp(find.textContaining(text)), findsWidgets, reason: text);
@@ -196,6 +201,99 @@ void main() {
       expect(guideTitle(tester), 'Solución de problemas');
       expect(byKey('help_category_captureConsent'), findsOneWidget);
       expect(byKey('help_category_connection'), findsNWidgets(2));
+    });
+  });
+
+  group('screenshots', () {
+    HelpImage imageOf(String name) => HelpCatalog.addScale.sections
+        .expand((section) => section.blocks)
+        .whereType<HelpImage>()
+        .firstWhere((image) => image.asset.endsWith('/$name.webp'));
+
+    testWidgets('drawn with the proportions of the file, as wide as its kind', (
+      tester,
+    ) async {
+      await console.pump(tester);
+      await openHelp(tester);
+
+      for (final name in ['tablet-aviso', 'web-01-administracion']) {
+        final image = imageOf(name);
+        final finder = find.byKey(HelpScreenshot.keyOf(image));
+        await tester.ensureVisible(finder);
+        await console.settle(tester);
+        final size = tester.getSize(finder);
+        expect(
+          size.width,
+          lessThanOrEqualTo(HelpScreenshot.maxWidthOf(image.kind)),
+        );
+        // Its frame takes two pixels.
+        expect(
+          (size.width - 2) / (size.height - 2),
+          closeTo(image.width / image.height, 0.02),
+          reason: name,
+        );
+      }
+      expect(byKey('help_image_missing'), findsNothing);
+    });
+
+    testWidgets('a file of the bundle that decodes', (tester) async {
+      await console.pump(tester);
+      await openHelp(tester);
+      final context = tester.element(helpView());
+      final image = imageOf('tablet-servicio');
+      Object? failure;
+      await tester.runAsync(
+        () => precacheImage(
+          AssetImage(image.asset),
+          context,
+          onError: (error, _) => failure = error,
+        ),
+      );
+      expect(failure, isNull);
+    });
+
+    testWidgets('pressing one shows it larger, CERRAR and Escape close it', (
+      tester,
+    ) async {
+      await console.pump(tester);
+      await openHelp(tester);
+      final image = imageOf('tablet-servicio');
+      final finder = find.byKey(HelpScreenshot.keyOf(image));
+      await tester.ensureVisible(finder);
+      await console.settle(tester);
+
+      await tester.tap(finder);
+      await console.settle(tester);
+      expect(byKey('help_image_dialog'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: byKey('help_image_dialog'),
+          matching: find.byType(InteractiveViewer),
+        ),
+        findsOneWidget,
+      );
+      await console.tap(tester, 'help_image_close');
+      expect(byKey('help_image_dialog'), findsNothing);
+
+      await tester.tap(finder);
+      await console.settle(tester);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await console.settle(tester);
+      expect(byKey('help_image_dialog'), findsNothing);
+      expect(helpView(), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('a screen reader reads what each one shows', (tester) async {
+      final semantics = tester.ensureSemantics();
+      await console.pump(tester);
+      await openHelp(tester);
+      final image = imageOf('tablet-buscar-app');
+      expect(
+        find.bySemanticsLabel('Ampliar captura. ${image.description}'),
+        findsOneWidget,
+      );
+      semantics.dispose();
     });
   });
 

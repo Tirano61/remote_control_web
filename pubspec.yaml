@@ -69,6 +69,8 @@ flutter:
   # the web icons (docs/CORPORATE_BRANDING.md) and is not bundled.
   assets:
     - assets/logo.png
+    # The screenshots of AYUDA: docs/DEVICE_ONBOARDING_GUIDE.md.
+    - assets/help/
 
   # To add assets to your application, add an assets section, like this:
   # assets:

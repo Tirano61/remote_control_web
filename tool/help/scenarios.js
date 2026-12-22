@@ -14,8 +14,11 @@
 //     [--theme light|dark]
 
 const {
-  account, args, assist, check, ctx, enroll, must, open: openConsole, readyDevice, run, sleep, tablet, until,
+  account, args, assist, check, ctx, enroll, must, readyDevice, run, sleep, tablet,
 } = require('../device_administration/lab.js');
+const {
+  buttons, clean, focused, headings, key, open, openHelp, press, recordNetwork, scrollTo, tabTo, toTop, visibleText,
+} = require('./page.js');
 
 const WIDTHS = (args.widths ?? '360,768,1920').split(',').map(Number);
 const HEIGHT = { 360: 780, 768: 1024, 1920: 1080 };
@@ -26,111 +29,6 @@ const NAMES = {
 };
 const GUIDES = ['Agregar una balanza nueva', 'Re-enrolar una tablet', 'Solución de problemas'];
 const lab = {};
-
-/// Headless Chrome follows the colour scheme of the computer: say which one.
-const THEME = args.theme ?? 'light';
-async function open(token, prefix) {
-  const c = await openConsole(token, prefix);
-  await c.page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: THEME }] });
-  await sleep(300);
-  return c;
-}
-
-// --- the page ----------------------------------------------------------------
-
-/// The nodes of the semantics tree. A heading is a real <h1>-<h6> element, not
-/// a flt-semantics one.
-const NODES = 'flt-semantics, h1, h2, h3, h4, h5, h6';
-
-/// What a node says: its label and its own text, not that of the nodes inside.
-const OWN_TEXT = `const isNode = (x) => x.nodeType === 1 && (/^flt-semantics/i.test(x.tagName) || /^H[1-6]$/.test(x.tagName));
-  const own = (n) => /^H[1-6]$/.test(n.tagName) ? n.textContent.trim() : ((n.getAttribute('aria-label') ?? '') + ' ' + [...n.childNodes]
-  .filter((x) => !isNode(x)).map((x) => x.textContent).join(' ')).trim();`;
-
-/// Everything the semantics tree says, in the order a screen reader reads it.
-const visibleText = (c) => c.page.eval(`(() => { ${OWN_TEXT} const out = []; const walk = (root) => {
-  for (const n of root.querySelectorAll('${NODES}')) { const t = own(n); if (t) out.push(t); }
-  for (const n of root.querySelectorAll('*')) if (n.shadowRoot) walk(n.shadowRoot); }; walk(document); return out.join('\\n'); })()`);
-
-/// What can be pressed in the semantics tree: label, whether it is a segment of
-/// the header switch (they say which one is current), and where. Chips are
-/// checkboxes there.
-const buttons = (c) => c.page.eval(`(() => { const out = []; const walk = (root) => {
-  for (const n of root.querySelectorAll('flt-semantics')) {
-    if (!['button', 'checkbox', 'tab'].includes(n.getAttribute('role')) && !n.hasAttribute('flt-tappable')) continue;
-    const b = n.getBoundingClientRect();
-    // The guides of the help say which one is open too: a segment is in the header.
-    out.push({ label: ((n.getAttribute('aria-label') ?? '') + ' ' + n.textContent).trim(), segment: n.hasAttribute('aria-current') && b.y < 64,
-      current: n.getAttribute('aria-current') === 'true', disabled: n.getAttribute('aria-disabled') === 'true',
-      x: b.x + b.width / 2, y: b.y + b.height / 2, top: b.y, visible: b.width > 0 && b.y > 0 && b.y < innerHeight });
-  }
-  for (const n of root.querySelectorAll('*')) if (n.shadowRoot) walk(n.shadowRoot); }; walk(document); return out; })()`);
-
-/// Clicks the button whose label is `label`; `segment` says whether it is one of
-/// the header switch.
-async function press(c, label, { segment = false } = {}) {
-  await c.text();
-  const box = await until(`button ${label}`, async () => (await buttons(c)).find((b) =>
-    b.visible && b.segment === segment && b.label.toLowerCase() === label.toLowerCase()), 10000);
-  await c.page.click(box.x, box.y);
-  await sleep(500);
-}
-
-/// The help, from the switch of the header (labelled AYUDA, or the icon "Ayuda").
-const openHelp = (c) => press(c, 'Ayuda', { segment: true });
-
-/// Whether `text` is in the window, not only in the semantics tree (which holds
-/// a little more than what is seen).
-const inView = (c, text) => c.page.eval(`(() => { ${OWN_TEXT} let seen = false; const walk = (root) => {
-  for (const n of root.querySelectorAll('${NODES}')) { if (!own(n).includes(${JSON.stringify(text)})) continue;
-    const b = n.getBoundingClientRect(); if (b.height && b.y >= 64 && b.y + Math.min(b.height, 40) <= innerHeight) seen = true; }
-  for (const n of root.querySelectorAll('*')) if (n.shadowRoot) walk(n.shadowRoot); }; walk(document); return seen; })()`);
-
-/// Scrolls the page down until `text` is on screen; false at the end of it.
-async function scrollTo(c, text, steps = 30) {
-  await c.page.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: 200, y: 400, deltaX: 0, deltaY: -50000 });
-  await sleep(300);
-  for (let i = 0; i < steps; i++) {
-    if (await inView(c, text)) return true;
-    await c.page.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: 200, y: 400, deltaX: 0, deltaY: 350 });
-    await sleep(220);
-  }
-  return (await visibleText(c)).includes(text);
-}
-
-const toTop = async (c) => {
-  await c.page.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: 200, y: 400, deltaX: 0, deltaY: -50000 });
-  await sleep(400);
-};
-
-/// The headings of the page, as a screen reader lists them.
-const headings = (c) => c.page.eval(`(() => { const out = []; const walk = (root) => {
-  for (const n of root.querySelectorAll('h1, h2, h3, h4, h5, h6')) out.push(n.textContent.trim());
-  for (const n of root.querySelectorAll('*')) if (n.shadowRoot) walk(n.shadowRoot); }; walk(document); return out; })()`);
-
-/// Every request of the page, of any kind and to anybody: the backend, the web
-/// server, a font, an icon.
-function recordNetwork(c) {
-  c.everything = [];
-  c.page.on('Network.requestWillBeSent', ({ request }) => c.everything.push(`${request.method} ${request.url}`));
-}
-
-const key = async (c, name, code, vk) => {
-  for (const type of ['rawKeyDown', 'keyUp']) await c.page.send('Input.dispatchKeyEvent', { type, key: name, code, windowsVirtualKeyCode: vk });
-  await sleep(300);
-};
-const focused = (c) => c.page.eval(`(() => { let a = document.activeElement; while (a?.shadowRoot?.activeElement) a = a.shadowRoot.activeElement;
-  return a ? ((a.getAttribute('aria-label') ?? '') + ' ' + a.textContent).trim() : ''; })()`);
-async function tabTo(c, label, limit = 30) {
-  for (let i = 0; i < limit; i++) {
-    await key(c, 'Tab', 'Tab', 9);
-    if ((await focused(c)) === label) return true;
-  }
-  return false;
-}
-
-/// No overflow nor exception printed by the page (a debug build prints them).
-const clean = (c) => !c.printed.some((line) => /EXCEPTION|overflowed by|RenderFlex/.test(line));
 
 // --- scenarios -------------------------------------------------------------------
 
@@ -165,7 +63,8 @@ const scenarios = {
     check(r, 'F. the step says it too', await scrollTo(c, 'Este paso requiere una cuenta administradora'));
     await c.shot('paso-2-tecnico');
     const inHelp = (await buttons(c)).filter((b) => !b.segment && b.top > 64).map((b) => b.label);
-    check(r, 'the help offers no administrative action', inHelp.every((label) => ['VOLVER AL PANEL', ...GUIDES].includes(label)), inHelp.join(', '));
+    check(r, 'the help offers no administrative action',
+      inHelp.every((label) => ['VOLVER AL PANEL', ...GUIDES].includes(label) || label.startsWith('Ampliar captura')), inHelp.join(', '));
     const { status } = await must('GET', '/devices', { token: lab.technician.token }).then(() => ({ status: 200 }));
     const refused = await fetch(`${args.backend ?? 'http://127.0.0.1:3200'}/devices`, { method: 'POST', headers: { authorization: `Bearer ${lab.technician.token}`, 'content-type': 'application/json' }, body: '{}' });
     check(r, 'the backend still refuses a technician to create a device', status === 200 && refused.status === 403, `GET ${status}, POST ${refused.status}`);
@@ -195,7 +94,8 @@ const scenarios = {
     await c.resize(1440, 900);
     await openHelp(c);
     for (const text of ['Muestra la pantalla Activar dispositivo', 'En Identificador del dispositivo', 'En Código de activación',
-      'Pulsa Activar.', 'CONEXIÓN dice Conectado', 'Busca Control remoto de asistencia', 'DEV Control remoto de asistencia']) {
+      'Pulsa Activar.', 'CONEXIÓN dice Conectado', 'toca Control remoto de asistencia', 'Activa Usar Control remoto de asistencia',
+      'pulsa Permitir', 'DEV Control remoto de asistencia']) {
       check(r, text, await scrollTo(c, text));
     }
     await scrollTo(c, 'PASO 4');
@@ -366,10 +266,12 @@ const scenarios = {
   },
 
   async L(r) {
-    r.title = 'reading the manual reaches nothing';
+    r.title = 'reading the manual reaches only its own screenshots';
     const c = await open(ctx.root.token, 'L');
     await c.resize(1440, 900);
     recordNetwork(c);
+    const statuses = new Map();
+    c.page.on('Network.responseReceived', ({ response }) => statuses.set(response.url, response.status));
     await sleep(2000);
     const before = c.everything.length;
     await openHelp(c);
@@ -380,12 +282,55 @@ const scenarios = {
       await scrollTo(c, '\u0000', 30);
     }
     await toTop(c);
+    await sleep(1500);
     const during = c.everything.slice(before);
-    check(r, 'no request of any kind while reading', during.length === 0, during.join(', '));
+    const images = during.filter((line) => /^GET http:\/\/127\.0\.0\.1:5173\/assets\/assets\/help\/[a-z0-9-]+\.webp$/.test(line));
+    const other = during.filter((line) => !images.includes(line));
+    check(r, 'nothing but the screenshots of the help, from the site of the console', other.length === 0, other.join(', '));
+    check(r, 'nothing to the backend', !during.some((line) => line.includes(':3200')));
+    const files = new Set(images.map((line) => line.split(' ')[1]));
+    check(r, 'each screenshot downloaded once, and all of them answered 200',
+      files.size === images.length && [...files].every((url) => statuses.get(url) === 200), `${files.size} files`);
     check(r, 'ACTUALIZAR is disabled in the help', (await buttons(c)).some((b) => b.label === 'ACTUALIZAR' && b.disabled));
     await press(c, 'VOLVER AL PANEL');
     await sleep(500);
     check(r, 'and enabled again on the panel', (await buttons(c)).some((b) => b.label === 'ACTUALIZAR' && !b.disabled));
+    await c.page.close();
+  },
+
+  async M(r) {
+    r.title = 'the screenshots of the guide';
+    const c = await open(lab.technician.token, 'M');
+    await c.resize(1440, 900);
+    await openHelp(c);
+    await c.sees('Tu cuenta es de técnico');
+    check(r, 'the step of accessibility with its screenshots', await scrollTo(c, 'Accesibilidad > Apps descargadas'));
+    await c.shot('accesibilidad-con-capturas');
+    await scrollTo(c, 'El aviso de Android al activarlo');
+    await c.shot('aviso-de-android');
+    const enlarge = (await buttons(c)).find((b) => b.visible && b.label.startsWith('Ampliar captura. Aviso de Android'));
+    check(r, 'it can be enlarged', Boolean(enlarge));
+    await c.page.click(enlarge.x, enlarge.y);
+    await c.sees('CERRAR');
+    await sleep(800);
+    await c.shot('aviso-ampliado');
+    await key(c, 'Escape', 'Escape', 27);
+    await sleep(600);
+    check(r, 'Escape closes it', !(await buttons(c)).some((b) => b.label === 'CERRAR'));
+    // The keyboard reaches a screenshot too.
+    await toTop(c);
+    check(r, 'Tab reaches a screenshot', await tabTo(c, (text) => text.startsWith('Ampliar captura.'), 40));
+    await key(c, 'Enter', 'Enter', 13);
+    await c.sees('CERRAR');
+    check(r, 'Enter enlarges it', true);
+    await key(c, 'Escape', 'Escape', 27);
+    for (const width of [360, 768]) {
+      await c.resize(width, width === 360 ? 780 : 1024);
+      await toTop(c);
+      await scrollTo(c, 'Accesibilidad > Apps descargadas');
+      await c.shot(`accesibilidad-${width}`);
+    }
+    check(r, 'no overflow nor exception', clean(c));
     await c.page.close();
   },
 };
@@ -397,7 +342,7 @@ run(scenarios, {
     for (const name of [NAMES.offline, NAMES.other]) {
       if (!listed.some((device) => device.name === name)) await must('POST', '/devices', { ...root, body: { name } });
     }
-    if (only.some((id) => 'BGIJK'.includes(id))) lab.technician = await account('Técnica Lab', 'tecnico');
+    if (only.some((id) => 'BGIJKM'.includes(id))) lab.technician = await account('Técnica Lab', 'tecnico');
     // An assistance left open by an interrupted run would be on every screen.
     const { remoteSession } = await must('GET', '/remote-sessions/current', root);
     if (remoteSession) await must('POST', `/remote-sessions/${remoteSession.id}/close`, root);
