@@ -10,9 +10,8 @@ bin/rc-web-deploy            the only command the CI key can run
 nginx/*.conf.example         the site, HTTP (certificates) and HTTPS; nobody installs them
 ci/install-flutter.sh        the pinned Flutter SDK, SHA-256 checked (also its cached .tar)
 ci/check-format.sh           dart format on the .dart files a change touches
-ci/test-shards.py            splits the test files among the shards, by duration
-ci/test-weights.tsv          the duration of each test file, for that split
-ci/test-shard.sh             runs the tests of one shard
+ci/select-tests.py           the test files a pull request can change, or `all`
+ci/run-tests.sh              the whole suite, or that selection in a pull request
 ci/build-web.sh              flutter build web with config/production.json only
 ci/check-bundle.sh           what a production bundle must and must not contain
 ci/build-artifact.sh         web.tar.gz + SHA-256, from build/web
@@ -22,11 +21,14 @@ lab/lab.sh                   all of the above in a disposable machine
 lab/craft.py                 artifacts the server must refuse (lab only)
 lab/browser-check.js         the console in Chrome, served by the lab's Nginx
 lab/check-workflow.py        the workflow and setup-flutter, read and checked without GitHub
-lab/ci-lab.sh                the CI jobs and their failure scenarios, without a server
+lab/check-select-tests.py    select-tests.py and run-tests.sh in a toy repository
+lab/check-test-graph.py      select-tests.py's imports against Flutter's compiler, per test
+lab/replay-selection.py      what select-tests.py would have run in every merged pull request
+lab/ci-lab.sh                the CI job and its failure scenarios, without a server
 ```
 
-The workflow itself is `.github/workflows/deploy.yml`, and the Flutter installation its
-jobs share is the local action `.github/actions/setup-flutter`.
+The workflow itself is `.github/workflows/deploy.yml`, and the Flutter installation of
+its job is the local action `.github/actions/setup-flutter`.
 
 ## Lab
 
@@ -83,18 +85,24 @@ loop (video and data channel) under those headers, and that a production build w
 
 ## CI lab
 
-`lab/ci-lab.sh` runs what the jobs of the workflow run and the scenarios that do not
-need GitHub (a failing test, a merge that is not what was validated, a broken build, a
-missing or altered artifact, the SDK cache missing or altered, two commits in a row on
-`main`, a change to the workflow). It needs no root, no server and no network but
-pub.dev, and only writes in `LAB_WORK` (`~/rc-web-ci-lab`). Each job can get its own
-CPUs, like three runners: two threads of one core are a runner of 2 vCPU.
+`lab/ci-lab.sh` runs what the job *Comprobar y compilar* runs, timed on the CPUs of one
+runner: as a push to `main` (the whole suite) and as four pull requests (a rule of one
+feature, a core file, documentation only, a change that breaks a test). It also checks
+the selection against the compiler (`check-test-graph.py`) and against `flutter test`
+itself (a syntax error in a file may only break selected tests), and keeps the scenarios
+that do not need GitHub: the SDK cache missing or altered, a merge that is not what was
+validated, a broken build, a missing or altered artifact, two commits in a row on
+`main`, changes to the workflow. It needs no root, no server and no network but pub.dev,
+and only writes in `LAB_WORK` (`~/rc-web-ci-lab`) and `LAB_OUT`.
 
 ```bash
 # As an unprivileged user, in a disposable Ubuntu 24.04 (python3-yaml, shellcheck, git)
 LAB_REPO=/mnt/d/.../remote_control_web LAB_BRANCH=<branch> \
 LAB_FLUTTER_CACHE=<directory with flutter_linux_<version>-stable.tar.xz> \
-LAB_CPUS="0,1 2,3 4,5" bash infra/web/lab/ci-lab.sh
+LAB_CPUS=0,1 LAB_OUT=<directory> bash infra/web/lab/ci-lab.sh
 ```
 
-`lab/check-workflow.py` alone needs only PyYAML and `shellcheck`.
+`LAB_CPUS=0,1` are two threads of one core: a runner of 2 vCPU. Without Flutter:
+`lab/check-workflow.py` needs PyYAML and `shellcheck`; `lab/check-select-tests.py` and
+`lab/replay-selection.py` only Python and git. `lab/check-test-graph.py` needs Flutter
+and `flutter pub get`, on Linux or Windows.

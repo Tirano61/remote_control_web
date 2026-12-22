@@ -4,11 +4,11 @@ How a commit of `main` becomes the technician console at
 `https://soporte.balanzashook.com.ar`, how to set it up the first time, and what to do
 when something fails.
 
-The console is in production. Since WEB Prompt 42 the pipeline runs the build and the
-tests in parallel jobs, splits the test suite in two shards and caches the Flutter SDK
-already decompressed: [the CI pipeline](#the-ci-pipeline), before and after. **That
-pipeline was tested in a disposable Ubuntu 24.04, not yet on GitHub**:
-[what was validated](#what-was-validated).
+The console is in production. Since the CI cost optimization (2026-12-22) one job
+verifies and builds; a pull request runs only the tests its changes can change, and
+`main` runs the whole suite once before deploying: [the CI pipeline](#the-ci-pipeline),
+with its timings and minutes. **This pipeline was tested in a disposable Ubuntu 24.04,
+not yet on GitHub**: [what was validated](#what-was-validated).
 
 * First time: [Setup](#setup), in order.
 * It failed: [Troubleshooting](#troubleshooting).
@@ -21,19 +21,14 @@ pipeline was tested in a disposable Ubuntu 24.04, not yet on GitHub**:
 ```text
 pull request to main, push to main, Run workflow
    │                                              (no secret, no access to the VPS)
-   ├─────────────────────────────────────┬─────────────────────────────┐
-   ▼                                     ▼                             ▼
-job "build"                              job "test", shard 1 of 2      shard 2 of 2
-   Flutter 3.41.6 (SHA-256 pinned)          Flutter, pub get              the other
-   → pub get --enforce-lockfile             → its half of the test        half
-   → format of the changed .dart            files (test-shards.py)
-   → analyze → production config test
-   → build web → bundle checks
-   → web.tar.gz + SHA-256 → GitHub artifact (7 days)
-   │                                     │                             │
-   └─────────────────┬───────────────────┴─────────────────────────────┘
-                     ▼
-job "verify" (Comprobar y compilar): passes only if build and both shards passed
+   ▼
+job "check" (Comprobar y compilar): in order, the first failure stops it
+   Flutter 3.41.6 (SHA-256 pinned) → pub get --enforce-lockfile
+   → format of the changed .dart → analyze
+   → tests: in a pull request, those its changes can change (select-tests.py);
+            on a push to main and Run workflow, the whole suite
+   → production config test → build web → bundle checks → web.tar.gz + SHA-256
+   → GitHub artifact, 7 days (not for a pull request: it never deploys)
    │
    ▼  only from main: Run workflow + "deploy", or every push with WEB_AUTO_DEPLOY=true
 GitHub Actions: job "deploy"                      (environment `production`)
@@ -62,7 +57,7 @@ a symbolic link.
 
 ```text
 .github/workflows/deploy.yml       the workflow
-.github/actions/setup-flutter/     Flutter and pub get, the same in every job
+.github/actions/setup-flutter/     Flutter and pub get
 config/production.json             the production build configuration (public)
 infra/web/
   setup-vps.sh                     prepares the server; run by hand, as root
@@ -70,9 +65,8 @@ infra/web/
   nginx/                           HTTP (certificates) and HTTPS; nobody installs them
   ci/install-flutter.sh            the pinned Flutter SDK, SHA-256 checked
   ci/check-format.sh               dart format on the .dart files a change touches
-  ci/test-shards.py                splits the test files among the shards
-  ci/test-weights.tsv              the duration of each test file, for that split
-  ci/test-shard.sh                 runs one shard
+  ci/select-tests.py               the test files a pull request can change, or `all`
+  ci/run-tests.sh                  the whole suite, or that selection in a pull request
   ci/build-web.sh                  flutter build web, production
   ci/check-bundle.sh               what the bundle must and must not contain
   ci/build-artifact.sh             web.tar.gz + SHA-256
@@ -313,12 +307,15 @@ deployed. Delete it, or set anything else, to turn it off.
 
 ## The workflow
 
-| Started by | Verifies and builds | Deploys |
-|---|---|---|
-| Pull request to `main` | yes; a new commit cancels the previous run | never |
-| Push to `main` | yes, everything again | only with `WEB_AUTO_DEPLOY` = `true` |
-| *Run workflow* on `main` | yes | only with *deploy* ticked |
-| *Run workflow* on another branch | yes | never |
+| Started by | Verifies and builds | Tests | Deploys |
+|---|---|---|---|
+| Pull request to `main` | yes; a new commit cancels the previous run | those its changes can change, or all | never |
+| Push to `main` | yes, everything again | the whole suite | only with `WEB_AUTO_DEPLOY` = `true` |
+| *Run workflow* on `main` | yes | the whole suite | only with *deploy* ticked |
+| *Run workflow* on another branch | yes | the whole suite | never |
+
+`push` only runs for `main`: a branch with a pull request is checked once per commit, by
+the pull request, not also by its push.
 
 Every run verifies and builds on its own: nothing is taken from another run, not even
 from the pull request that was merged ([why](#nothing-is-reused-between-runs)).
@@ -347,8 +344,10 @@ CanvasKit debugging symbols, `.last_build_id`), plus:
 * `release.txt`, public: commit, backend, app version, Flutter version and engine.
 * `.sha256sums`, not served: the SHA-256 of every file.
 
-11 MB compressed, 32 files and 29 MB installed. Its SHA-256 goes from the job that built it to
-the server, which checks it again. The same commit built with the same Flutter gives the
+11 MB compressed, 32 files and 29 MB installed. Only the runs that can deploy keep it (a
+push to `main`, *Run workflow*): a pull request builds and checks the bundle the same
+way and does not upload it. Its SHA-256 goes from the job that built it to the server,
+which checks it again. The same commit built with the same Flutter gives the
 same file, byte by byte.
 
 Before packaging, `check-bundle.sh` refuses a bundle without `index.html`,
@@ -380,62 +379,126 @@ slow for no reason:
   standard runners of a **private** repository, like this one, have 2 vCPU (GitHub's
   documentation; public ones, 4): one process.
 
+### Prompt 42
+
+`build` (format, analyze, production test, build) and the whole suite, split in two
+shards, ran at the same time, and `verify` joined their results. Two changes of Prompt 42
+stay: the Flutter SDK is cached already decompressed
+([the SDK cache](#the-flutter-sdk-cache)), and `flutter test` gets `-j` = the runner's
+CPUs. A run gave its result in about 3 minutes, but cost about 9 billed minutes: each of
+its three jobs with Flutter installs it again (about 40 s), and GitHub rounds **each
+job** up to the next minute, so `verify`, a few seconds, is one more minute. And a merged
+pull request ran the whole suite at least twice: in every run of the pull request, and on
+`main`.
+
 ### Now
 
 | | Pull request | Push to `main` | *Run workflow* |
 |---|---|---|---|
-| Jobs | `build`, `test` ×2, `verify` | the same, and `deploy` with `WEB_AUTO_DEPLOY` | the same, and `deploy` with *deploy* |
-| The whole test suite | once, in two halves at the same time | once | once |
-| Production builds | one | one | one |
+| Jobs | `check` | `check`; `deploy` with `WEB_AUTO_DEPLOY` | `check`; on `main`, `deploy` with *deploy* |
+| Tests | those its changes can change ([which](#which-tests-a-pull-request-runs)), or all | the whole suite | the whole suite |
+| Format, analyze, production test, build, bundle checks | yes | yes | yes |
+| Artifact kept, 7 days | no | yes | yes |
 | Secrets | none | only `deploy` | only `deploy` |
 
-`build` and the two shards of `test` start together. `verify` keeps the name *Comprobar
-y compilar* (the one a branch rule would require) and passes only if `build` and both
-shards passed. It runs even when they fail, to fail too: a skipped job counts as passed
-for GitHub. `deploy` depends on `verify` and deploys the artifact of the same run.
+One job, `check`, keeps the name *Comprobar y compilar* (the one a branch rule would
+require). Its steps run in order and the first failure stops the rest: format of the
+changed `.dart` files, `flutter analyze`, the tests, the production configuration test,
+the build, the bundle checks and the artifact. `deploy` needs `check` and has no status
+function in its condition, so GitHub runs it only when every step of `check` succeeded:
+a failure, a cancellation or a timeout leaves nothing deployed. `check-workflow.py`
+fails if that condition gets `always()` or similar, if a step of `check` other than the
+upload gets a condition, or if a matrix comes back.
 
-### The tests
+**Why one runner.** Measured in the lab on the same code, each job on two threads of one
+core (a 2 vCPU runner), starting cold:
 
-* **Split by file.** `test-shards.py` takes every `*_test.dart` under `test/` (what
-  `flutter test` finds without arguments, compared with what git knows) and gives each
-  file to exactly one shard, the longest first to the least loaded one. It checks the
-  whole split before any shard runs: a file in no shard or in two, or a shard without
-  files, stops the job. `flutter test --total-shards` was not used: it splits the tests
-  *inside* each file, so every shard would compile all of them.
-* **Durations** come from `test-weights.tsv`. A new file counts as the median until they
-  are measured again. Old durations only unbalance the shards; they never leave a test
-  out.
-* **Concurrency** `-j` = the runner's CPUs (`nproc`). On 2 vCPU, `-j 2` was the fastest;
-  more processes were slower and used more memory.
-* **Failures.** A failing test fails its shard, the shard fails `verify` and nothing is
-  deployed. The other shard runs to the end (`fail-fast: false`), so all failures show at
-  once. There are no retries.
-* The production configuration test runs in `build`, with `config/production.json`.
+| | Steps, in the lab | Runner time on GitHub (estimate) | Billed minutes (estimate) | Result after (estimate) |
+|---|---|---|---|---|
+| One job (now) | 212 s | about 350 s | 6 | about 5.8 min |
+| Prompt 42: `build` + 2 shards + `verify` | 43 + 83 + 91 s | about 440 s | 9 (2 + 3 + 3 + 1) | about 3.2 min |
 
-Compared in a disposable Ubuntu 24.04 (WSL), each job limited to two threads of one core,
-like a 2 vCPU runner, with the 3125 tests of Prompt 41:
+The 43 s of `build` are those same steps in the single job (next to the shards, on one
+machine, they took 58 s). The two shards add up to 174 s of tests; the whole suite in one
+runner took 165-169 s in four runs. Splitting saves no test time, it only puts it side by side, and adds a
+Flutter installation and a rounding per job. One runner costs a third fewer billed
+minutes and about a fifth less runner time per run, and gives its result later: on a
+push to `main`, about 2.6 minutes more between the merge and the deployment. Memory is
+not a limit: the whole suite with `-j 2` peaked at 2.1 GB in a 7 GB cgroup.
 
-| | Tests | Memory peak | Runners |
+If the result of `main` were needed sooner, two parallel jobs (the build, the tests)
+would give it in about 4.8 minutes for 7 billed minutes, and the shards of Prompt 42 in
+about 3.2 for 9.
+
+### Which tests a pull request runs
+
+`infra/web/ci/select-tests.py` compares the pull request with its base (the base of the
+event, which GitHub merges it into) and prints the test files to run, or `all`:
+
+* A test file is a program made of itself and everything it imports, directly or
+  through other files: `import`, `export`, `part`, and **both** branches of a
+  conditional import. If none of those files changed, the program is the one `main`
+  already ran in its whole suite. So it runs the test files whose program includes a
+  changed `.dart` file: the test itself, a helper under `test/support/`, a `.dart` of
+  `tool/` a test imports, a `part`, anything in `lib/`.
+* **Tests that read files** run whenever anything changed: those whose program reaches
+  `dart:io`, `dart:isolate`, `dart:ffi` or `dart:mirrors`, or a package not reviewed in
+  `ALLOWED_PACKAGES`. Today, five: they read `config/production.json`, `web/`,
+  `docs/DEVICE_ONBOARDING_GUIDE.md`, the help screenshots and `lib/` itself as text.
+* A change only to files that nothing compiles and only those tests read (`docs/`,
+  `tool/` except `.dart`, `web/`, `config/`, `README.md`, the lab, Nginx and the
+  server's files) runs those five.
+* **The whole suite** for anything else: `pubspec.yaml` or `pubspec.lock`, `assets/`
+  (widget tests load them), `analysis_options.yaml`, `.metadata`, the workflow and the
+  action, `infra/web/ci/` (the CI itself, the selector included), a non-Dart file under
+  `test/` or `lib/`, a `flutter_test_config.dart`, any path it does not know. Also when
+  the base is missing or not in the history, and when the selector fails (with a
+  warning).
+* An import it cannot resolve (a missing file, another scheme) or a `.dart` whose
+  directives it does not understand makes the tests that reach it run always. A line
+  shaped like a directive after the directives end counts as not understood.
+
+Every rule errs towards running more. Only a pull request selects: a push to `main` and
+*Run workflow* run the whole suite, by the workflow's expression and by `run-tests.sh`,
+which refuses to select outside a pull request.
+
+**How it was checked.** For each of the 125 test files, Flutter's compiler (the frontend
+of `flutter test`) listed the files it compiled, and every file of the repository in
+that list is in the selector's closure (`check-test-graph.py`, on Windows and on Linux).
+The selector counts one file more: the web branch of a conditional export, which
+`flutter test` never compiles. Then with `flutter test` itself: a syntax error in six
+different files (a `part`, the default branch of that conditional export, a core file,
+a feature's rule, a test helper, a `tool/` file); the test files that stopped loading
+were always among the selected ones (`ci-lab.sh`, scenario E).
+
+**What it saves.** Most test files are short; about fifteen widget tests of the console
+take most of the time (13-36 s each; the median file, 0.1 s), and since they build the
+whole console they import most of `lib/`. A change in `lib/` almost always reaches them:
+
+| In the lab (2 vCPU, cold) | Test files | Tests | Whole job |
 |---|---|---|---|
-| A. As before: `flutter test`, one process | 210 s | not measured | 1 |
-| B. One runner, `-j 2` | 157 s | 2.3 GB | 1 |
-| B. One runner, `-j 4` | 175 s | 3.3 GB | 1 |
-| C. Two shards, `-j 2` | 79-80 s each | 1.8-1.9 GB each | 2 |
-| C. Three shards | 62-70 s each | 1.8-2.2 GB each | 3 |
-| C. Four shards | 45-59 s each | 1.5-1.9 GB each | 4 |
+| Pull request: a rule of ADMINISTRACION (`password_rules.dart`) | 28 of 125 | 133 s | 178 s |
+| Pull request: a core file (`failure.dart`) | 81 of 125 | 156 s | 196 s |
+| Pull request: only `docs/` | 5 of 125 | 7 s | 48 s |
+| Push to `main`: the whole suite | 125 | 169 s | 212 s |
 
-The lab is faster than a GitHub runner. The same commit of Prompt 38 took 95.5 s there
-and 142 s on GitHub: about ×1.5 for the tests, ×1.2-1.3 for analyze and the build. Two
-shards was chosen: a third saves some 15 s, and each runner costs its own setup (about
-40 s) and at least one billed minute. To change it, edit the matrix (`shard: [1, 2]`):
-nothing else depends on the number.
+Over the 36 pull requests merged into `main` (`replay-selection.py`, with today's
+durations): 6 would have run the whole suite (dependencies, assets, the workflow), 2 no
+test (documentation, `tool/`), and the rest 6 to 78 files; on average 78 % of the suite's
+time (median 80 %). The selection is the smaller saving; one runner, the bigger one.
 
-To measure the durations again, after many tests change:
+### Running the whole suite before merging
+
+*Actions → Web → Run workflow*, on the pull request's branch: the same job with the whole
+suite. It never deploys from a branch other than `main`. It tests the branch as it is,
+not merged with `main`: if `main` moved, *Update branch* first. Its result appears on the
+pull request's last commit as a second *Comprobar y compilar*.
+
+Locally, what a pull request would run, and why each file:
 
 ```bash
-flutter test -j 1 --file-reporter json:/tmp/report.json
-python3 infra/web/ci/test-shards.py --update-weights /tmp/report.json
-python3 infra/web/ci/test-shards.py --total 2      # the split, checked
+python3 infra/web/ci/select-tests.py --base origin/main
+TEST_SCOPE=changed BASE=origin/main infra/web/ci/run-tests.sh
 ```
 
 ### The Flutter SDK cache
@@ -476,10 +539,11 @@ and rejected:
   be built again.
 * Caches cannot carry it either: those of a pull request are not visible from `main`.
 
-The gain would be the tests of the push, about two minutes. So a push to `main` checks
-everything again, always, and the only thing passed between jobs is the artifact of the
-same run: same run, same commit, and its SHA-256 checked by `deploy-over-ssh.sh` and by
-the server.
+The gain would be the tests of the push, about four minutes on a 2 vCPU runner. And the
+push is now the only run that always has the whole suite: a pull request selects. So a
+push to `main` checks everything again, always, and the only thing passed between steps
+and jobs is the artifact of the same run: same run, same commit, and its SHA-256 checked
+by `deploy-over-ssh.sh` and by the server.
 
 ### Concurrency and order of deployments
 
@@ -493,32 +557,51 @@ its commit is still the last one of `main`:
 * A *Run workflow* without *deploy* while a push waits replaces that push's run: that
   commit is not deployed automatically. Run the workflow with *deploy*.
 
-### Timings
+### Timings and minutes
 
-On GitHub only the runs of the public copy were measured, and only before this change.
-The rest are estimates for this repository's 2 vCPU runners: lab times by the
-calibration above.
+**Measured on GitHub**, only in the public copy of the repository (4 vCPU runners, the
+single job of Prompt 38, 2767 tests): 286-290 s per run. Installing Flutter 45-65 s,
+restoring its cache 11-15 s, `pub get` 7-11 s, analyze 18 s, tests 140-142 s, production
+test 7 s, build 28-29 s. Three runs that failed the format check stopped after 72-80 s.
+This repository is private: its runs, and so those of Prompt 42, could not be read
+from here.
 
-| | Before | Now |
+**Measured in the lab**, 2 vCPU, cold, 3280 tests: the tables above.
+
+**Estimated for this repository** (private, 2 vCPU runners): the lab times by the
+calibration of Prompt 42 (tests ×1.48, analyze ×1.21, build ×1.33), plus about 40 s of
+setup per job, from the GitHub steps measured (checkout, restoring and extracting the
+SDK, `pub get`). GitHub bills each job rounded up to the next minute; a Linux 2-core
+minute costs $0.006.
+
+| | Prompt 42 | Now |
 |---|---|---|
-| Installing Flutter, with the cache | 45-47 s (measured) | about 7 s (estimate) |
-| Restoring the SDK cache | 9-15 s (measured) | about 15 s (estimate: a bigger file to write) |
-| Analyze | 18 s on 4 vCPU (measured); about 20 s on 2 vCPU | about 20 s, in `build` |
-| Tests | 140-142 s on 4 vCPU (measured, 2767 tests); about 5 min on 2 vCPU (estimate) | about 2-2.3 min per shard, both at once (estimate) |
-| Build | 28-29 s (measured) | about 31 s, in `build` |
-| A pull request | about 7.5 min (estimate) | about 3 min (estimate) |
-| Merge to deployed | about 7.5 min + `deploy` (not measured) | about 3 min + `deploy` (not measured) |
-| Runner minutes per run | about 7.5 (8 billed) | about 7-7.5 (9 billed: 4 jobs, each rounded up) |
-| Whole suite per merged pull request | 2 | 2 |
+| Push to `main`: billed minutes | 9 | 6 |
+| Push to `main`: result after | about 3.2 min | about 5.8 min |
+| Pull request: billed minutes | 9 | 2 (documentation) to 6 (whole suite); about 5 on average |
+| Pull request: result after | about 3.2 min | 1.8 to 5.8 min; about 4.9 on average |
+| Merged pull request, with one run of the pull request | 18 | about 11 |
+| Merged pull request, with two runs of the pull request | 27 | about 17 |
+| Runs with the whole suite, per merged pull request | every run of the pull request, and `main` | `main` (and the pull request only when it cannot select) |
+| Artifacts kept | every run | push to `main` and *Run workflow* |
+
+`deploy` is the same in both and not counted (it was never measured: about one more
+billed minute). At the pace of the last weeks, 36 pull requests in seven and a half weeks
+(about 20 a month), with one run per pull request: about 360 billed minutes a month
+before and 230 now (about $2.2 and $1.4); with two, 540 and 340 ($3.2 and $2.0).
 
 ### Diagnosis and recovery
 
-* **`verify` failed**: its message says which part (`compilacion failure`, `tests
-  failure`). Open that job; each shard lists its files before running them.
-* **A shard failed**: locally, `infra/web/ci/test-shard.sh <index> 2` (index from 0) runs
-  the same files, or `flutter test <file>` the one that failed.
-* **Re-running**: *Re-run failed jobs* repeats only what failed; `verify` runs again, and
-  on `main` `deploy` still checks the commit is the last one.
+* **`Comprobar y compilar` failed**: the step in red says what (format, analysis, tests,
+  production test, build, bundle). The steps after it did not run.
+* **A test failed**: `flutter test <file>` locally. In a pull request, the log of
+  *Tests* says which files ran and why each one.
+* **A pull request ran fewer tests than wanted**: *Run workflow* on its branch runs all
+  of them ([above](#running-the-whole-suite-before-merging)).
+* **`select-tests.py fallo`** (a warning): the whole suite ran instead; the error is
+  above it. Locally: `python3 infra/web/ci/select-tests.py --base origin/main`.
+* **Re-running**: *Re-run jobs*. On `main`, `deploy` still checks the commit is the last
+  one.
 * **A suspicious SDK cache**: delete `flutter-sdk-tar-linux-...` in *Actions → Caches*.
   The next run builds it again from Google's archive.
 * **Flutter changed and the first run stops on the `.tar`**: see *Updating*.
@@ -726,8 +809,13 @@ file, `nginx -t && systemctl reload nginx`, and repeat the assistance.
   `FLUTTER_TAR_SHA256`: the first run stops and says it (`el .tar del SDK comprobado
   tiene el SHA-256 ...`), or locally `xz -dc flutter_linux_<version>-stable.tar.xz |
   sha256sum` once the archive's own SHA-256 was checked.
-* **The test split**: `infra/web/ci/test-weights.tsv`, measured again
-  ([the tests](#the-tests)); the number of shards, in the matrix of the workflow.
+* **The test selection** (`infra/web/ci/select-tests.py`): when a test reaches a package
+  nobody reviewed, the selector runs it always and the log of *Tests* says so
+  (`Paquetes sin revisar`). Review what the package does with files in a test, and add
+  it to `ALLOWED_PACKAGES`. A new kind of file that tests use without importing it (a
+  fixture directory, generated code) needs nothing: an unknown path already runs the
+  whole suite. Add a path to `READ_ONLY_*` only if no test compiles or loads it, and
+  then run `check-test-graph.py`, `check-select-tests.py` and `ci-lab.sh`.
 * **The production backend URL**: `config/production.json`, `BACKEND` in
   `infra/web/bin/rc-web-deploy` (then `setup-vps.sh`), the `connect-src` of the CSP, and
   the CORS variables of the backend.
@@ -745,8 +833,9 @@ file, `nginx -t && systemctl reload nginx`, and repeat the assistance.
 | `Connection timed out` | Port 22 at the DigitalOcean firewall |
 | `main ya esta en ...` | A newer commit exists: run the workflow again, not the old run |
 | `Hay .dart cambiados sin formatear` | `dart format <files>` on the files it lists, and commit |
-| `No se puede publicar: compilacion ..., tests ...` | The job that is not `success`: `Analizar y compilar` or a `Tests N de 2` |
-| `test-shards: ...` | A test file in no shard or in two, a shard without files (more shards than files), or files git does not know. The message names them |
+| *Comprobar y compilar* in red | The step in red: format, analysis, tests, production test, build or bundle. Those after it did not run |
+| `select-tests.py fallo: se ejecuta la suite completa` | The selector failed and the whole suite ran instead: nothing was skipped. Its error is just above |
+| `run-tests: TEST_SCOPE ...` / `TEST_CONCURRENCY no valido` | The workflow or the environment of *Tests* was changed: `all` or `changed`, and a positive number |
 | `install-flutter: el .tar del SDK comprobado tiene el SHA-256 ...` | Flutter changed: that value is the new `FLUTTER_TAR_SHA256` (see *Updating*) |
 | `install-flutter: el SDK descargado no tiene el SHA-256 ...` | The download is not Google's archive for that version. Never change `FLUTTER_SHA256` to make it pass: check `releases_linux.json` |
 | `config/production.json: ...` | Only `APP_ENVIRONMENT=production` and an `https://` origin are accepted |
@@ -778,6 +867,42 @@ operational**.
 
 ## What was validated
 
+### CI cost optimization
+
+2026-12-22. Nothing ran on GitHub, on the VPS or against production, no secret, variable
+or setting of GitHub was touched, and nothing was pushed.
+
+**GitHub, read only**: the public copy of the repository still has only the six runs of
+Prompt 42's measurements, all before Prompt 42; no run of Prompt 42's workflow or of this
+one could be read. The billing rule (each job rounded up to the next minute, $0.006 per
+Linux 2-core minute) is GitHub's documentation.
+
+**In a disposable Ubuntu 24.04** (WSL on a Ryzen 9 9950X; the runner on two threads of
+one core, like a 2 vCPU runner; every timed job cold: no `build/`, `.dart_tool` or
+analyzer cache), with Flutter 3.41.6 from Google's archive and the workflow's SHA-256:
+
+| | |
+|---|---|
+| `check-workflow.py` | 61 checks: triggers without path filters, permissions, the secret in one step, actions pinned, the two jobs, the order of the steps of `check`, only the upload with a condition, `deploy` without status functions, the tests and the artifact of each event, no matrix, cache keys, `shellcheck` on every `run:`, `deploy` with 108 combinations of event, branch, input and variable |
+| `check-select-tests.py` | 57 checks in a toy repository: every kind of change (a `part`, the web branch of a conditional export, a helper, a `.dart` of `tool/`, a new test, a deleted file still imported, an unreviewed package, each read-only path, each path that runs the whole suite, a missing base, no change), tricky directives (comments, annotations, conditions with strings, raw and adjacent strings, unterminated strings, interpolation, other schemes, a directive after the directives); `run-tests.sh` with a fake `flutter` for every event, a missing base, a failing selector, a failing test |
+| `check-test-graph.py` | 125 of 125 test files compiled by Flutter's frontend: no file of the repository they compile is missing from the selector's closure; one more in the closure, the web branch of a conditional export (Windows and Linux) |
+| `ci-lab.sh` | 44 checks. A: a push to `main`, the whole job (212 s), 125 files and 3280 tests. B: four pull requests, 28, 81 and 5 files passing, and a broken label failing at *Tests* without building; a change to `pubspec.yaml` runs the whole suite. C: `check-test-graph.py`. E: a syntax error in six files; the test files that stopped loading because of it were exactly those that import it (21, 20, 76, 23, 24, 1), all selected. D: a pull request and a change of `main` that pass alone and do not compile together. F, G: the SDK cache missing and altered. H: a broken build. I: a missing, altered or foreign artifact is not sent. M: the run of an older commit does not deploy. O: four changes to the workflow caught by `check-workflow.py` |
+| Comparison | Prompt 42's jobs on `main` (`2b2e2b2`, the same Dart code): the shards alone 82.8 and 91.4 s; the three jobs at the same time on one machine 58, 104 and 106 s. The whole suite in one runner: 165.4-168.6 s in four runs, peak 2.08 GB in a 7 GB cgroup. With `--file-reporter json` it took 193.5 s: the lab times it without, as the CI runs it |
+| History | `replay-selection.py` over the 36 pull requests merged into `main` |
+| `shellcheck` | `run-tests.sh`, `ci-lab.sh` and `check-format.sh`, no warnings |
+
+In scenario E, with `failure.dart` broken, one more file, which does not import it,
+failed to load twice: *The Dart compiler exited unexpectedly*. The compiler of `flutter
+test` sometimes stops after many errors in a row; the lab lists those apart and counts
+only the files whose error names the broken one.
+
+**Not validated**: GitHub itself, so every GitHub time and minute above is an estimate:
+the job on a real 2 vCPU runner, restoring its caches, the base of a real pull request
+(`github.event.pull_request.base.sha` with `fetch-depth: 0`), the second *Comprobar y
+compilar* of a *Run workflow* on a pull request's branch, billing, and `deploy`. The pull
+request with this change is the first test: it changes the workflow, so it runs the
+whole suite; the next pull request that only touches `lib/` will run a selection.
+
 ### Prompt 42: the CI pipeline
 
 2026-12-21. Nothing ran on GitHub, on the VPS or against production, and no secret,
@@ -797,7 +922,7 @@ from Google's archive and the workflow's SHA-256:
 | `install-flutter.sh` | 24 checks: the `.tar` created from the checked `.tar.xz`, then used from the cache (5 s instead of 41-49 s); an altered `.tar` neither used nor kept; a wrong `FLUTTER_TAR_SHA256` installs nothing and names the right one; another `.tar.xz` is still refused; without `FLUTTER_TAR_SHA256`, as before |
 | `check-workflow.py` | 58 checks: triggers, permissions, the secret in one step, actions pinned, the jobs and their dependencies, no `continue-on-error` or retries, the matrix and the split, cache keys, `shellcheck` on every `run:`, `verify` with the 16 combinations of results, `deploy` with 108 combinations of event, branch, input and variable |
 | `ci-lab.sh` | 33 checks. A: `build` and both shards at once (54, 90 and 92 s), the shards adding up to the 117 files and 3124 passed tests. B: a failing test fails its shard and `verify`. D: a pull request and a change of `main` that pass alone and do not compile together. F, G: the SDK cache missing and altered. H: a broken build. I: a missing, altered or foreign artifact is not sent (no connection is made). M: the run of an older commit does not deploy. O: a change to the workflow caught by `check-workflow.py`; more shards than files refused |
-| Tests | The measurements of [the tests](#the-tests): the whole suite with `-j 1`, `2` and `4`, and in 2, 3 and 4 shards; every run complete and passing |
+| Tests | The whole suite with `-j 1`, `2` and `4`, and in 2, 3 and 4 shards; every run complete and passing |
 
 With 16 processes on 2 vCPU, which `flutter test` chooses in the lab (Dart sees the 32
 CPUs of the host), *repeated readiness never produces a second negotiation* of
