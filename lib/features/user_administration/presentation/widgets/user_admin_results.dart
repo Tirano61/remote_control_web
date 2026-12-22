@@ -13,6 +13,7 @@ class UserAdminResults extends StatelessWidget {
     required this.users,
     required this.ownUserId,
     required this.onChangeAccess,
+    required this.onChangePassword,
     super.key,
   });
 
@@ -20,13 +21,17 @@ class UserAdminResults extends StatelessWidget {
 
   final List<AdministeredUser> users;
 
-  /// The administrator using the console. Their own account has no action: the
-  /// backend refuses a self-deactivation, which is what guarantees that there is
-  /// always an administrator left.
+  /// The administrator using the console. Their own account cannot be
+  /// deactivated: the backend refuses a self-deactivation, which is what
+  /// guarantees that there is always an administrator left. Its password can be
+  /// changed, as any other.
   final String ownUserId;
 
   /// Activate an inactive account, deactivate an active one.
   final ValueChanged<AdministeredUser> onChangeAccess;
+
+  /// Set a new password for any account, active or not, the own one included.
+  final ValueChanged<AdministeredUser> onChangePassword;
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
@@ -59,7 +64,27 @@ class UserAdminResults extends StatelessWidget {
     },
   );
 
-  Widget _actionOf(BuildContext context, AdministeredUser user) {
+  /// Both actions of an account, one under the other when there is no room.
+  Widget _actionOf(BuildContext context, AdministeredUser user) => Wrap(
+    spacing: 8,
+    runSpacing: 6,
+    crossAxisAlignment: WrapCrossAlignment.center,
+    children: [
+      _accessOf(context, user),
+      TextButton.icon(
+        key: Key('user_admin_password_${user.id}'),
+        style: TextButton.styleFrom(
+          visualDensity: VisualDensity.compact,
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+        ),
+        onPressed: () => onChangePassword(user),
+        icon: const Icon(Icons.key_outlined, size: 18),
+        label: const Text('CAMBIAR CONTRASEÑA', softWrap: false),
+      ),
+    ],
+  );
+
+  Widget _accessOf(BuildContext context, AdministeredUser user) {
     if (user.id == ownUserId) {
       final theme = Theme.of(context);
       return Text(
@@ -90,10 +115,10 @@ Widget _state(AdministeredUser user) => AccessStateChip(
 
 /// Column widths of the table, as flex factors.
 class _Columns {
-  static const int user = 40;
-  static const int roles = 24;
-  static const int state = 16;
-  static const int action = 20;
+  static const int user = 34;
+  static const int roles = 20;
+  static const int state = 14;
+  static const int action = 32;
 }
 
 Widget _cell(int flex, Widget child) => Expanded(

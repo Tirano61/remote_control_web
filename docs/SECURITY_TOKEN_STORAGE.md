@@ -112,7 +112,14 @@ Accepted, with the following mitigations already in place:
   stolen token expires on its own and cannot be silently renewed forever.
 * **No password at rest.** The password exists only inside the login form's
   `TextEditingController` while the field is on screen. It never enters a BLoC
-  state, never reaches storage and never reaches a log.
+  state, never reaches storage and never reaches a log. The same holds for the
+  passwords an administrator types to create an account or to give one a new
+  password ([USER_ADMINISTRATION.md](USER_ADMINISTRATION.md#changing-a-password)).
+* **A password change is a revocation.** When an administrator changes the
+  password of their own account, the backend refuses every token the account had,
+  this tab's included, before it answers. The console drops that token — only that
+  one: a login made since in another tab stays — and goes to the login page. Nothing
+  signs in on its own.
 * **No secrets in logs.** No Dio logging interceptor is installed, transport
   errors are reduced to a status code before leaving the data layer, and
   `UserSession`, `LoginState` and the session BLoC events/states override
@@ -129,6 +136,4 @@ Accepted, with the following mitigations already in place:
 ```text
 strict Content-Security-Policy in web/index.html
 HttpOnly cookie authentication (requires a backend contract change)
-changing a password (does not exist in the contract). Deactivating an account does
-  revoke its tokens, at once
 ```

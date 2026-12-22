@@ -61,10 +61,13 @@ import '../features/technician_realtime/presentation/bloc/signaling_join/signali
 import '../features/technician_realtime/presentation/bloc/technician_realtime/technician_realtime_bloc.dart';
 import '../features/user_administration/data/datasources/user_administration_remote_data_source.dart';
 import '../features/user_administration/data/repositories/user_administration_repository_impl.dart';
+import '../features/user_administration/domain/entities/administered_user.dart';
 import '../features/user_administration/domain/repositories/user_administration_repository.dart';
+import '../features/user_administration/domain/usecases/change_user_password.dart';
 import '../features/user_administration/domain/usecases/create_user.dart';
 import '../features/user_administration/domain/usecases/load_users.dart';
 import '../features/user_administration/domain/usecases/set_user_active.dart';
+import '../features/user_administration/presentation/bloc/password_change/password_change_cubit.dart';
 import '../features/user_administration/presentation/bloc/user_change/user_change_cubit.dart';
 import '../features/user_administration/presentation/bloc/user_list/user_list_cubit.dart';
 import '../features/webrtc/data/datasources/ice_configuration_remote_data_source.dart';
@@ -274,6 +277,9 @@ class AppDependencies {
   late final SetUserActive setUserActive = SetUserActive(
     repository: userAdministrationRepository,
   );
+  late final ChangeUserPassword changeUserPassword = ChangeUserPassword(
+    repository: userAdministrationRepository,
+  );
   late final LoadSupportRequests loadSupportRequests = LoadSupportRequests(
     repository: supportRequestRepository,
   );
@@ -480,6 +486,24 @@ class AppDependencies {
     createUser: createUser,
     setUserActive: setUserActive,
     onUsersChanged: onUsersChanged,
+  );
+
+  /// One change of the password of [user], for the dialog that asks for it.
+  ///
+  /// [onUsersChanged] reads `GET /auth/users` again. [onOwnPasswordChanged]
+  /// is told when [isOwnAccount] and the backend revoked the session that asked.
+  PasswordChangeCubit createPasswordChangeCubit({
+    required AdministeredUser user,
+    required bool isOwnAccount,
+    required void Function() onUsersChanged,
+    required void Function({required bool isRevocationIncomplete})
+    onOwnPasswordChanged,
+  }) => PasswordChangeCubit(
+    changeUserPassword: changeUserPassword,
+    user: user,
+    isOwnAccount: isOwnAccount,
+    onUsersChanged: onUsersChanged,
+    onOwnPasswordChanged: onOwnPasswordChanged,
   );
 
   /// Rules that only exist at the level of the whole console.

@@ -51,6 +51,7 @@ class UserSessionBloc extends Bloc<UserSessionEvent, UserSessionState> {
     on<UserSessionSignOutRequested>(_onSignOutRequested);
     on<UserSessionVerificationRequested>(_onVerificationRequested);
     on<UserSessionStoreChanged>(_onStoreChanged);
+    on<UserSessionPasswordChanged>(_onPasswordChanged);
   }
 
   final RestoreSession _restoreSession;
@@ -66,6 +67,11 @@ class UserSessionBloc extends Bloc<UserSessionEvent, UserSessionState> {
   /// per session: a burst of doubts costs one request, and its answer settles
   /// all of them.
   int? _verifyingEpoch;
+
+  /// The last session that ended because the backend refused its token, while
+  /// no other has been signed in since. Its explanation can still be made more
+  /// precise by whoever caused the refusal.
+  UserSession? _refusedSession;
 
   Future<void> _onStarted(
     UserSessionStarted event,
@@ -86,6 +92,13 @@ class UserSessionBloc extends Bloc<UserSessionEvent, UserSessionState> {
   void _onSignedIn(UserSessionSignedIn event, Emitter<UserSessionState> emit) {
     _epoch++;
     emit(UserSessionAuthenticated(event.session));
+  }
+
+  @override
+  void onChange(Change<UserSessionState> change) {
+    super.onChange(change);
+    // A session on screen again: the refused one is no longer the last.
+    if (change.nextState is UserSessionAuthenticated) _refusedSession = null;
   }
 
   /// The console has a reason to doubt the session — the server closed its
@@ -123,6 +136,9 @@ class UserSessionBloc extends Bloc<UserSessionEvent, UserSessionState> {
         case SessionRevoked(:final reason):
           logDebug('user session revoked (${reason.name})');
           _epoch++;
+          if (reason == SessionRevocationReason.tokenRejected) {
+            _refusedSession = (state as UserSessionAuthenticated).session;
+          }
           emit(
             UserSessionUnauthenticated(
               notice: _notice(reason, event.noticeIfRevoked, event.detail),
@@ -141,6 +157,7 @@ class UserSessionBloc extends Bloc<UserSessionEvent, UserSessionState> {
     // Already signed out: a second 401 arriving from another in-flight request
     // must not overwrite the reason the user is already reading.
     if (state is UserSessionUnauthenticated) return;
+    final shown = state;
     _epoch++;
     // A request that found no token of this user to send looks like a rejected
     // one: what another tab did is the better explanation.
@@ -149,6 +166,9 @@ class UserSessionBloc extends Bloc<UserSessionEvent, UserSessionState> {
     // Another invalidation may have finished while the token was dropped:
     // the first reason given is the one the user reads.
     if (state is UserSessionUnauthenticated) return;
+    if (lost == null && shown is UserSessionAuthenticated) {
+      _refusedSession = shown.session;
+    }
     emit(
       UserSessionUnauthenticated(
         notice: _notice(lost, event.notice, event.detail),
@@ -180,6 +200,36 @@ class UserSessionBloc extends Bloc<UserSessionEvent, UserSessionState> {
         notice: _notice(lost, kSessionExpiredNotice, event.detail),
       ),
     );
+  }
+
+  /// The user changed their own password, and the backend says it revoked the
+  /// session that asked: see [UserSessionPasswordChanged].
+  Future<void> _onPasswordChanged(
+    UserSessionPasswordChanged event,
+    Emitter<UserSessionState> emit,
+  ) async {
+    final current = state;
+    if (current is UserSessionUnauthenticated) {
+      // The closed socket got there first, and the session already ended for
+      // the same reason: only its explanation is now known.
+      if (_refusedSession == event.session) {
+        _refusedSession = null;
+        emit(UserSessionUnauthenticated(notice: event.notice));
+      }
+      return;
+    }
+    if (current is! UserSessionAuthenticated ||
+        current.session != event.session) {
+      return;
+    }
+    logDebug('user session revoked by a change of its own password');
+    _epoch++;
+    // The token that sent the change was reported as refused: that one goes,
+    // and a newer login of another tab stays.
+    await _logOut.afterRejection();
+    // Another way of ending it may have finished meanwhile; this one says why.
+    if (state is UserSessionAuthenticated && state != current) return;
+    emit(UserSessionUnauthenticated(notice: event.notice));
   }
 
   static String _notice(

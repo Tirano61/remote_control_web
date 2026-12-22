@@ -28,6 +28,15 @@ abstract interface class UserAdministrationRemoteDataSource {
     required bool isActive,
     required String token,
   });
+
+  /// `PATCH /auth/users/:id/password` with `newPassword`, the only property it
+  /// takes: neither the previous password of the account nor the
+  /// administrator's. Answers `204` with no body.
+  Future<void> changePassword({
+    required String id,
+    required String newPassword,
+    required String token,
+  });
 }
 
 class UserAdministrationRemoteDataSourceImpl
@@ -38,6 +47,7 @@ class UserAdministrationRemoteDataSourceImpl
   static const String registerPath = '/auth/register';
   static const String usersPath = '/auth/users';
   static String userPath(String id) => '$usersPath/$id';
+  static String passwordPath(String id) => '${userPath(id)}/password';
 
   final ApiClient _apiClient;
 
@@ -96,5 +106,20 @@ class UserAdministrationRemoteDataSourceImpl
       bearerToken: token,
     );
     return AdministeredUserDto.fromJson(response.data);
+  }
+
+  @override
+  Future<void> changePassword({
+    required String id,
+    required String newPassword,
+    required String token,
+  }) async {
+    // A `204` has no body, and nothing of a body would be read: the answer
+    // carries no account, no token and no password.
+    await _apiClient.patch(
+      passwordPath(id),
+      body: {'newPassword': newPassword},
+      bearerToken: token,
+    );
   }
 }

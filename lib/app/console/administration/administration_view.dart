@@ -40,6 +40,7 @@ class ConsoleAdministrationView extends StatefulWidget {
     required this.launcher,
     required this.onBackToAssistance,
     required this.onOpenDeviceDetail,
+    required this.onOpenAddScaleHelp,
     super.key,
   });
 
@@ -52,6 +53,9 @@ class ConsoleAdministrationView extends StatefulWidget {
   final DeviceAdministrationLauncher launcher;
   final VoidCallback onBackToAssistance;
   final ValueChanged<String> onOpenDeviceDetail;
+
+  /// AYUDA of the devices tab: the guide on adding a scale.
+  final VoidCallback onOpenAddScaleHelp;
 
   @override
   State<ConsoleAdministrationView> createState() =>
@@ -156,6 +160,7 @@ class ConsoleAdministrationViewState extends State<ConsoleAdministrationView> {
                       calendar: widget.calendar,
                       launcher: widget.launcher,
                       onOpenDetail: widget.onOpenDeviceDetail,
+                      onOpenHelp: widget.onOpenAddScaleHelp,
                     ),
                   ),
                 AdministrationArea.users => BlocProvider<UserListCubit>.value(
@@ -165,6 +170,8 @@ class ConsoleAdministrationViewState extends State<ConsoleAdministrationView> {
                     onCreate: () => _userLauncher.createUser(context),
                     onChangeAccess: (user) =>
                         _userLauncher.changeAccess(context, user),
+                    onChangePassword: (user) =>
+                        _userLauncher.changePassword(context, user),
                   ),
                 ),
               },

@@ -8,6 +8,7 @@ import '../../../../core/presentation/widgets/console_section.dart';
 import '../../../../features/devices/domain/entities/device.dart';
 import '../../../../features/devices/presentation/bloc/devices/devices_bloc.dart';
 import '../../../../features/remote_session_history/domain/time/local_calendar.dart';
+import '../../add_scale_help_button.dart';
 import '../device_admin_query.dart';
 import '../device_administration_launcher.dart';
 import 'device_admin_results.dart';
@@ -23,6 +24,7 @@ class DeviceAdminSection extends StatelessWidget {
     required this.calendar,
     required this.launcher,
     required this.onOpenDetail,
+    this.onOpenHelp,
     super.key,
   });
 
@@ -31,6 +33,9 @@ class DeviceAdminSection extends StatelessWidget {
 
   /// Opens the detail of the device with this internal id.
   final ValueChanged<String> onOpenDetail;
+
+  /// Opens the help on how to add a scale. No AYUDA without it.
+  final VoidCallback? onOpenHelp;
 
   @override
   Widget build(BuildContext context) => BlocBuilder<DevicesBloc, DevicesState>(
@@ -44,11 +49,23 @@ class DeviceAdminSection extends StatelessWidget {
         key: const Key('device_admin_section'),
         title: 'DISPOSITIVOS',
         subtitle: state is DevicesLoaded ? _subtitle(state.devices) : null,
-        trailing: FilledButton.icon(
-          key: const Key('device_admin_create'),
-          onPressed: create,
-          icon: const Icon(Icons.add, size: 18),
-          label: Text(isNarrow ? 'NUEVO' : 'NUEVO DISPOSITIVO'),
+        trailing: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (onOpenHelp case final onOpenHelp?) ...[
+              AddScaleHelpButton(
+                buttonKey: const Key('device_admin_help'),
+                onPressed: onOpenHelp,
+              ),
+              const SizedBox(width: 8),
+            ],
+            FilledButton.icon(
+              key: const Key('device_admin_create'),
+              onPressed: create,
+              icon: const Icon(Icons.add, size: 18),
+              label: Text(isNarrow ? 'NUEVO' : 'NUEVO DISPOSITIVO'),
+            ),
+          ],
         ),
         child: switch (state) {
           DevicesInitial() || DevicesLoading() => const ConsoleLoadingState(),
