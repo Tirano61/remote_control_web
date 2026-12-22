@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -7,6 +8,8 @@ import '../../core/error/failure.dart';
 import '../../features/auth/domain/entities/authenticated_user.dart';
 import '../../features/auth/presentation/bloc/user_session/user_session_bloc.dart';
 import '../../features/devices/presentation/bloc/devices/devices_bloc.dart';
+import '../../features/help/data/help_catalog.dart';
+import '../../features/help/domain/entities/help_guide.dart';
 import '../../features/remote_session/presentation/bloc/remote_session/remote_session_bloc.dart';
 import '../../features/remote_session/presentation/bloc/remote_transmission/remote_transmission_cubit.dart';
 import '../../features/remote_session/presentation/widgets/active_assistance_section.dart';
@@ -31,6 +34,7 @@ import 'device_board/widgets/activity_summary_bar.dart';
 import 'device_board/widgets/device_board_section.dart';
 import 'device_detail/device_detail_cubit.dart';
 import 'device_detail/widgets/device_detail_view.dart';
+import 'help_view.dart';
 import 'history_view.dart';
 import 'technician_console_coordinator.dart';
 
@@ -196,7 +200,10 @@ enum ConsoleDestination {
   history('Historial', Icons.history),
 
   /// Only offered to an `admin`.
-  administration('Administración', Icons.admin_panel_settings_outlined);
+  administration('Administración', Icons.admin_panel_settings_outlined),
+
+  /// The manual, for every role. Static: it reads nothing.
+  help('Ayuda', Icons.help_outline);
 
   const ConsoleDestination(this.label, this.icon);
 
@@ -233,13 +240,14 @@ class _ConsoleScaffold extends StatefulWidget {
 /// queue sit side by side under the activity summary; below it they stack.
 /// The open assistance always comes first, full width.
 ///
-/// Panel, history, device detail and administration are the children of an
-/// [IndexedStack]. The panel — and with it the assistance, its video and its
+/// Panel, history, device detail, administration and help are the children of
+/// an [IndexedStack]. The panel — and with it the assistance, its video and its
 /// remote control — stays mounted while any of the others is on screen: only its
-/// painting, pointer input and focus are suspended. The history and the
-/// administration are built the first time they are opened and then kept, so
-/// coming back shows the same page and filters. The detail exists while a device
-/// is selected, and coming back from it finds the list as it was left.
+/// painting, pointer input and focus are suspended. The history, the
+/// administration and the help are built the first time they are opened and then
+/// kept, so coming back shows the same page, filters and guide. The detail exists
+/// while a device is selected, and coming back from it finds the list as it was
+/// left.
 class _ConsoleScaffoldState extends State<_ConsoleScaffold> {
   /// Content width from which devices and requests share a row.
   static const double twoColumnBreakpoint = 1180;
@@ -265,10 +273,23 @@ class _ConsoleScaffoldState extends State<_ConsoleScaffold> {
   /// Where the open detail was opened from: it is only on screen there.
   ConsoleDestination _detailHost = ConsoleDestination.panel;
 
+  /// Same as [_historyBuilt], for the help.
+  bool _helpBuilt = false;
+
+  /// The guide the help shows, also while it is not on screen.
+  HelpGuideId _helpGuide = HelpCatalog.guides.first.id;
+
+  /// Where the help was opened from: its back button returns there.
+  ConsoleDestination _helpReturn = ConsoleDestination.panel;
+
   void _go(ConsoleDestination destination) {
     if (destination == _destination) return;
     final history = context.read<RemoteSessionHistoryBloc>();
     setState(() {
+      if (destination == ConsoleDestination.help) {
+        _helpReturn = _destination;
+        _helpBuilt = true;
+      }
       _destination = destination;
       if (destination == ConsoleDestination.history) _historyBuilt = true;
       if (destination == ConsoleDestination.administration) {
@@ -291,6 +312,21 @@ class _ConsoleScaffoldState extends State<_ConsoleScaffold> {
       if (mounted) _reveal(_assistanceKey);
     });
   }
+
+  /// From a list of devices: the help, on [guide].
+  void _openHelp(HelpGuideId guide) {
+    setState(() => _helpGuide = guide);
+    _go(ConsoleDestination.help);
+  }
+
+  /// The back button of the help: the place it was opened from, as it was left.
+  void _closeHelp() => _go(_helpReturn);
+
+  String get _helpBackLabel => switch (_helpReturn) {
+    ConsoleDestination.history => 'VOLVER AL HISTORIAL',
+    ConsoleDestination.administration => 'VOLVER A ADMINISTRACIÓN',
+    ConsoleDestination.panel || ConsoleDestination.help => 'VOLVER AL PANEL',
+  };
 
   /// From the board or the administrative list: the detail of one device.
   void _openDeviceDetail(String deviceId) {
@@ -331,6 +367,9 @@ class _ConsoleScaffoldState extends State<_ConsoleScaffold> {
     if (_destination == ConsoleDestination.administration) {
       _destination = ConsoleDestination.panel;
     }
+    if (_helpReturn == ConsoleDestination.administration) {
+      _helpReturn = ConsoleDestination.panel;
+    }
     context.read<DeviceDetailCubit>().dismiss();
   }
 
@@ -359,6 +398,10 @@ class _ConsoleScaffoldState extends State<_ConsoleScaffold> {
         );
       case ConsoleDestination.administration:
         _administrationKey.currentState?.refresh();
+      // The manual is part of the application: there is nothing to read again,
+      // and the button is disabled there.
+      case ConsoleDestination.help:
+        break;
     }
   }
 
@@ -432,7 +475,7 @@ class _ConsoleScaffoldState extends State<_ConsoleScaffold> {
           ],
           destination: _destination,
           onDestinationSelected: _go,
-          onRefresh: _refresh,
+          onRefresh: _destination == ConsoleDestination.help ? null : _refresh,
         ),
         body: SafeArea(
           child: BlocBuilder<DeviceDetailCubit, DeviceDetailState>(
@@ -446,6 +489,7 @@ class _ConsoleScaffoldState extends State<_ConsoleScaffold> {
                         ConsoleDestination.panel => 0,
                         ConsoleDestination.history => 1,
                         ConsoleDestination.administration => 3,
+                        ConsoleDestination.help => 4,
                       },
                 sizing: StackFit.expand,
                 children: [
@@ -486,6 +530,20 @@ class _ConsoleScaffoldState extends State<_ConsoleScaffold> {
                       launcher: administration,
                       onBackToAssistance: _backToAssistance,
                       onOpenDeviceDetail: _openDeviceDetail,
+                      onOpenAddScaleHelp: () => _openHelp(HelpGuideId.addScale),
+                    )
+                  else
+                    const SizedBox.shrink(),
+                  if (_helpBuilt)
+                    ConsoleHelpView(
+                      isAdministrator: user.isAdmin,
+                      guide: _helpGuide,
+                      onGuideSelected: (guide) =>
+                          setState(() => _helpGuide = guide),
+                      maxContentWidth: maxContentWidth,
+                      backLabel: _helpBackLabel,
+                      onBack: _closeHelp,
+                      onBackToAssistance: _backToAssistance,
                     )
                   else
                     const SizedBox.shrink(),
@@ -540,6 +598,7 @@ class _ConsoleScaffoldState extends State<_ConsoleScaffold> {
                       calendar: widget.calendar,
                       onViewAssistance: () => _reveal(_assistanceKey),
                       onOpenDetail: _openDeviceDetail,
+                      onOpenHelp: () => _openHelp(HelpGuideId.addScale),
                     ),
                   );
                   final support = KeyedSubtree(
@@ -624,18 +683,18 @@ class _ConsoleAppBar extends StatelessWidget implements PreferredSizeWidget {
   /// Below this width the header drops the labels.
   static const double compactBreakpoint = 900;
 
-  /// Title width from which Panel / Historial show their labels.
-  static const double labeledSwitchWidth = 520;
+  /// What a labeled segment of the switch takes besides its text: padding,
+  /// icon, the gap between them and its share of the border, at compact
+  /// density. The switch makes every segment as wide as the widest one.
+  static const double labeledSegmentChrome = 54;
 
-  /// Title width from which the product name sits next to the switch.
-  static const double brandedTitleWidth = 230;
+  /// A segment with only its icon.
+  static const double iconSegmentWidth = 56;
 
-  /// The same for an administrator, whose switch has a third, longer segment.
-  /// With the labels on, the product name is the first thing to give way: going
-  /// somewhere matters more than the brand.
-  static const double administratorLabeledSwitchWidth = 560;
-  static const double administratorBrandedIconsWidth = 320;
-  static const double administratorBrandedLabelsWidth = 820;
+  /// The monitor icon and the gaps around the product name.
+  static const double brandChrome = 24 + 12 + 16;
+
+  static const String productName = 'REMOTE CONTROL';
 
   final AuthenticatedUser user;
 
@@ -643,7 +702,9 @@ class _ConsoleAppBar extends StatelessWidget implements PreferredSizeWidget {
   final List<ConsoleDestination> destinations;
   final ConsoleDestination destination;
   final ValueChanged<ConsoleDestination> onDestinationSelected;
-  final VoidCallback onRefresh;
+
+  /// `null` where there is nothing to read again: the button is disabled.
+  final VoidCallback? onRefresh;
 
   @override
   Size get preferredSize => const Size.fromHeight(kToolbarHeight);
@@ -653,29 +714,42 @@ class _ConsoleAppBar extends StatelessWidget implements PreferredSizeWidget {
     final theme = Theme.of(context);
     final isCompact = MediaQuery.sizeOf(context).width < compactBreakpoint;
 
+    final brandStyle = theme.textTheme.titleMedium?.copyWith(
+      fontWeight: FontWeight.w700,
+      letterSpacing: 1.5,
+    );
+
     return AppBar(
       titleSpacing: 20,
       // The switch adapts to the width the title really gets, which depends
       // on the actions next to it: labels when there is room, icons when not,
-      // and the switch alone when even the product name does not fit.
+      // and the switch alone when even the product name does not fit. Going
+      // somewhere matters more than the brand, so the name gives way first.
+      //
+      // The widths come from the font the header is drawn with, so the same
+      // rule holds for any font, any text size and any number of places.
       title: LayoutBuilder(
         builder: (context, constraints) {
           final width = constraints.maxWidth;
-          final isAdministrator = destinations.contains(
-            ConsoleDestination.administration,
-          );
-          final isLabeled =
-              width >=
-              (isAdministrator
-                  ? administratorLabeledSwitchWidth
-                  : labeledSwitchWidth);
+          final scaler = MediaQuery.textScalerOf(context);
+          final widestLabel = destinations
+              .map(
+                (value) => _textWidth(
+                  value.label.toUpperCase(),
+                  theme.textTheme.labelLarge,
+                  scaler,
+                ),
+              )
+              .fold<double>(0, math.max);
+          final labeledWidth =
+              destinations.length * (widestLabel + labeledSegmentChrome);
+          final iconsWidth = destinations.length * iconSegmentWidth;
+          final brandWidth =
+              brandChrome + _textWidth(productName, brandStyle, scaler);
+          // One pixel of slack for the rounding of the layout.
+          final isLabeled = width >= labeledWidth + 1;
           final isBranded =
-              width >=
-              (!isAdministrator
-                  ? brandedTitleWidth
-                  : isLabeled
-                  ? administratorBrandedLabelsWidth
-                  : administratorBrandedIconsWidth);
+              width >= (isLabeled ? labeledWidth : iconsWidth) + brandWidth + 1;
           final switcher = _DestinationSwitch(
             destinations: destinations,
             destination: destination,
@@ -699,13 +773,10 @@ class _ConsoleAppBar extends StatelessWidget implements PreferredSizeWidget {
               const SizedBox(width: 12),
               Flexible(
                 child: Text(
-                  'REMOTE CONTROL',
+                  productName,
                   overflow: TextOverflow.ellipsis,
                   softWrap: false,
-                  style: theme.textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: 1.5,
-                  ),
+                  style: brandStyle,
                 ),
               ),
               const SizedBox(width: 16),
@@ -741,6 +812,19 @@ class _ConsoleAppBar extends StatelessWidget implements PreferredSizeWidget {
 
   void _signOut(BuildContext context) =>
       context.read<UserSessionBloc>().add(const UserSessionSignOutRequested());
+
+  /// How wide [text] is drawn in [style].
+  static double _textWidth(String text, TextStyle? style, TextScaler scaler) {
+    final painter = TextPainter(
+      text: TextSpan(text: text, style: style),
+      textDirection: TextDirection.ltr,
+      textScaler: scaler,
+      maxLines: 1,
+    )..layout();
+    final width = painter.width;
+    painter.dispose();
+    return width;
+  }
 }
 
 /// Panel / Historial, and Administración for an administrator.
@@ -786,7 +870,7 @@ class _RefreshButton extends StatelessWidget {
   const _RefreshButton({required this.isCompact, required this.onRefresh});
 
   final bool isCompact;
-  final VoidCallback onRefresh;
+  final VoidCallback? onRefresh;
 
   @override
   Widget build(BuildContext context) {
