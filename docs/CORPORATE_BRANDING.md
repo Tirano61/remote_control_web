@@ -24,8 +24,10 @@ web/icons/Icon-maskable-512.png   512 × 512     manifest "maskable"
 tool/web_icons/generate_web_icons.py   writes or checks the five files above
 ```
 
-Only `assets/logo.png` is listed under `assets:` in `pubspec.yaml`. Listing the whole
-`assets/` folder would ship the 1 MB `icon.png` to every browser for nothing.
+Of the corporate files, only `assets/logo.png` is listed under `assets:` in
+`pubspec.yaml` (next to `assets/help/`, the screenshots of AYUDA,
+[DEVICE_ONBOARDING_GUIDE.md](DEVICE_ONBOARDING_GUIDE.md)). Listing the whole `assets/`
+folder would ship the 1 MB `icon.png` to every browser for nothing.
 
 ## The logo on the sign-in screens
 
