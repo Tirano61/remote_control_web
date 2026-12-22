@@ -132,7 +132,8 @@ docs/INTEGRATED_E2E_VALIDATION.md  Diagnostics, video, control, navigation and
                                    Wi-Fi loss together on the T10A (Prompt 34)
 docs/GITHUB_ACTIONS_DEPLOYMENT.md  Production build, CI/CD, the VPS, Nginx,
                                    releases, rollback, browser cache (Prompt 38);
-                                   parallel jobs, test shards, SDK cache (Prompt 42)
+                                   SDK cache (Prompt 42); one job, pull requests
+                                   run the tests their changes reach, minutes
 docs/CORPORATE_BRANDING.md         Logo, web icons, where they come from and how
                                    to regenerate them (Prompt 41)
 docs/DEVICE_ONBOARDING_GUIDE.md    The manual of AYUDA (adding a scale, re-enrolling,
