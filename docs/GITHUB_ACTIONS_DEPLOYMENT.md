@@ -415,12 +415,12 @@ core (a 2 vCPU runner), starting cold:
 
 | | Steps, in the lab | Runner time on GitHub (estimate) | Billed minutes (estimate) | Result after (estimate) |
 |---|---|---|---|---|
-| One job (now) | 212 s | about 350 s | 6 | about 5.8 min |
+| One job (now) | 206-212 s | about 350 s | 6 | about 5.8 min |
 | Prompt 42: `build` + 2 shards + `verify` | 43 + 83 + 91 s | about 440 s | 9 (2 + 3 + 3 + 1) | about 3.2 min |
 
 The 43 s of `build` are those same steps in the single job (next to the shards, on one
 machine, they took 58 s). The two shards add up to 174 s of tests; the whole suite in one
-runner took 165-169 s in four runs. Splitting saves no test time, it only puts it side by side, and adds a
+runner took 164-169 s in five runs. Splitting saves no test time, it only puts it side by side, and adds a
 Flutter installation and a rounding per job. One runner costs a third fewer billed
 minutes and about a fifth less runner time per run, and gives its result later: on a
 push to `main`, about 2.6 minutes more between the merge and the deployment. Memory is
@@ -477,10 +477,10 @@ whole console they import most of `lib/`. A change in `lib/` almost always reach
 
 | In the lab (2 vCPU, cold) | Test files | Tests | Whole job |
 |---|---|---|---|
-| Pull request: a rule of ADMINISTRACION (`password_rules.dart`) | 28 of 125 | 133 s | 178 s |
-| Pull request: a core file (`failure.dart`) | 81 of 125 | 156 s | 196 s |
-| Pull request: only `docs/` | 5 of 125 | 7 s | 48 s |
-| Push to `main`: the whole suite | 125 | 169 s | 212 s |
+| Pull request: a rule of ADMINISTRACION (`password_rules.dart`) | 28 of 125 | 133-134 s | 178 s |
+| Pull request: a core file (`failure.dart`) | 81 of 125 | 154-156 s | 196 s |
+| Pull request: only `docs/` | 5 of 125 | 7 s | 48-49 s |
+| Push to `main`: the whole suite | 125 | 165-169 s | 206-212 s |
 
 Over the 36 pull requests merged into `main` (`replay-selection.py`, with today's
 durations): 6 would have run the whole suite (dependencies, assets, the workflow), 2 no
@@ -886,13 +886,13 @@ analyzer cache), with Flutter 3.41.6 from Google's archive and the workflow's SH
 | `check-workflow.py` | 61 checks: triggers without path filters, permissions, the secret in one step, actions pinned, the two jobs, the order of the steps of `check`, only the upload with a condition, `deploy` without status functions, the tests and the artifact of each event, no matrix, cache keys, `shellcheck` on every `run:`, `deploy` with 108 combinations of event, branch, input and variable |
 | `check-select-tests.py` | 57 checks in a toy repository: every kind of change (a `part`, the web branch of a conditional export, a helper, a `.dart` of `tool/`, a new test, a deleted file still imported, an unreviewed package, each read-only path, each path that runs the whole suite, a missing base, no change), tricky directives (comments, annotations, conditions with strings, raw and adjacent strings, unterminated strings, interpolation, other schemes, a directive after the directives); `run-tests.sh` with a fake `flutter` for every event, a missing base, a failing selector, a failing test |
 | `check-test-graph.py` | 125 of 125 test files compiled by Flutter's frontend: no file of the repository they compile is missing from the selector's closure; one more in the closure, the web branch of a conditional export (Windows and Linux) |
-| `ci-lab.sh` | 44 checks. A: a push to `main`, the whole job (212 s), 125 files and 3280 tests. B: four pull requests, 28, 81 and 5 files passing, and a broken label failing at *Tests* without building; a change to `pubspec.yaml` runs the whole suite. C: `check-test-graph.py`. E: a syntax error in six files; the test files that stopped loading because of it were exactly those that import it (21, 20, 76, 23, 24, 1), all selected. D: a pull request and a change of `main` that pass alone and do not compile together. F, G: the SDK cache missing and altered. H: a broken build. I: a missing, altered or foreign artifact is not sent. M: the run of an older commit does not deploy. O: four changes to the workflow caught by `check-workflow.py` |
-| Comparison | Prompt 42's jobs on `main` (`2b2e2b2`, the same Dart code): the shards alone 82.8 and 91.4 s; the three jobs at the same time on one machine 58, 104 and 106 s. The whole suite in one runner: 165.4-168.6 s in four runs, peak 2.08 GB in a 7 GB cgroup. With `--file-reporter json` it took 193.5 s: the lab times it without, as the CI runs it |
+| `ci-lab.sh` | 44 checks. A: a push to `main`, the whole job (206-212 s), 125 files and 3280 tests. B: four pull requests, 28, 81 and 5 files passing, and a broken label failing at *Tests* without building; a change to `pubspec.yaml` runs the whole suite. C: `check-test-graph.py`. E: a syntax error in six files; the test files that stopped loading because of it were exactly those that import it (21, 20, 76, 23, 24, 1), all selected. D: a pull request and a change of `main` that pass alone and do not compile together. F, G: the SDK cache missing and altered. H: a broken build. I: a missing, altered or foreign artifact is not sent. M: the run of an older commit does not deploy. O: four changes to the workflow caught by `check-workflow.py` |
+| Comparison | Prompt 42's jobs on `main` (`2b2e2b2`, the same Dart code): the shards alone 82.8 and 91.4 s; the three jobs at the same time on one machine 58, 104 and 106 s. The whole suite in one runner: 164.5-168.6 s in five runs, peak 2.08 GB in a 7 GB cgroup. With `--file-reporter json` it took 193.5 s: the lab times it without, as the CI runs it |
 | History | `replay-selection.py` over the 36 pull requests merged into `main` |
 | `shellcheck` | `run-tests.sh`, `ci-lab.sh` and `check-format.sh`, no warnings |
 
 In scenario E, with `failure.dart` broken, one more file, which does not import it,
-failed to load twice: *The Dart compiler exited unexpectedly*. The compiler of `flutter
+failed to load in every pass: *The Dart compiler exited unexpectedly*. The compiler of `flutter
 test` sometimes stops after many errors in a row; the lab lists those apart and counts
 only the files whose error names the broken one.
 

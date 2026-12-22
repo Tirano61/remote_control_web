@@ -246,7 +246,7 @@ mine = sorted(path for path, error in failed if os.path.basename(target) in erro
 other = sorted(f"{path}: {error.splitlines()[0] if error else '?'}" for path, error in failed if path not in mine)
 print("\n".join(mine))
 with open(os.path.join(os.path.dirname(report), "other-failures"), "w") as handle:
-    handle.write("\n".join(other))
+    handle.write("".join(f"{line}\n" for line in other))
 PY
 # fault FICHERO: un error de sintaxis al final y la suite entera, con todas las CPU
 # (hasta 16 procesos: cada uno ocupa unos 400 MB).
