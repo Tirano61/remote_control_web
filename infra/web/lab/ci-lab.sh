@@ -15,8 +15,8 @@
 #
 # LAB_CPUS: las CPU del runner, para cronometrar (dos hilos de un nucleo son un runner
 # de 2 vCPU). La inyeccion de fallos y la comparacion con el compilador usan todas: no
-# miden tiempo. LAB_OUT recibe los logs, los tiempos de cada paso y el informe JSON de
-# la suite entera (para replay-selection.py --report).
+# miden tiempo. LAB_OUT recibe los logs, los tiempos de cada paso y un informe JSON de
+# la suite entera, de una pasada aparte (para replay-selection.py --report).
 #
 # NO prueba GitHub Actions: ni runners, ni caches, ni la concurrencia, ni el
 # environment. Eso lo resume docs/GITHUB_ACTIONS_DEPLOYMENT.md.
@@ -54,6 +54,13 @@ clone() { # directorio
 commit_change() { # directorio mensaje: confirma lo que haya cambiado
   git -C "$1" add -A && git -C "$1" commit -qm "$2"
 }
+# cold DIRECTORIO: como un runner nuevo. Sin build/ (la cache de compilacion de
+# `flutter test` esta en build/test_cache), sin .dart_tool y sin la cache del
+# analizador (~/.dartServer). La de pub se conserva, como con actions/cache.
+cold() {
+  git -C "$1" clean -qfdx && rm -rf "$HOME/.dartServer" &&
+    (cd "$1" && flutter pub get --enforce-lockfile >/dev/null 2>&1)
+}
 
 # check_job NOMBRE DIRECTORIO SCOPE BASE EVENTO: los pasos del job "Comprobar y
 # compilar", en su orden, en las CPU del runner. Se para en el primer fallo, como
@@ -76,8 +83,7 @@ check_job() {
     }
     step 'Formato' infra/web/ci/check-format.sh "$base" &&
       step 'Analisis' flutter analyze &&
-      step 'Tests' env TEST_SCOPE="$scope" BASE="$base" GITHUB_EVENT_NAME="$event" \
-        infra/web/ci/run-tests.sh --file-reporter "json:$W/out/$name.json" &&
+      step 'Tests' env TEST_SCOPE="$scope" BASE="$base" GITHUB_EVENT_NAME="$event" infra/web/ci/run-tests.sh &&
       step 'Configuracion de produccion' flutter test --dart-define-from-file=config/production.json \
         test/core/this_build_configuration_test.dart &&
       step 'Compilar' infra/web/ci/build-web.sh &&
@@ -151,19 +157,23 @@ export PATH=$W/flutter/bin:$PATH CI=true
 
 section 'A. Un push a main: el job entero, con la suite completa'
 clone "$W/main" || exit 1
+git -C "$W/main" clean -qfdx && rm -rf "$HOME/.dartServer"
 start=$(now)
-(cd "$W/main" && rm -rf .dart_tool && runner flutter pub get --enforce-lockfile >/dev/null 2>&1)
+(cd "$W/main" && runner flutter pub get --enforce-lockfile >/dev/null 2>&1)
 PUB_SECONDS=$(since "$start")
 echo "        instalar Flutter desde la cache: $INSTALL_SECONDS s; flutter pub get: $PUB_SECONDS s"
 BASE_COMMIT=$(git -C "$W/main" merge-base HEAD origin/main 2>/dev/null || git -C "$W/main" rev-parse HEAD^)
 check_job main "$W/main" all "$BASE_COMMIT" push
 show_steps main
 check 'A. el job pasa entero' passed_job main
-read -r passed suites < <(tests_in "$W/out/main.json")
-all=$(git -C "$W/main" ls-files 'test/*_test.dart' | wc -l)
-check "   la suite entera: $suites ficheros de $all, $passed tests correctos" [ "$suites" = "$all" ]
 check '   el artefacto y su SHA-256' test -s "$W/artifact-main/web.tar.gz"
 check '   el log dice suite completa' grep -q '^Suite completa' "$W/out/main.log"
+# Aparte: el informe JSON hace la suite un 15 % mas lenta, y el CI no lo pide.
+(cd "$W/main" && rm -rf build && runner infra/web/ci/run-tests.sh --file-reporter "json:$W/out/main.json" >/dev/null 2>&1)
+read -r passed suites < <(tests_in "$W/out/main.json")
+all=$(git -C "$W/main" ls-files 'test/*_test.dart' | wc -l)
+check "   la suite entera, otra vez con informe JSON: $suites ficheros de $all, $passed tests correctos" \
+  [ "$suites" = "$all" ]
 
 # --- C: los imports, contra el compilador ------------------------------------------
 
@@ -182,6 +192,7 @@ pull_request() { # nombre descripcion comando-que-cambia...
   shift 2
   git -C "$W/pr" reset -q --hard "$PR_BASE"
   (cd "$W/pr" && "$@") && commit_change "$W/pr" "lab: $what"
+  cold "$W/pr"
   check_job "$name" "$W/pr" changed "$PR_BASE" pull_request
 }
 selected_count() { tr '\r' '\n' <"$W/out/$1.log" | sed -n 's/^\([0-9]*\) ficheros de test, -j.*/\1/p' | head -1; }
@@ -231,15 +242,24 @@ PY
 # Los ficheros de test que no cargan (los que compilan ese fichero) tienen que estar
 # entre los que select-tests.py elige para ese cambio.
 fault() {
-  local target=$1 selected failing outside
+  local target=$1 selected failing outside reach
   printf '\nint ci_lab_syntax_error(\n' >>"$W/main/$target"
   commit_change "$W/main" "lab: error en $target"
   selected=$(cd "$W/main" && python3 -I infra/web/ci/select-tests.py --base HEAD^ 2>/dev/null)
+  reach=$(cd "$W/main" && python3 -I - "$target" <<'PY'
+import importlib.util, sys
+spec = importlib.util.spec_from_file_location("st", "infra/web/ci/select-tests.py")
+module = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(module)
+graph = module.Graph("HEAD")
+print(sum(1 for test in graph.tests if sys.argv[1] in graph.closure(test)))
+PY
+)
   (cd "$W/main" && flutter test --no-pub -j "$FAULT_JOBS" --reporter json >"$W/out/fault.json" 2>/dev/null)
   failing=$(python3 "$W/out/failing.py" "$W/out/fault.json" "$W/main")
   outside=$(comm -23 <(sort <<<"$failing") <(sort <<<"$selected"))
   git -C "$W/main" reset -q --hard HEAD^
-  check "E. $target: los $(grep -c . <<<"$failing") que no cargan estan entre los $(grep -c . <<<"$selected") elegidos" \
+  check "E. $target: los $(grep -c . <<<"$failing") que no cargan ($reach lo importan) estan entre los $(grep -c . <<<"$selected") elegidos" \
     test -n "$failing" -a -z "$outside"
   [ -z "$outside" ] || echo "        fuera de la seleccion: $outside"
 }
