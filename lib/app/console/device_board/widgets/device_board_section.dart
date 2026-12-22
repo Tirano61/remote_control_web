@@ -6,6 +6,7 @@ import '../../../../core/presentation/widgets/console_search_field.dart';
 import '../../../../core/presentation/widgets/console_section.dart';
 import '../../../../features/devices/presentation/bloc/devices/devices_bloc.dart';
 import '../../../../features/remote_session_history/domain/time/local_calendar.dart';
+import '../../add_scale_help_button.dart';
 import '../device_board_cubit.dart';
 import '../device_board_query.dart';
 import 'device_board_tile.dart';
@@ -21,6 +22,7 @@ class DeviceBoardSection extends StatelessWidget {
     required this.calendar,
     required this.onViewAssistance,
     this.onOpenDetail,
+    this.onOpenHelp,
     super.key,
   });
 
@@ -33,6 +35,9 @@ class DeviceBoardSection extends StatelessWidget {
 
   /// Opens the detail of the device with this internal id.
   final ValueChanged<String>? onOpenDetail;
+
+  /// Opens the help on how to add a scale. No AYUDA without it.
+  final VoidCallback? onOpenHelp;
 
   @override
   Widget build(BuildContext context) {
@@ -47,10 +52,21 @@ class DeviceBoardSection extends StatelessWidget {
           subtitle: state.status == DeviceBoardStatus.loaded
               ? _subtitle(state)
               : null,
-          trailing: _RefreshButton(
-            isBusy:
-                state.status == DeviceBoardStatus.loading || state.isRefreshing,
-            onPressed: reload,
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (onOpenHelp case final onOpenHelp?)
+                AddScaleHelpButton(
+                  buttonKey: const Key('device_board_help'),
+                  onPressed: onOpenHelp,
+                ),
+              _RefreshButton(
+                isBusy:
+                    state.status == DeviceBoardStatus.loading ||
+                    state.isRefreshing,
+                onPressed: reload,
+              ),
+            ],
           ),
           child: switch (state.status) {
             DeviceBoardStatus.loading => const ConsoleLoadingState(),

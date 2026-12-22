@@ -1,0 +1,522 @@
+# Device onboarding guide and in-console help (WEB Prompt 44)
+
+The console has a help section, **AYUDA**, with a practical manual in Spanish for the
+staff of Balanzas Hook. Its first guide explains how to register a new scale, enroll
+its Android tablet and check that it is ready for remote assistance. This document
+holds **the same manual**, generated from the code of the console, and explains how
+the help is built and how to change it.
+
+The manual itself is in Spanish, as in the console; the rest of this document is in
+English, like the other documents of the repository.
+
+## Where it is
+
+| Place | Who | Opens |
+|---|---|---|
+| Header switch, **AYUDA** (the `?` icon in narrow windows) | everybody: `admin` and `tecnico` | the help, on the guide it last showed |
+| **AYUDA** in the header of **DISPOSITIVOS**, in the panel | everybody | *Agregar una balanza nueva* |
+| **AYUDA** in the header of **ADMINISTRACIÓN** > **Dispositivos** | `admin` | *Agregar una balanza nueva* |
+
+The help has a back button at the top that names the place it was opened from
+(**VOLVER AL PANEL**, **VOLVER AL HISTORIAL**, **VOLVER A ADMINISTRACIÓN**), and the
+usual notice with **VOLVER A LA ASISTENCIA** while an assistance is live.
+
+## The manual
+
+Text in **bold** is a name the console or the Android application really shows.
+Examples of names, identifiers and codes are fictitious.
+
+<!-- help-guides:begin. Written by tool/help/sync_guide_doc.dart from lib/features/help/data/help_catalog.dart: do not edit by hand. -->
+
+## Permisos según el rol
+
+La ayuda muestra a cada persona sólo la frase de su rol; aquí están las dos.
+
+- **Administrador:** Tu cuenta es **administradora**: puedes registrar balanzas, generar códigos de activación y re-enrolar tablets desde **ADMINISTRACIÓN**, además de atender asistencias.
+- **Técnico:** Tu cuenta es de **técnico**: puedes consultar estas guías y atender asistencias. Crear dispositivos, generar códigos de activación y re-enrolar tablets requiere una cuenta **administradora**: pide a un administrador que haga esos pasos.
+
+Los pasos marcados **Requiere administrador** le muestran a un técnico, además, esta nota: Este paso requiere una cuenta administradora. Con una cuenta de técnico no aparece **ADMINISTRACIÓN**: pide a un administrador que lo haga.
+
+## Agregar una balanza nueva
+
+Cómo registrar una balanza en la consola, activar su tablet Android y comprobar que está lista para recibir asistencia remota.
+
+Antes de empezar, ten a mano:
+
+- La tablet Android de la balanza, cargada y con acceso a Internet.
+- El APK de producción de **Asistencia remota** de Balanzas Hook, que se distribuye internamente.
+- Una cuenta **administradora** de esta consola, para los pasos 2 y 3.
+- Una persona junto a la tablet para los pasos 4 a 7: escribe el código, habilita la accesibilidad y acepta la asistencia de prueba.
+
+> **Nota:** Los nombres en negrita son los que aparecen en la consola y en la tablet. Los ejemplos de nombres y códigos son ficticios.
+
+### Paso 1. Preparar la tablet
+
+1. Instala en la tablet el APK de producción de **Asistencia remota**. Usa sólo el archivo que Balanzas Hook distribuye internamente.
+2. Comprueba que la tablet tiene Internet: que está conectada a una red Wi-Fi o de datos y que, por ejemplo, abre una página web en el navegador.
+3. Verifica que es la aplicación de producción: en la lista de aplicaciones se llama **Asistencia remota**. La de desarrollo se llama **DEV Asistencia remota**. Las dos tienen el mismo ícono: fíjate en el nombre.
+4. Abre **Asistencia remota**. Si nunca fue activada, muestra la pantalla **Activar dispositivo**: déjala así para el paso 4, «Activar la tablet».
+
+> **Nota:** La activación de la aplicación de desarrollo no sirve para producción: cada aplicación se activa por separado, contra su propio servidor.
+
+> **Importante:** Si la tablet ya tenía **Asistencia remota** de producción, actualízala instalando el APK nuevo encima. No la desinstales antes: desinstalarla borra su activación y habría que re-enrolarla.
+
+### Paso 2. Crear el dispositivo en la web
+
+> **Requiere administrador.**
+
+1. Ingresa a la consola con una cuenta administradora.
+2. Abre **ADMINISTRACIÓN** en la barra superior. En pantallas angostas es el ícono del escudo.
+3. Entra en la pestaña **Dispositivos**.
+4. Pulsa **NUEVO DISPOSITIVO** (en pantallas angostas, **NUEVO**). Se abre el formulario **Nuevo dispositivo**.
+5. Completa los campos y pulsa **CREAR DISPOSITIVO**.
+6. Aparece **Dispositivo creado**, con el **Identificador del dispositivo** que asignó el servidor. Sigue con el paso 3 desde ahí mismo, o pulsa **CERRAR** si la tablet todavía no está lista.
+
+Los campos del formulario:
+
+- **Nombre** — Cómo se va a ver la balanza en el panel, en el historial y en la pantalla de la tablet. Hasta 100 caracteres. El servidor no lo exige, pero sin nombre la balanza sólo se reconoce por su identificador.
+- **Fabricante** — El de la tablet. Opcional, hasta 100 caracteres.
+- **Modelo** — El de la tablet. Opcional, hasta 100 caracteres.
+- **Versión de Android** — Opcional, hasta 50 caracteres.
+- **Versión de la aplicación** — Opcional, hasta 50 caracteres.
+
+Los datos técnicos (fabricante, modelo y versiones) pueden quedar vacíos: la tablet los informa al activarse y puede reemplazar lo que escribas. El identificador no se escribe: lo genera el servidor.
+
+Para el nombre, usa uno que diga de quién es la balanza y cuál es, siempre en el mismo orden: cliente, lugar y balanza. Por ejemplo:
+
+- Cliente Demo - Planta Norte - Balanza 1
+- Acopio Ejemplo - Báscula de camiones
+- Molino Prueba - Sucursal Centro - Tolva 2
+
+> **Importante:** Revisa el nombre antes de crear. La consola no permite eliminar un dispositivo: se puede corregir con **EDITAR DATOS** o deshabilitar, pero no borrar.
+
+> **Nota:** Si aparece un aviso de que no se sabe si el dispositivo llegó a crearse (por ejemplo, por un corte de red), revisa el listado antes de volver a intentarlo, o podrías crearlo dos veces.
+
+### Paso 3. Generar la activación
+
+> **Requiere administrador.**
+
+> **Nota:** Genera el código cuando la tablet ya esté preparada (paso 1) y haya alguien junto a ella: vence a los 30 minutos.
+
+1. Si acabas de crear el dispositivo, pulsa **GENERAR CÓDIGO DE ACTIVACIÓN** en **Dispositivo creado**. Si no, busca la balanza en **ADMINISTRACIÓN** > **Dispositivos**, abre su menú **ACCIONES** y elige **GENERAR CÓDIGO DE ACTIVACIÓN**. También está en su ficha (**VER FICHA**), en el bloque **ADMINISTRACIÓN**.
+2. La ventana explica qué hace el código. Pulsa **GENERAR CÓDIGO**.
+3. La ventana **Activar dispositivo** muestra dos valores: el **Identificador del dispositivo**, tres grupos de tres dígitos (por ejemplo, 000-000-000), y el **Código de activación**, de 6 dígitos, separado en dos grupos de tres para dictarlo.
+4. El identificador es el que se ingresa en la tablet junto con el código. Díctale los dos valores a quien está con la tablet, o cópialos con **COPIAR** si los vas a escribir tú.
+5. Deja la ventana abierta: abajo indica si el dispositivo está **Online** u **Offline**, y pasa a **Online** cuando la tablet se activa y se conecta.
+
+Lo que hay que saber del código:
+
+- Dura **30 minutos** desde que se genera: la ventana muestra cuándo vence y cuánto falta.
+- Sirve **una sola vez**.
+- Se muestra una sola vez: si cierras la ventana, no se puede volver a ver. Genera otro.
+- Generar otro código invalida el anterior, aunque no haya vencido.
+- Deshabilitar el dispositivo invalida sus códigos pendientes, también si después se vuelve a habilitar.
+- Después de 5 intentos fallidos con un código, el servidor lo invalida.
+- Sólo se puede generar para un dispositivo habilitado.
+
+> **Importante:** Mientras el código está vigente, cualquier tablet que lo use se activa como esta balanza. No lo publiques en grupos ni en capturas de pantalla, y no lo guardes. El identificador, en cambio, no es una contraseña: sólo dice qué balanza es.
+
+### Paso 4. Activar la tablet
+
+1. Abre **Asistencia remota** en la tablet. Muestra la pantalla **Activar dispositivo**.
+2. En **Identificador del dispositivo**, escribe el identificador del paso 3, con sus guiones.
+3. En **Código de activación**, escribe los 6 dígitos, sin espacios.
+4. Pulsa **Activar**.
+5. La tablet pasa a su pantalla principal. Comprueba que en **NOMBRE** aparece el nombre que pusiste en la web, en **DISPOSITIVO** el identificador, y que **CONEXIÓN** dice **Conectado**.
+
+Lo que puede mostrar la tablet:
+
+- **Conectando... o Reconectando...** — Espera unos segundos: la aplicación se conecta sola.
+- **Sin conexión** — La tablet no llega al servidor. Revisa su Internet (guía **Solución de problemas**).
+- **El identificador o el código no son válidos, o el código ya expiró.** — El servidor rechazó el código. Revisa lo escrito o genera un código nuevo (paso 3).
+- **No se pudo contactar al servidor.** — La tablet no tiene Internet o el servidor no responde. Revisa la conexión y vuelve a intentarlo; si el código venció, genera otro.
+
+> **Nota:** Si la tablet ya estaba activada y muestra su pantalla principal, no pide código. Para cambiar su activación, consulta la guía **Re-enrolar una tablet**.
+
+### Paso 5. Habilitar accesibilidad
+
+El servicio de accesibilidad **Control remoto de asistencia** es el que ejecuta en la tablet lo que hace el técnico: toques, gestos, **Atrás**, **Inicio**, **Recientes** y el texto que escribe. Sin él, el técnico puede ver la pantalla compartida, pero no controlarla.
+
+Sólo actúa durante una asistencia que el usuario aceptó en la tablet; fuera de una asistencia no ejecuta nada. Tenerlo habilitado no autoriza a nadie: cada asistencia hay que aceptarla.
+
+1. En la tablet, abre los **Ajustes** de Android y entra en **Accesibilidad**.
+2. Busca **Control remoto de asistencia**. Según el fabricante y la versión de Android, está directamente en la lista o dentro de un apartado de aplicaciones o servicios instalados.
+3. Ábrelo y actívalo. Android muestra una advertencia de que el servicio podrá ver y controlar la pantalla: es el aviso de Android para cualquier servicio de accesibilidad. Léela con el usuario y confirma.
+4. Vuelve a **Asistencia remota**.
+
+> **Importante:** Lo habilita el usuario de la tablet, a mano. Ni la aplicación ni la consola pueden hacerlo por él.
+
+> **Nota:** Durante una asistencia, si el servicio está apagado, la tablet muestra **Control remoto: requiere habilitar accesibilidad** y el botón **HABILITAR CONTROL REMOTO**, que abre los ajustes de accesibilidad de Android. Con el servicio habilitado y la asistencia activa dice **Control remoto: habilitado**.
+
+Cómo distinguir producción de desarrollo:
+
+- **Producción** — La aplicación **Asistencia remota** y el servicio **Control remoto de asistencia**.
+- **Desarrollo** — La aplicación **DEV Asistencia remota** y el servicio **DEV Control remoto de asistencia**. No es para balanzas de clientes.
+
+Si las dos aplicaciones están en la misma tablet, habilita el servicio de la que se usa: habilitar el otro deja sin control remoto a la de producción.
+
+> **Nota:** En Android 13 o posterior, si el APK se instaló abriéndolo desde la propia tablet, el servicio puede aparecer desactivado como configuración restringida. Abre la información de la aplicación **Asistencia remota** en los **Ajustes** de Android, elige en su menú la opción que permite la configuración restringida y vuelve a intentarlo. El texto exacto depende del fabricante.
+
+> **Nota:** Android puede apagar el servicio cuando se actualiza la aplicación. Revísalo después de cada actualización.
+
+### Paso 6. Comprobar desde la web
+
+1. Abre **PANEL**. En **DISPOSITIVOS**, busca la balanza por su nombre o su identificador.
+2. Verifica que aparece **Online**. Si dice **Offline**, revisa **CONEXIÓN** en la tablet (guía **Solución de problemas**).
+3. Abre su ficha, con la fila o con **VER FICHA**. En **DATOS DEL DISPOSITIVO**, revisa el nombre, el **ID público** y el fabricante y modelo que informó la tablet.
+4. En **DIAGNÓSTICO ANDROID**, revisa la **Versión instalada** de la aplicación, la **Batería** y el **Estado de carga**. Si dice que el servidor no tiene ningún diagnóstico, puede ser una versión de la aplicación que no lo envía: no impide la asistencia.
+5. Haz una asistencia de prueba, como se explica a continuación.
+
+Asistencia de prueba, siempre con el consentimiento de quien está en la tablet:
+
+1. En la tablet, el usuario pulsa **SOLICITAR ASISTENCIA**.
+2. En la consola, la solicitud aparece en **SOLICITUDES DE ASISTENCIA** y la fila de la balanza dice **SOLICITA ASISTENCIA**. Pulsa **TOMAR SOLICITUD**.
+3. La tablet muestra **Asistencia técnica**, la lista de lo que el técnico podrá hacer y la pregunta **¿Desea permitir la asistencia?**. El usuario pulsa **PERMITIR**.
+4. En la consola, la fila dice **AUTORIZADA**. Pulsa **INICIAR ASISTENCIA**.
+5. Android pregunta en la tablet si se permite compartir la pantalla, y el usuario lo acepta. Mientras se comparte, Android muestra una notificación de **Asistencia remota**: **Compartiendo pantalla**.
+6. En la consola, la sección **ASISTENCIA REMOTA** muestra la pantalla de la tablet. Prueba un toque y el botón **Atrás**.
+
+> **Importante:** Sin **PERMITIR** en la tablet, y sin aceptar el aviso de Android para compartir la pantalla, no hay imagen ni control. Ese consentimiento no se puede saltear desde la consola.
+
+> **Nota:** Sólo se puede tomar la solicitud de una balanza **Online**, y cada técnico puede tener una sola asistencia abierta a la vez.
+
+### Paso 7. Finalizar la prueba
+
+1. En la consola, pulsa **FINALIZAR ASISTENCIA**. El usuario también puede finalizarla en la tablet, con su botón **FINALIZAR ASISTENCIA**.
+2. En la consola, la sección **ASISTENCIA REMOTA** deja de mostrar la pantalla de la tablet.
+3. En la tablet aparece **Asistencia finalizada**: «El técnico ya no puede controlar esta tablet ni ver su pantalla.» La notificación **Compartiendo pantalla** desaparece: así indica Android que la captura terminó.
+4. Si corresponde, abre **HISTORIAL**: la asistencia figura **Finalizada**, con la balanza, el técnico y quién la finalizó.
+5. Deja la tablet en su pantalla principal, con **CONEXIÓN**: **Conectado**.
+
+> **Nota:** Si la notificación **Compartiendo pantalla** sigue en la tablet después de finalizar, anota la hora y la balanza y reporta el caso.
+
+## Re-enrolar una tablet
+
+Cuándo y cómo volver a activar una balanza que ya existe en la consola: después de reinstalar la aplicación, de borrar sus datos o de reemplazar la tablet.
+
+Re-enrolar es generar un código nuevo para un dispositivo que ya existe y activar con él una tablet. El dispositivo conserva su nombre, su identificador y su historial; la tablet recibe una credencial nueva y la anterior deja de valer.
+
+### Cuándo usarlo
+
+- Se reinstaló **Asistencia remota** o se borraron sus datos: la tablet vuelve a mostrar **Activar dispositivo**.
+- Se reemplazó la tablet de una balanza por otra y se quiere conservar el mismo dispositivo, con su nombre y su historial.
+- La tablet muestra **Autenticación rechazada**, el dispositivo está habilitado en la consola y **Reintentar** no lo resuelve.
+
+No hace falta re-enrolar:
+
+- Si la balanza sólo aparece **Offline**: es un problema de conexión (guía **Solución de problemas**).
+- Si el dispositivo está deshabilitado: un administrador lo habilita con **HABILITAR** y, en la tablet, el usuario pulsa **Reintentar**. La credencial que tenía vuelve a valer.
+- Para una balanza nueva: usa la guía **Agregar una balanza nueva**.
+
+### Qué hace el servidor
+
+- **Al generar el código** — Los códigos pendientes de ese dispositivo dejan de servir. La tablet actual sigue conectada y su asistencia, si hay una, continúa.
+- **Cuando una tablet usa el código** — En una sola operación, el servidor revoca la credencial anterior, corta las conexiones de la tablet que la usaba, finaliza la asistencia abierta con ese dispositivo (figura finalizada por el **Sistema**, y su solicitud queda completada) y entrega la credencial nueva.
+- **Después** — La tablet anterior ya no puede conectarse: el servidor rechaza su credencial y muestra **Autenticación rechazada**. Las credenciales de otras balanzas no cambian.
+
+### Antes de empezar
+
+> **Importante:** Cuando la tablet use el código nuevo se corta, sin preguntar, cualquier asistencia abierta con esa balanza, tuya o de otro técnico. Si alguien puede estar atendiéndola, coordina antes. Generar el código, en cambio, no interrumpe nada.
+
+Si tienes una asistencia abierta con esa balanza, la ventana del código te lo avisa: «Tienes una asistencia en curso con este dispositivo: terminará cuando una tablet use el código.» Las asistencias de otros técnicos no se ven en tu consola.
+
+### Generar el código nuevo
+
+> **Requiere administrador.**
+
+1. Abre **ADMINISTRACIÓN** > **Dispositivos** y busca la balanza.
+2. En su menú **ACCIONES**, elige **RE-ENROLAR**. Si el dispositivo nunca se vio conectado, la acción se llama **GENERAR CÓDIGO DE ACTIVACIÓN**: es la misma operación.
+3. Lee los avisos de la ventana **Re-enrolar dispositivo** y pulsa **GENERAR CÓDIGO**.
+4. Pasa a quien está con la tablet el **Identificador del dispositivo**, que es el mismo de siempre (re-enrolar no lo cambia), y el **Código de activación** nuevo.
+
+> **Nota:** Valen las mismas reglas que en la primera activación: dura 30 minutos, sirve una sola vez y se muestra una sola vez.
+
+### Activar la tablet con el código nuevo
+
+Primero hay que llegar al formulario **Activar dispositivo**. Depende de cómo esté la tablet:
+
+- **Reinstalada, con los datos borrados, o una tablet nueva** — La aplicación muestra **Activar dispositivo** al abrirla.
+- **Muestra Autenticación rechazada** — Pulsa **Activar de nuevo**. La activación guardada se conserva hasta que la nueva se complete, y **Cancelar** vuelve atrás.
+- **Activada y funcionando** — La aplicación no pide código. Para re-enrolarla habría que reinstalarla o borrar sus datos; si funciona, normalmente no hace falta.
+
+1. En **Identificador del dispositivo**, escribe el identificador.
+2. En **Código de activación**, escribe el código nuevo, sin espacios.
+3. Pulsa **Activar**.
+4. Comprueba que la tablet muestra el nombre de la balanza y **CONEXIÓN**: **Conectado**, y que en la consola aparece **Online**.
+5. Si la aplicación se reinstaló o es una tablet nueva, revisa que **Control remoto de asistencia** esté habilitado (paso 5 de **Agregar una balanza nueva**).
+6. Si reemplazaste la tablet, la anterior queda en **Autenticación rechazada**: ya no puede recibir asistencias como esa balanza.
+
+## Solución de problemas
+
+Respuestas breves a los problemas más comunes, separadas por tipo: conexión, enrolamiento, accesibilidad, consentimiento de captura y permisos de la consola.
+
+> **Nota:** La consola sólo sabe lo que le informa el servidor: si una tablet está conectada, sus datos y su último diagnóstico. No ve la red de la tablet ni sus ajustes de Android; por eso, muchas veces, la respuesta está en lo que muestra la tablet.
+
+### La tablet no tiene Internet
+
+*Tipo de problema: Conexión.*
+
+- En la tablet, **CONEXIÓN** dice **Sin conexión**, o **Conectando...** durante mucho tiempo. Al activar puede aparecer «No se pudo contactar al servidor. Verificá la conexión e intentá de nuevo.»
+- Revisa que la tablet esté conectada a una red Wi-Fi o de datos y que abra una página web en el navegador.
+- Cuando vuelve Internet, la aplicación se reconecta sola. No hace falta re-enrolar.
+
+### El dispositivo aparece Offline
+
+*Tipo de problema: Conexión.*
+
+**Offline** quiere decir que ahora la tablet no tiene una conexión abierta con el servidor. La consola no sabe por qué: mira qué muestra la tablet.
+
+- **Conectado** — Espera unos segundos y pulsa **ACTUALIZAR** en la consola.
+- **Conectando... o Reconectando...** — Hay un problema de red o del servidor; la aplicación reintenta sola.
+- **Sin conexión** — La tablet no tiene Internet (respuesta anterior).
+- **Autenticación rechazada** — El servidor rechazó su credencial: el dispositivo está deshabilitado, o la balanza se activó en otra tablet. Revisa en **ADMINISTRACIÓN** si dice **DESHABILITADO**; si no, re-enrola la tablet.
+- **Activar dispositivo** — La tablet no está activada (respuestas de enrolamiento).
+
+Si la tablet está apagada o nadie puede verla, pide que la enciendan y abran **Asistencia remota**.
+
+### El código de activación venció
+
+*Tipo de problema: Enrolamiento.*
+
+- El código dura 30 minutos. En la consola, la ventana del código lo indica: «El código venció y ya no sirve. Genera otro para activar la tablet.»
+- En la tablet aparece «El identificador o el código no son válidos, o el código ya expiró.»
+- Un administrador genera otro con **GENERAR OTRO CÓDIGO**, o desde **ACCIONES** en **ADMINISTRACIÓN** > **Dispositivos**. Mejor con la tablet ya preparada.
+
+### El código ya se usó o no es válido
+
+*Tipo de problema: Enrolamiento.*
+
+Para no dar pistas a quien intente adivinar, el servidor responde lo mismo a un código equivocado, vencido, ya usado o invalidado, y la tablet sólo dice «El identificador o el código no son válidos, o el código ya expiró.» Revisa:
+
+- Que el identificador sea el de esa balanza, con sus guiones, y que el código tenga 6 dígitos, sin espacios.
+- Que sea el último código generado: generar otro invalida el anterior, también si lo generó otro administrador.
+- Que el dispositivo esté habilitado.
+- Que no se haya intentado 5 veces con ese código: después se invalida.
+
+Si hay dudas, genera un código nuevo.
+
+### La aplicación sigue mostrando Activar dispositivo
+
+*Tipo de problema: Enrolamiento.*
+
+- La activación no se completó. Lee el mensaje que aparece en el formulario después de pulsar **Activar** y busca aquí su respuesta.
+- «No se pudo guardar la activación en este dispositivo. Intentá de nuevo.»: vuelve a pulsar **Activar**; si el código ya no sirve, genera otro.
+- Si la tablet ya funcionaba y vuelve a pedir la activación, seguramente se reinstaló la aplicación o se borraron sus datos: re-enrólala (guía **Re-enrolar una tablet**).
+- Comprueba que abres **Asistencia remota** y no **DEV Asistencia remota**: cada una tiene su propia activación.
+
+### La tablet se conecta, pero no permite control remoto
+
+*Tipo de problema: Accesibilidad.*
+
+Durante la asistencia, la tablet muestra una línea **Control remoto:** que dice qué pasa:
+
+- **Control remoto: requiere habilitar accesibilidad** — El servicio está apagado. El usuario pulsa **HABILITAR CONTROL REMOTO** y lo habilita (paso 5 de **Agregar una balanza nueva**).
+- **Control remoto: disponible cuando la asistencia esté activa** — La asistencia todavía se está conectando: espera.
+- **Control remoto: suspendido hasta confirmar con el servidor** — La tablet perdió la conexión con el servidor; se reanuda cuando vuelve.
+- **Control remoto: deshabilitado en esta asistencia** — Android detuvo la captura de pantalla y el control se retiró con ella. Finaliza la asistencia y empieza otra.
+
+En la consola, el aviso «El dispositivo no tiene habilitado el control remoto.» quiere decir lo mismo que la primera línea. Revisa también que el servicio habilitado sea **Control remoto de asistencia** y no el de **DEV**, y que no se haya apagado con una actualización.
+
+### No aparece el video
+
+*Tipo de problema: Consentimiento de captura.*
+
+La consola muestra **Esperando pantalla del dispositivo...** hasta recibir la imagen. La línea **Pantalla:** de la tablet indica la causa:
+
+- **Pantalla: esperando autorización** — Android pregunta si se permite compartir la pantalla: el usuario tiene que aceptarlo.
+- **Pantalla: permiso rechazado** — El usuario no aceptó compartir la pantalla. Finaliza la asistencia y empieza otra: Android vuelve a preguntar.
+- **Pantalla: Android detuvo la captura** — La captura se detuvo desde Android. Finaliza la asistencia y empieza otra.
+- **Pantalla: error al compartir** — Finaliza la asistencia y empieza otra. Si se repite, reporta el caso.
+- **Pantalla: compartiendo** — La tablet envía la imagen. Si la consola sigue esperando, el problema está en la conexión entre las dos.
+
+Una asistencia nueva empieza otra vez por **SOLICITAR ASISTENCIA** y **PERMITIR** en la tablet.
+
+En la consola, **Conexión WebRTC**, dentro de la asistencia, muestra el estado de la conexión y si llega video. Avisos como **Conexión interrumpida** o **Transmisión no disponible** indican un problema de red, no de permisos. La consola no puede confirmar la causa exacta.
+
+### El técnico no encuentra ADMINISTRACIÓN
+
+*Tipo de problema: Permisos de la consola.*
+
+- **ADMINISTRACIÓN** sólo aparece para cuentas administradoras. Con una cuenta de técnico no se ve, y el servidor rechaza esas operaciones aunque se intenten por otro medio.
+- Para registrar una balanza o generar un código, pide a un administrador que lo haga. Desde la consola no se pueden cambiar los roles de una cuenta existente.
+- Si te confirman que tu cuenta ya es administradora, cierra sesión con **SALIR** y vuelve a ingresar.
+- En ventanas angostas la barra superior muestra sólo íconos: **ADMINISTRACIÓN** es el escudo, y su nombre aparece al dejar el puntero encima.
+
+<!-- help-guides:end -->
+
+## What could not be verified on Android
+
+Every name the guides quote from the tablet was read in the code of
+`remote_control_device` `main` (`0ffa422`, the same as its `origin/main` on
+2026-12-22), and is listed with its file in `androidNames` of
+`test/features/help/help_catalog_test.dart`. The rest is Android's own, or was not
+tried on a tablet in this prompt:
+
+| What the guide says | Where it comes from | Verified |
+|---|---|---|
+| Names of the two applications and of their accessibility services | `android/app/src/{main,production,development}/res/values/strings.xml` | in code |
+| *Activar dispositivo*, its fields, **Activar**, the error messages | `enrollment_page.dart`, `failure_messages.dart` | in code |
+| *DISPOSITIVO*, *NOMBRE*, *CONEXIÓN* and its four states | `ready_page.dart` | in code |
+| *Autenticación rechazada*, **Reintentar**, **Activar de nuevo** | `credential_refused_page.dart` | in code |
+| **SOLICITAR ASISTENCIA**, *Asistencia técnica*, **PERMITIR** | `support_panel.dart` | in code |
+| *Control remoto: …*, **HABILITAR CONTROL REMOTO** (opens Android's accessibility settings) | `remote_control_status.dart`, device `docs/webrtc/CONTROL_CHANNEL.md` | in code |
+| *Pantalla: …*, *Asistencia finalizada*, **FINALIZAR ASISTENCIA** | `remote_session_panel.dart` | in code |
+| The notification *Asistencia remota* / *Compartiendo pantalla* | `MediaProjectionForegroundService.kt` | in code |
+| Where Android lists the service (**Ajustes** > **Accesibilidad**, and a section of installed apps or services) | Android, different on each manufacturer | **no**: the guide says that it varies |
+| The warning Android shows when the service is turned on | Android | **no**: described, not quoted |
+| *Restricted settings* on Android 13+ when the APK was opened on the tablet | device `docs/ANDROID_PRODUCTION_BUILD.md` | **no**: the option is not quoted, its wording depends on the manufacturer |
+| Android's question to share the screen | Android; its wording changes between versions | **no**: described, not quoted |
+| Android may turn the service off when the app is updated | device `docs/ANDROID_PRODUCTION_BUILD.md` | documented there, not tried here |
+| Uninstalling deletes the activation | device `docs/ANDROID_PRODUCTION_BUILD.md` ("Do not uninstall first") | documented there |
+| A reinstalled app has to be given the accessibility service again | Android | **no**: the guide only says to check it |
+
+No tablet was used in this prompt. The device repository itself says that the
+enrollment, screen and control of the **production** APK against the **production**
+backend are still to be gone through on a tablet (its "Not done yet").
+
+## Where the rules come from
+
+| Rule in the guides | Source |
+|---|---|
+| The code: 30 minutes, once, shown once, five failed attempts, a new one revokes the pending ones, disabling invalidates them for good, only for an enabled device | [backend/ENDPOINTS.md](backend/ENDPOINTS.md), `POST /devices/:id/enrollment` |
+| Re-enrollment: nothing stops when the code is issued; when it is used, credential revoked, sockets cut, live session closed by `SYSTEM` and its request `COMPLETED`, all in one transaction | [backend/ENDPOINTS.md](backend/ENDPOINTS.md), `POST /device-enrollment/activate` |
+| The tablet answers the same to a wrong, expired, used or invalidated code | the same, the undifferentiated `401` |
+| The form fields and their limits | `DeviceField` (checked by the catalog test), `POST /devices` |
+| A device cannot be deleted; a registered value cannot be emptied | [DEVICE_ADMINISTRATION.md](DEVICE_ADMINISTRATION.md#limitations) |
+| The roles of an account cannot be changed from the console | [USER_ADMINISTRATION.md](USER_ADMINISTRATION.md) |
+| Only an online device's request can be taken; one live assistance per technician | the console (`support_request_card.dart`) and the backend |
+| Production and development apps, signatures, updating | device `docs/ANDROID_PRODUCTION_BUILD.md` |
+
+## How the help is built
+
+```text
+lib/features/help/
+  domain/entities/help_guide.dart        the guides as data; plain Dart
+  data/help_catalog.dart                 the three guides and the role sentences
+  presentation/widgets/help_blocks.dart  paragraphs, steps, lists, notes, **bold**
+  presentation/widgets/help_guide_view.dart   a guide, its steps as cards
+  presentation/widgets/help_center.dart  list of guides + the guide
+lib/app/console/help_view.dart           the AYUDA destination of the console
+lib/app/console/add_scale_help_button.dart   AYUDA of the lists of devices
+tool/help/guide_markdown.dart            the guides as Markdown (this document)
+tool/help/sync_guide_doc.dart            writes / checks this document
+tool/help/scenarios.js                   the Chrome laboratory (README there)
+```
+
+* **Static content compiled into the application.** Reading the help makes no
+  request: not to the backend, and not for a file either. A Markdown asset was not
+  used because on Flutter Web an asset is a download. The text only uses Latin-1 and
+  the em dash: a character outside the font of the console could make Flutter Web
+  download a fallback font. A test keeps it that way.
+* **A destination like the others.** `ConsoleDestination.help` is the fifth child of
+  the console's `IndexedStack`. It is built the first time it is opened and then kept,
+  with the guide it shows; the panel, the assistance, its video and the coordinator
+  stay mounted behind it, and the history, the administration (search, filters, tab)
+  and an open device detail are found as they were left. **VOLVER AL PANEL / AL
+  HISTORIAL / A ADMINISTRACIÓN** returns to the place it was opened from. If the
+  account stops being an administrator while the help is open, it returns to the panel.
+* **ACTUALIZAR is disabled in the help:** there is nothing to read again.
+* **It grants nothing.** The role only chooses sentences. Every reader sees every
+  step; the steps of an administrator are marked *Requiere administrador* and, to a
+  `tecnico`, say who has to do them. The help has no button but the back button and
+  the list of guides: none opens an administrative dialog, and the backend refuses
+  those operations to a `tecnico` anyway.
+* **Accessibility.** Titles and steps are headings (real `<h1>`–`<h6>` elements in
+  the browser); the cards of the guide do not merge their text into one node, so a
+  screen reader reaches each instruction; notes and warnings are read with *Nota:* /
+  *Importante:* first. Everything is reachable with Tab and activated with Enter or
+  Space.
+* **Layout.** From 900 px of content the guides are listed on the left; below, they
+  are chips above the guide. The guide is never wider than 860 px.
+
+### The header switch
+
+AYUDA is a fourth segment for an administrator and a third one for a technician. A
+`SegmentedButton` makes every segment as wide as the widest, so it added a segment as
+wide as ADMINISTRACIÓN, and the fixed widths the header used to choose between labels
+and icons overflowed. The header now **measures** the labels and the product name with
+the font it is drawn with (`TextPainter`), so the same rule holds for Roboto in the
+browser, for the square font of the widget tests and for any text size:
+
+* labels when the labelled switch fits, icons otherwise;
+* the product name when it fits **whole** next to that switch: it is the first thing
+  to give way.
+
+In Chrome a labelled segment of the administrator is 170 px wide (680 px the switch),
+and at 1440 px of window an administrator still sees the brand and the four labels.
+For a technician the order changed slightly: in the narrow band where the brand and
+the labels do not fit together, the labels now win, as they already did for an
+administrator.
+
+## Updating the help
+
+1. Change the text in `lib/features/help/data/help_catalog.dart`. Spanish, addressing
+   the reader as *tú*, as the rest of the console.
+2. A name of a button, a screen or a field goes in `**bold**` and has to be the real
+   one. `help_catalog_test.dart` checks every bold name of the console against the
+   string literals of `lib/`. Names of the Android application are checked against
+   `androidNames` in that test: read a new one in `remote_control_device` and add it
+   there with its file. When the Android application changes a text, nothing here
+   fails: look for it in the catalog.
+3. Rewrite the manual of this document:
+
+   ```bash
+   dart run tool/help/sync_guide_doc.dart          # writes it
+   dart run tool/help/sync_guide_doc.dart --check  # exit 1 if it differs
+   ```
+
+   `test/features/help/help_guide_doc_test.dart` fails while this document and the
+   console say different things. Only the part between the markers is generated.
+4. A new guide: a value of `HelpGuideId`, its `HelpGuide` in the catalog and in
+   `HelpCatalog.guides` (in the order of the menu), and its icon in `helpGuideIcon`
+   (the `switch` does not compile without it). The tests that expect three guides
+   say what else changed.
+5. Examples are fictitious: no client, no email, no URL, and no six digits in a row
+   (the tests refuse them). Pictures of real screens are not embedded: they would be
+   downloads, and they would date. Screenshots for a report come from the laboratory,
+   with fictitious data and no valid code.
+
+## Validation (2026-12-22)
+
+### Automated
+
+```bash
+flutter test test/features/help test/app/console/help_widget_test.dart
+```
+
+| File | Tests | What |
+|---|---|---|
+| `test/features/help/help_catalog_test.dart` | 13 | the seven steps in order; which steps need an administrator; the form fields are `DeviceField`'s, with their limits; the rules of the code; the warning of re-enrolling before its steps; the eight problems and their kinds; no role change suggested; paired `**`; Latin-1 only; no codes, URLs or emails; every bold name is real |
+| `test/features/help/help_guide_doc_test.dart` | 3 | this document says what the console says; only the generated part is rewritten |
+| `test/app/console/help_widget_test.dart` | 24 | the scenarios A–L of the prompt on the whole console over fakes, the history as origin, and the role lost with the help open |
+
+`flutter analyze`: no issues. The whole suite: 3271 tests passed, 1 skipped, in four
+groups. Production build with `infra/web/ci/build-web.sh` and
+`infra/web/ci/build-artifact.sh`: *Bundle correcto*.
+
+### In Chrome
+
+[`tool/help`](../tool/help/README.md), with Chrome 159 against an isolated
+`remote_control_backend` `main` (`f9e9e80`) over a disposable PostgreSQL, fictitious
+devices and a simulated tablet:
+
+| | Scenario | Result |
+|---|---|---|
+| A | an administrator opens AYUDA | ✔ their permissions, two steps marked |
+| B, F | a technician opens AYUDA | ✔ no ADMINISTRACIÓN; told who creates devices and codes; no administrative action in the help; the backend still answers `403` to `POST /devices` |
+| C | creating the device | ✔ buttons, the five fields, the rules of the code |
+| D | activating on Android | ✔ form, **Activar**, *Conectado*, the accessibility service |
+| E | re-enrolling | ✔ its guide; the warning read before the steps; troubleshooting by kind |
+| G | AYUDA of **DISPOSITIVOS** (panel and administration) | ✔ opens *Agregar una balanza nueva*, also after reading another guide |
+| H | back | ✔ search and filter kept; an assistance behind the help: same peer connection, video still decoding, session still `ACTIVE` |
+| I | 360, 768 and 1920 px, both roles, the three guides | ✔ no overflow, no horizontal scroll |
+| J | keyboard | ✔ Tab to AYUDA, Enter; Tab to a guide, Enter; Tab to the back button, Space; headings in the page |
+| K | SALIR from the help | ✔ login page, nothing of the session kept; the next sign-in starts on the panel |
+| L | network | ✔ **no request of any kind** while opening the help, changing guides and scrolling them to the end; ACTUALIZAR disabled there |
+
+All of them in a debug build with the light theme (11/11), and A, B, G, H, J, K and L
+again in a release build with the dark theme (7/7). No exception, overflow, token or
+password in the console of the page.
+
+Not validated: a physical tablet, the production backend, a real screen reader (the
+semantics tree was checked), and browsers other than Chrome.
