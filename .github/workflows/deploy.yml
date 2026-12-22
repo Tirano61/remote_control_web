@@ -1,18 +1,27 @@
 # Comprueba, compila y despliega la consola web. Guia: docs/GITHUB_ACTIONS_DEPLOYMENT.md
 #
-# Pull requests a main y pushes a main: comprueban, compilan y publican el artefacto.
+# Un solo job, "Comprobar y compilar", lo hace todo en orden y se para en el primer
+# fallo: formato de los .dart cambiados, analisis, tests, test de produccion,
+# compilacion y comprobacion del bundle. Un solo runner gasta menos minutos que
+# varios en paralelo: cada job instala Flutter otra vez y GitHub redondea cada uno al
+# minuto siguiente.
+#
+# Los tests:
+#   * pull request a main: los que sus cambios pueden hacer cambiar
+#     (infra/web/ci/select-tests.py), o la suite entera si no se puede saber;
+#   * push a main: la suite entera, una vez, antes de desplegar;
+#   * Run workflow, en cualquier rama: la suite entera. Asi se ejecuta entera antes
+#     de fusionar una pull request.
+#
 # Solo se despliega desde main:
 #   * a mano: Run workflow en main, marcando "deploy";
 #   * en cada push a main, cuando la variable del repositorio WEB_AUTO_DEPLOY vale
 #     `true`. Sin ella, el despliegue automatico esta apagado.
 #
 # Una pull request no puede desplegar: el job "deploy" no se ejecuta para ella, y el
-# environment `production` (el unico con la clave) solo admite la rama main.
-#
-# En paralelo: "build" (formato, analisis, test de produccion, compilacion y
-# artefacto) y "test" (la suite entera, repartida en dos shards). "verify" pasa solo
-# si pasaron todos, y "deploy" usa el artefacto de esta misma ejecucion. Nada se
-# reutiliza de otra ejecucion: un push a main lo comprueba todo otra vez.
+# environment `production` (el unico con la clave) solo admite la rama main. Tampoco
+# guarda el artefacto, que solo usa "deploy". Nada se reutiliza de otra ejecucion: un
+# push a main lo comprueba todo otra vez, con la suite entera.
 name: Web
 
 on:
@@ -51,10 +60,10 @@ defaults:
     shell: bash
 
 jobs:
-  build:
-    name: Analizar y compilar
+  check:
+    name: Comprobar y compilar
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 30
     permissions:
       contents: read
     outputs:
@@ -64,7 +73,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          # El formato se comprueba sobre los .dart que cambian: hace falta la base.
+          # El formato y los tests de una pull request dependen de lo que cambia:
+          # hace falta la base.
           fetch-depth: 0
 
       - uses: ./.github/actions/setup-flutter
@@ -80,6 +90,14 @@ jobs:
 
       - name: Analisis
         run: flutter analyze
+
+      # Solo una pull request elige tests; push y Run workflow ejecutan la suite
+      # entera. run-tests.sh tampoco elige fuera de una pull request.
+      - name: Tests
+        run: infra/web/ci/run-tests.sh
+        env:
+          TEST_SCOPE: ${{ github.event_name == 'pull_request' && 'changed' || 'all' }}
+          BASE: ${{ github.event.pull_request.base.sha }}
 
       - name: Configuracion de produccion
         run: >-
@@ -101,7 +119,10 @@ jobs:
             tail -n 1 "$RUNNER_TEMP/artifact.log"
           } >>"$GITHUB_STEP_SUMMARY"
 
+      # El bundle de una pull request se comprueba igual, pero no se guarda: nunca se
+      # despliega.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: github.event_name != 'pull_request'
         with:
           name: web-${{ github.sha }}
           path: ${{ runner.temp }}/artifact/web.tar.gz
@@ -109,65 +130,11 @@ jobs:
           compression-level: 0
           retention-days: 7
 
-  test:
-    name: Tests ${{ matrix.shard }} de ${{ strategy.job-total }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    permissions:
-      contents: read
-    strategy:
-      # Cada shard termina aunque otro falle: se ven todos los fallos de una vez.
-      fail-fast: false
-      matrix:
-        shard: [1, 2]
-
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - uses: ./.github/actions/setup-flutter
-        with:
-          version: ${{ env.FLUTTER_VERSION }}
-          sha256: ${{ env.FLUTTER_SHA256 }}
-          tar-sha256: ${{ env.FLUTTER_TAR_SHA256 }}
-
-      # Indice y total de la propia matriz. El script comprueba antes que el reparto
-      # cubre cada *_test.dart una sola vez.
-      - name: Tests
-        run: infra/web/ci/test-shard.sh "$INDEX" "$TOTAL"
-        env:
-          INDEX: ${{ strategy.job-index }}
-          TOTAL: ${{ strategy.job-total }}
-
-  # Un resultado para todo, con el nombre de siempre (y el de la regla de la rama, si
-  # la hay). Se ejecuta aunque algo falle, para fallar el tambien: un job saltado
-  # contaria como correcto.
-  verify:
-    name: Comprobar y compilar
-    needs: [build, test]
-    if: ${{ !cancelled() }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    permissions: {}
-    outputs:
-      sha256: ${{ needs.build.outputs.sha256 }}
-
-    steps:
-      - name: Compilacion y todos los tests, correctos
-        run: |
-          echo "Compilacion: $BUILD. Tests: $TESTS."
-          if [ "$BUILD" != success ] || [ "$TESTS" != success ]; then
-            echo "::error::No se puede publicar: compilacion $BUILD, tests $TESTS"
-            exit 1
-          fi
-        env:
-          BUILD: ${{ needs.build.result }}
-          TESTS: ${{ needs.test.result }}
-
+  # Sin una funcion de estado en su condicion, GitHub exige que "check" haya
+  # terminado bien: cualquier fallo o cancelacion impide desplegar.
   deploy:
     name: Desplegar
-    needs: verify
+    needs: check
     if: >-
       github.ref == 'refs/heads/main' && (
         (github.event_name == 'workflow_dispatch' && inputs.deploy) ||
@@ -206,7 +173,7 @@ jobs:
           infra/web/ci/deploy-over-ssh.sh
           "$RUNNER_TEMP/artifact/web.tar.gz" "$GITHUB_SHA" "$ARTIFACT_SHA256"
         env:
-          ARTIFACT_SHA256: ${{ needs.verify.outputs.sha256 }}
+          ARTIFACT_SHA256: ${{ needs.check.outputs.sha256 }}
           VPS_HOST: ${{ vars.VPS_HOST }}
           VPS_SSH_KNOWN_HOSTS: ${{ vars.VPS_SSH_KNOWN_HOSTS }}
           VPS_SSH_PRIVATE_KEY: ${{ secrets.VPS_SSH_PRIVATE_KEY }}

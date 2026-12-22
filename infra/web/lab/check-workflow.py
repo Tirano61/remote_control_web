@@ -5,9 +5,9 @@
 
 Necesita PyYAML y shellcheck (Ubuntu: apt install python3-yaml shellcheck). Lee los
 ficheros y ejecuta lo que se puede ejecutar fuera de GitHub: los `run:` con
-shellcheck, el paso de "verify" con cada combinacion de resultados, la condicion de
-"deploy" con cada combinacion de evento, rama, input y variable, y el reparto de los
-tests para el tamano de la matriz. No sustituye a una ejecucion en GitHub.
+shellcheck, que tests y que artefacto da cada evento, y la condicion de "deploy" con
+cada combinacion de evento, rama, input y variable. No sustituye a una ejecucion en
+GitHub.
 """
 
 import itertools
@@ -39,9 +39,21 @@ TOKEN = re.compile(r"\s*(?:(\|\||&&|==|!=|!|\(|\))|'([^']*)'|([A-Za-z_][A-Za-z0-
 
 
 def evaluate(expression, context):
-    """Comparacion sin mayusculas, como GitHub; null, '' y false son falsos."""
+    """Verdadero o falso, como el `if:` de un job o un paso."""
+    return truthy(value_of(expression, context))
+
+
+def truthy(v):
+    return v not in (None, "", False, 0)
+
+
+def value_of(expression, context):
+    """El valor de una expresion: && y || devuelven un operando, como en GitHub.
+    Comparacion sin mayusculas; null, '' y false son falsos."""
     tokens, position = [], 0
     expression = expression.strip()
+    if expression.startswith("${{") and expression.endswith("}}"):
+        expression = expression[3:-2].strip()
     while position < len(expression):
         match = TOKEN.match(expression, position)
         if not match:
@@ -62,9 +74,6 @@ def evaluate(expression, context):
         if isinstance(a, str) and isinstance(b, str):
             return a.lower() == b.lower()
         return a == b
-
-    def truthy(v):
-        return v not in (None, "", False, 0)
 
     index = 0
 
@@ -118,7 +127,7 @@ def evaluate(expression, context):
     result = parse_or()
     if index != len(tokens):
         raise ValueError("sobra algo al final")
-    return truthy(result)
+    return result
 
 
 # --- Utilidades -------------------------------------------------------------------
@@ -152,8 +161,10 @@ def main():
     triggers = workflow.get("on", workflow.get(True))
 
     print("== Disparadores y permisos")
-    check("pull_request y push solo a main", triggers["pull_request"] == {"branches": ["main"]}
-          and triggers["push"] == {"branches": ["main"]})
+    # Sin filtros de rutas: un check obligatorio que no se ejecuta se queda esperando.
+    check("pull_request y push solo a main, sin filtros: una rama con pull request no se comprueba dos veces",
+          triggers["pull_request"] == {"branches": ["main"]} and triggers["push"] == {"branches": ["main"]})
+    check("solo esos tres disparadores", set(triggers) == {"pull_request", "push", "workflow_dispatch"})
     dispatch = triggers["workflow_dispatch"]["inputs"]["deploy"]
     check("workflow_dispatch con 'deploy' booleano, apagado por defecto",
           dispatch["type"] == "boolean" and dispatch["default"] is False)
@@ -186,56 +197,63 @@ def main():
     check("acciones distintas usadas", len(set(remote)) == 4, str(sorted(set(remote))))
 
     print("== Jobs")
-    check("jobs: build, test, verify, deploy", list(jobs) == ["build", "test", "verify", "deploy"])
-    check("build y test no dependen de nada ni tienen condicion",
-          all("needs" not in jobs[n] and "if" not in jobs[n] for n in ("build", "test")))
-    check("verify necesita build y test", jobs["verify"]["needs"] == ["build", "test"])
-    check("verify se ejecuta aunque fallen (salvo cancelacion)", jobs["verify"]["if"] == "${{ !cancelled() }}")
-    check("verify conserva el nombre 'Comprobar y compilar'", jobs["verify"]["name"] == "Comprobar y compilar")
-    check("deploy solo necesita verify", jobs["deploy"]["needs"] == "verify")
-    check("deploy recibe el SHA-256 del artefacto via verify",
-          jobs["verify"]["outputs"]["sha256"] == "${{ needs.build.outputs.sha256 }}"
-          and "${{ needs.verify.outputs.sha256 }}" in yaml.safe_dump(jobs["deploy"]))
+    check_job, deploy = jobs["check"], jobs["deploy"]
+    check("jobs: check y deploy, nada mas", list(jobs) == ["check", "deploy"], str(list(jobs)))
+    check("check conserva el nombre 'Comprobar y compilar'", check_job["name"] == "Comprobar y compilar")
+    check("check no depende de nada ni tiene condicion", "needs" not in check_job and "if" not in check_job)
+    check("check sin matriz: un solo runner", "strategy" not in check_job)
+    check("deploy solo necesita check", deploy["needs"] == "check")
+    status_functions = re.findall(r"\b(always|failure|cancelled|success)\s*\(", deploy["if"])
+    check("deploy sin funcion de estado: solo si check termino bien", not status_functions, str(status_functions))
+    check("deploy recibe el SHA-256 del artefacto de check",
+          check_job["outputs"]["sha256"] == "${{ steps.artifact.outputs.sha256 }}"
+          and "${{ needs.check.outputs.sha256 }}" in yaml.safe_dump(deploy))
     check("ningun continue-on-error", "continue-on-error" not in text and "continue-on-error" not in action_text)
     check("cada job tiene timeout", all("timeout-minutes" in job for job in jobs.values()))
-    names = [step.get("name", step.get("uses")) for step in jobs["build"]["steps"]]
-    for needed in ("Formato de los .dart cambiados", "Analisis", "Configuracion de produccion",
-                   "Compilar para produccion", "Comprobar y empaquetar"):
-        check(f"build: paso '{needed}'", needed in names)
-    check("build: el test de produccion usa config/production.json",
-          "--dart-define-from-file=config/production.json" in yaml.safe_dump(jobs["build"]))
-    upload = [s for s in jobs["build"]["steps"] if s.get("uses", "").startswith("actions/upload-artifact")][0]
-    download = [s for s in jobs["deploy"]["steps"] if s.get("uses", "").startswith("actions/download-artifact")][0]
+    names = [step.get("name", step.get("uses", "").split("@")[0]) for step in check_job["steps"]]
+    order = ["actions/checkout", "./.github/actions/setup-flutter", "Formato de los .dart cambiados", "Analisis",
+             "Tests", "Configuracion de produccion", "Compilar para produccion", "Comprobar y empaquetar",
+             "actions/upload-artifact"]
+    check("check: los pasos, en este orden", names == order, str(names))
+    check("check: el test de produccion usa config/production.json",
+          "--dart-define-from-file=config/production.json" in yaml.safe_dump(check_job))
+    conditional = [step.get("name", step.get("uses")) for step in check_job["steps"] if "if" in step]
+    upload = [s for s in check_job["steps"] if s.get("uses", "").startswith("actions/upload-artifact")][0]
+    download = [s for s in deploy["steps"] if s.get("uses", "").startswith("actions/download-artifact")][0]
+    check("check: solo la subida del artefacto tiene condicion", conditional == [upload["uses"]], str(conditional))
     check("deploy descarga el artefacto de este mismo commit",
           upload["with"]["name"] == download["with"]["name"] == "web-${{ github.sha }}")
     check("ningun reintento ni error tapado en los pasos de comprobacion",
-          not any(re.search(r"\|\|\s*(true|:)\b|retry", step["run"])
-                  for name in ("build", "test") for step in runs(jobs[name]["steps"])))
+          not any(re.search(r"\|\|\s*(true|:)\b|retry", step["run"]) for step in runs(check_job["steps"])))
 
-    print("== Matriz de tests")
-    strategy = jobs["test"]["strategy"]
-    shards = strategy["matrix"]["shard"]
-    check("fail-fast apagado: cada shard termina", strategy["fail-fast"] is False)
-    check("shards numerados 1..N", shards == list(range(1, len(shards) + 1)), str(shards))
-    test_step = runs(jobs["test"]["steps"])[0]
-    check("el shard usa indice y total de la propia matriz",
-          test_step["env"] == {"INDEX": "${{ strategy.job-index }}", "TOTAL": "${{ strategy.job-total }}"}
-          and "test-shard.sh" in test_step["run"])
-    split = subprocess.run([sys.executable, "-I", os.path.join(ROOT, "infra/web/ci/test-shards.py"),
-                            "--total", str(len(shards))], capture_output=True, text=True)
-    check(f"el reparto en {len(shards)} shards cubre cada test una vez", split.returncode == 0,
-          split.stderr.strip())
+    print("== Tests y artefacto, por evento")
+    test_step = [s for s in check_job["steps"] if s.get("name") == "Tests"][0]
+    check("el paso de tests es run-tests.sh", test_step["run"].strip() == "infra/web/ci/run-tests.sh")
+    check("BASE de los tests: la base de la pull request",
+          test_step["env"]["BASE"] == "${{ github.event.pull_request.base.sha }}")
+    expected_scope = {"pull_request": "changed", "push": "all", "workflow_dispatch": "all"}
+    for event, scope in expected_scope.items():
+        got = value_of(test_step["env"]["TEST_SCOPE"], {"github.event_name": event})
+        check(f"{event}: TEST_SCOPE={scope}", got == scope, repr(got))
+        stored = evaluate(upload["if"], {"github.event_name": event})
+        check(f"{event}: {'guarda' if event != 'pull_request' else 'no guarda'} el artefacto",
+              stored == (event != "pull_request"))
+    for script in ("run-tests.sh", "select-tests.py"):
+        check(f"existe infra/web/ci/{script}", os.path.isfile(os.path.join(ROOT, "infra/web/ci", script)))
+    check("ningun reparto en shards", "shard" not in text and not os.path.exists(
+        os.path.join(ROOT, "infra/web/ci/test-shard.sh")))
 
     print("== Flutter y caches")
     env = workflow["env"]
     check("version de Flutter fijada", re.fullmatch(r"\d+\.\d+\.\d+", env["FLUTTER_VERSION"]) is not None)
     check("SHA-256 del .tar.xz y del .tar", all(re.fullmatch(r"[0-9a-f]{64}", env[k])
                                                  for k in ("FLUTTER_SHA256", "FLUTTER_TAR_SHA256")))
-    for job in ("build", "test"):
-        setup = [s for s in jobs[job]["steps"] if s.get("uses") == "./.github/actions/setup-flutter"]
-        check(f"{job}: setup-flutter con version y los dos SHA-256", len(setup) == 1 and setup[0]["with"] == {
-            "version": "${{ env.FLUTTER_VERSION }}", "sha256": "${{ env.FLUTTER_SHA256 }}",
-            "tar-sha256": "${{ env.FLUTTER_TAR_SHA256 }}"})
+    setup = [s for s in jobs["check"]["steps"] if s.get("uses") == "./.github/actions/setup-flutter"]
+    check("check: setup-flutter con version y los dos SHA-256", len(setup) == 1 and setup[0]["with"] == {
+        "version": "${{ env.FLUTTER_VERSION }}", "sha256": "${{ env.FLUTTER_SHA256 }}",
+        "tar-sha256": "${{ env.FLUTTER_TAR_SHA256 }}"})
+    check("deploy no instala Flutter", not any(s.get("uses") == "./.github/actions/setup-flutter"
+                                               for s in jobs["deploy"]["steps"]))
     caches = [s for s in action["runs"]["steps"] if s.get("uses", "").startswith("actions/cache@")]
     check("clave del SDK: version y SHA-256 del .tar",
           caches[0]["with"]["key"] == "flutter-sdk-tar-linux-${{ inputs.version }}-${{ inputs.tar-sha256 }}")
@@ -256,17 +274,6 @@ def main():
             shellcheck(f"{name} / {step.get('name', 'run')}", step["run"])
     for step in runs(action["runs"]["steps"]):
         shellcheck(f"setup-flutter / {step['name']}", step["run"])
-
-    print("== verify, con cada combinacion de resultados")
-    script = runs(jobs["verify"]["steps"])[0]["run"]
-    results = ("success", "failure", "cancelled", "skipped")
-    wrong = []
-    for build, tests in itertools.product(results, results):
-        code = subprocess.run(["bash", "-eo", "pipefail", "-c", script], capture_output=True,
-                              env={"PATH": os.environ["PATH"], "BUILD": build, "TESTS": tests}).returncode
-        if (code == 0) != (build == tests == "success"):
-            wrong.append((build, tests, code))
-    check("verify pasa solo con compilacion y tests correctos (16 combinaciones)", not wrong, str(wrong))
 
     print("== deploy, con cada combinacion de evento, rama, input y variable")
     condition = jobs["deploy"]["if"]
