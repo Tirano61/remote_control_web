@@ -224,18 +224,29 @@ git -C "$W/pr" reset -q --hard "$PR_BASE"
 # --- E: un fallo de compilacion solo afecta a los tests elegidos --------------------
 
 section 'E. Un error de compilacion en un fichero: falla dentro de lo elegido'
+# Ficheros de test que no cargan por un error en FICHERO (su error lo nombra); los que
+# no cargan por otra cosa (el compilador de `flutter test` a veces se cae despues de
+# muchos errores seguidos) van a $W/out/other-failures.
 cat >"$W/out/failing.py" <<'PY'
 import json, os, sys
-root, paths, failed, suite_of = sys.argv[2], {}, set(), {}
-for line in open(sys.argv[1]):
+report, root, target = sys.argv[1:4]
+paths, suite_of, errors, failed = {}, {}, {}, set()
+for line in open(report):
     try: e = json.loads(line)
     except ValueError: continue
-    if e.get("type") == "suite": paths[e["suite"]["id"]] = e["suite"]["path"]
-    elif e.get("type") == "testStart": suite_of[e["test"]["id"]] = (e["test"]["suiteID"], e["test"]["name"])
-    elif e.get("type") == "testDone" and e.get("result") != "success":
+    kind = e.get("type")
+    if kind == "suite": paths[e["suite"]["id"]] = e["suite"]["path"]
+    elif kind == "testStart": suite_of[e["test"]["id"]] = (e["test"]["suiteID"], e["test"]["name"])
+    elif kind == "error" and e.get("testID") in suite_of: errors.setdefault(e["testID"], []).append(e["error"])
+    elif kind == "testDone" and e.get("result") != "success":
         suite, name = suite_of[e["testID"]]
-        if name.startswith("loading "): failed.add(os.path.relpath(paths[suite], root))
-print("\n".join(sorted(failed)))
+        if name.startswith("loading "):
+            failed.add((os.path.relpath(paths[suite], root), "\n".join(errors.get(e["testID"], []))))
+mine = sorted(path for path, error in failed if os.path.basename(target) in error)
+other = sorted(f"{path}: {error.splitlines()[0] if error else '?'}" for path, error in failed if path not in mine)
+print("\n".join(mine))
+with open(os.path.join(os.path.dirname(report), "other-failures"), "w") as handle:
+    handle.write("\n".join(other))
 PY
 # fault FICHERO: un error de sintaxis al final y la suite entera, con todas las CPU
 # (hasta 16 procesos: cada uno ocupa unos 400 MB).
@@ -256,12 +267,13 @@ print(sum(1 for test in graph.tests if sys.argv[1] in graph.closure(test)))
 PY
 )
   (cd "$W/main" && flutter test --no-pub -j "$FAULT_JOBS" --reporter json >"$W/out/fault.json" 2>/dev/null)
-  failing=$(python3 "$W/out/failing.py" "$W/out/fault.json" "$W/main")
+  failing=$(python3 "$W/out/failing.py" "$W/out/fault.json" "$W/main" "$target")
   outside=$(comm -23 <(sort <<<"$failing") <(sort <<<"$selected"))
   git -C "$W/main" reset -q --hard HEAD^
   check "E. $target: los $(grep -c . <<<"$failing") que no cargan ($reach lo importan) estan entre los $(grep -c . <<<"$selected") elegidos" \
     test -n "$failing" -a -z "$outside"
   [ -z "$outside" ] || echo "        fuera de la seleccion: $outside"
+  [ ! -s "$W/out/other-failures" ] || sed 's/^/        no carga por otra causa: /' "$W/out/other-failures"
 }
 FAULT_JOBS=$(nproc)
 [ "$FAULT_JOBS" -le 16 ] || FAULT_JOBS=16
