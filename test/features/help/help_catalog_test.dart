@@ -47,6 +47,9 @@ Iterable<({String where, String text})> blockTexts(
       case HelpRoleNote(:final administrator, :final technician):
         yield (where: where, text: administrator);
         yield (where: where, text: technician);
+      case HelpImage(:final caption, :final description):
+        yield (where: where, text: caption);
+        yield (where: where, text: description);
     }
   }
 }
@@ -96,8 +99,10 @@ const Set<String> androidNames = {
   'FINALIZAR ASISTENCIA',
   'Asistencia finalizada',
   'Pantalla:',
-  // MediaProjectionForegroundService.kt, the notification of the capture
-  'Compartiendo pantalla',
+  'Pantalla: compartiendo',
+  // The launcher name of development builds before DEVICE Prompt 50, still on
+  // the T10A on 2026-12-22.
+  'remote_control_device',
   // lib/features/remote_control/presentation/widgets/remote_control_status.dart
   'Control remoto:',
   'Control remoto: requiere habilitar accesibilidad',
@@ -105,9 +110,19 @@ const Set<String> androidNames = {
   'HABILITAR CONTROL REMOTO',
 };
 
-/// Android's own settings. Their wording depends on the manufacturer, which
-/// the guide says.
-const Set<String> androidSystemNames = {'Ajustes', 'Accesibilidad'};
+/// Android's own screens, as a T10A with Android 16 in Spanish shows them on
+/// 2026-12-22 (the screenshots of assets/help). Other manufacturers word them
+/// differently, which the guide says.
+const Set<String> androidSystemNames = {
+  'Configuración',
+  'Accesibilidad',
+  'Apps descargadas',
+  'Usar Control remoto de asistencia',
+  '¿Deseas permitir que Control remoto de asistencia tenga el control total '
+      'del dispositivo?',
+  'Permitir',
+  'Rechazar',
+};
 
 /// Bold that is emphasis, not a name.
 const Set<String> emphasis = {
@@ -137,7 +152,104 @@ String consoleLiterals() {
   return buffer.toString();
 }
 
+/// Every screenshot of the guides.
+List<HelpImage> helpImages() => [
+  for (final guide in HelpCatalog.guides)
+    for (final section in guide.sections)
+      ...[...guide.intro, ...section.blocks].whereType<HelpImage>(),
+];
+
+/// Width and height of a WebP file, from its header.
+(int, int) webpSize(List<int> bytes) {
+  String tag(int at) => String.fromCharCodes(bytes.sublist(at, at + 4));
+  int little(int at, int length) {
+    var value = 0;
+    for (var i = length - 1; i >= 0; i--) {
+      value = value * 256 + bytes[at + i];
+    }
+    return value;
+  }
+
+  expect(tag(0), 'RIFF');
+  expect(tag(8), 'WEBP');
+  return switch (tag(12)) {
+    'VP8 ' => (little(26, 2) & 0x3fff, little(28, 2) & 0x3fff),
+    'VP8L' => (
+      (little(21, 4) & 0x3fff) + 1,
+      ((little(21, 4) >> 14) & 0x3fff) + 1,
+    ),
+    'VP8X' => (little(24, 3) + 1, little(27, 3) + 1),
+    final other => throw StateError('not a WebP chunk: $other'),
+  };
+}
+
 void main() {
+  group('screenshots', () {
+    test('every one is a file of assets/help with its real size', () {
+      final images = helpImages();
+      expect(images, isNotEmpty);
+      for (final image in images) {
+        expect(image.asset, startsWith('assets/help/'), reason: image.asset);
+        final file = File(image.asset);
+        expect(file.existsSync(), isTrue, reason: image.asset);
+        expect(webpSize(file.readAsBytesSync()), (
+          image.width,
+          image.height,
+        ), reason: image.asset);
+      }
+    });
+
+    test('no file of assets/help is left unused, nor used twice', () {
+      final used = helpImages().map((image) => image.asset).toList();
+      final files = Directory('assets/help')
+          .listSync()
+          .whereType<File>()
+          .map((file) => 'assets/help/${file.uri.pathSegments.last}')
+          .toSet();
+      expect(used.toSet(), files);
+      expect(used.length, used.toSet().length);
+    });
+
+    test('names the server accepts, and light files', () {
+      // infra/web/ci/check-bundle.sh refuses any other name.
+      final name = RegExp(r'^[a-z0-9-]+\.webp$');
+      var total = 0;
+      for (final image in helpImages()) {
+        final file = File(image.asset);
+        expect(name.hasMatch(file.uri.pathSegments.last), isTrue);
+        final size = file.lengthSync();
+        expect(size, lessThan(60 * 1024), reason: image.asset);
+        total += size;
+      }
+      // Downloaded when a guide is shown: keep the help light.
+      expect(total, lessThan(500 * 1024));
+    });
+
+    test('the bundle declares them', () {
+      final pubspec = File('pubspec.yaml').readAsStringSync();
+      expect(pubspec, contains('    - assets/help/'));
+    });
+
+    test('accessibility, step by step, with the screens of the tablet', () {
+      final section = HelpCatalog.addScale.sections[4];
+      expect(section.title, 'Habilitar accesibilidad');
+      expect(
+        section.blocks.whereType<HelpImage>().map((image) => image.asset),
+        [
+          'assets/help/tablet-configuracion.webp',
+          'assets/help/tablet-accesibilidad.webp',
+          'assets/help/tablet-servicio.webp',
+          'assets/help/tablet-aviso.webp',
+        ],
+      );
+      // The numbers of the steps go on across the screenshots.
+      expect(
+        section.blocks.whereType<HelpSteps>().map((steps) => steps.start),
+        [1, 2, 3, 4, 5],
+      );
+    });
+  });
+
   group('catalog', () {
     test('three guides, each once, starting with adding a scale', () {
       expect(HelpCatalog.guides.map((guide) => guide.id), [
