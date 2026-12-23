@@ -571,7 +571,8 @@ valid activation code.
 | Re-enrollment: nothing stops when the code is issued; when it is used, credential revoked, sockets cut, live session closed by `SYSTEM` and its request `COMPLETED`, all in one transaction | [backend/ENDPOINTS.md](backend/ENDPOINTS.md), `POST /device-enrollment/activate` |
 | The tablet answers the same to a wrong, expired, used or invalidated code | the same, the undifferentiated `401` |
 | The form fields and their limits | `DeviceField` (checked by the catalog test), `POST /devices` |
-| A device cannot be deleted; a registered value cannot be emptied | [DEVICE_ADMINISTRATION.md](DEVICE_ADMINISTRATION.md#limitations) |
+| Deleting: final (no restore, no enabling, no re-enrolling), the identifier never reused, open requests cancelled, history kept, refused with a live assistance; the duplicated device: enroll the tablet in the one that stays, then delete the other | [backend/ENDPOINTS.md](backend/ENDPOINTS.md), `DELETE /devices/:id`, and [DEVICE_ADMINISTRATION.md](DEVICE_ADMINISTRATION.md#deleting) |
+| A registered value cannot be emptied | [DEVICE_ADMINISTRATION.md](DEVICE_ADMINISTRATION.md#limitations) |
 | The roles of an account cannot be changed from the console | [USER_ADMINISTRATION.md](USER_ADMINISTRATION.md) |
 | Only an online device's request can be taken; one live assistance per technician | the console (`support_request_card.dart`) and the backend |
 | Production and development apps, signatures, updating | device `docs/ANDROID_PRODUCTION_BUILD.md` |
@@ -581,7 +582,7 @@ valid activation code.
 ```text
 lib/features/help/
   domain/entities/help_guide.dart        the guides as data; plain Dart
-  data/help_catalog.dart                 the three guides and the role sentences
+  data/help_catalog.dart                 the four guides and the role sentences
   presentation/widgets/help_blocks.dart  paragraphs, steps, lists, notes, **bold**
   presentation/widgets/help_screenshot.dart   a screenshot, its caption, enlarged
   presentation/widgets/help_guide_view.dart   a guide, its steps as cards
@@ -671,8 +672,9 @@ administrator.
    console say different things. Only the part between the markers is generated.
 5. A new guide: a value of `HelpGuideId`, its `HelpGuide` in the catalog and in
    `HelpCatalog.guides` (in the order of the menu), and its icon in `helpGuideIcon`
-   (the `switch` does not compile without it). The tests that expect three guides
-   say what else changed.
+   (the `switch` does not compile without it). The tests that expect four guides
+   say what else changed. *Eliminar una balanza* was added this way, after the
+   administrative deletion of the backend.
 6. Examples are fictitious: no client, no email, no URL, and no six digits in a row
    in the text (the tests refuse them).
 
