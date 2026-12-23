@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../../../core/presentation/deletion/deletion_cubit.dart';
 import '../../../features/auth/presentation/widgets/session_dialog.dart';
 import '../../../features/device_administration/presentation/bloc/device_change/device_change_cubit.dart';
 import '../../../features/device_administration/presentation/bloc/enrollment_code/enrollment_code_cubit.dart';
 import '../../../features/device_administration/presentation/widgets/device_access_dialog.dart';
+import '../../../features/device_administration/presentation/widgets/device_delete_dialog.dart';
 import '../../../features/device_administration/presentation/widgets/device_form_dialog.dart';
 import '../../../features/device_administration/presentation/widgets/enrollment_code_dialog.dart';
 import '../../../features/devices/domain/entities/device.dart';
@@ -12,6 +14,8 @@ import '../../../features/devices/presentation/bloc/devices/devices_bloc.dart';
 import '../../../features/remote_session/presentation/bloc/remote_session/remote_session_bloc.dart';
 import '../../../features/support/presentation/bloc/support_requests/support_requests_bloc.dart';
 import '../../composition_root.dart';
+import '../device_board/device_board_cubit.dart';
+import '../device_board/device_board_entry.dart';
 import 'administration_notice.dart';
 
 /// Opens the administrative dialogs of the console, from the administration and
@@ -109,6 +113,79 @@ class DeviceAdministrationLauncher {
       '${changed.displayName} quedó '
       '${changed.isActive ? 'habilitado' : 'deshabilitado'}.',
     );
+  }
+
+  /// Deletes [device] for good, after its dialog.
+  ///
+  /// What the console knows of its assistance comes from the board, as it
+  /// changes: the user's own live assistance keeps the deletion from being
+  /// sent, because the backend would refuse it. [onDeleted] is told once it is
+  /// done.
+  Future<void> deleteDevice(
+    BuildContext context,
+    Device device, {
+    VoidCallback? onDeleted,
+  }) async {
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    final reload = _reloadAfterDeletionOf(context);
+    final board = context.read<DeviceBoardCubit>();
+    final proof = await showSessionDialog<DeletionProof>(
+      context,
+      builder: (_) => MultiBlocProvider(
+        providers: [
+          BlocProvider<DeviceBoardCubit>.value(value: board),
+          BlocProvider<DeletionCubit>(
+            create: (_) => dependencies.createDeviceDeletionCubit(
+              device: device,
+              onDevicesChanged: reload,
+            ),
+          ),
+        ],
+        child:
+            BlocSelector<DeviceBoardCubit, DeviceBoardState, DeviceAssistance>(
+              selector: (state) => _assistanceOf(state, device.id),
+              builder: (_, assistance) => DeviceDeleteDialog(
+                device: device,
+                hasOwnAssistance: assistance.hasLiveSession,
+                hasRequestOfAnotherTechnician:
+                    assistance == DeviceAssistance.withOtherTechnician,
+              ),
+            ),
+      ),
+    );
+    if (proof == null) return;
+    onDeleted?.call();
+    final name = '${device.displayName} (${device.publicId})';
+    announceAdministration(
+      messenger,
+      proof == DeletionProof.notListed
+          ? 'No llegó la respuesta del servidor, pero $name ya no figura en el '
+                'listado: quedó eliminado.'
+          : 'Se eliminó $name.',
+    );
+  }
+
+  static DeviceAssistance _assistanceOf(DeviceBoardState board, String id) {
+    for (final entry in board.entries) {
+      if (entry.id == id) return entry.assistance;
+    }
+    return DeviceAssistance.none;
+  }
+
+  /// Reads `GET /devices` again, and the support requests: the deletion
+  /// cancelled the open ones of the device, and only some consoles are told.
+  ///
+  /// The BLoCs are captured when the dialog opens. After a sign out they are
+  /// closed and nothing is asked for.
+  static void Function() _reloadAfterDeletionOf(BuildContext context) {
+    final devices = context.read<DevicesBloc>();
+    final support = context.read<SupportRequestsBloc>();
+    return () {
+      if (!devices.isClosed) devices.add(const DevicesRefreshRequested());
+      if (!support.isClosed) {
+        support.add(const SupportRequestsRefreshRequested());
+      }
+    };
   }
 
   Future<DeviceFormOutcome?> _openForm(BuildContext context, Device? device) {

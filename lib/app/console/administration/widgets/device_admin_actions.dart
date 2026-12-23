@@ -9,7 +9,11 @@ import '../device_administration_launcher.dart';
 enum DeviceAdminAction {
   edit,
   enrollmentCode,
-  setEnabled;
+  setEnabled,
+  delete;
+
+  /// It cannot be undone: it is set apart, in the colour of errors.
+  bool get isDestructive => this == delete;
 
   /// A device that is not active cannot be enrolled: the backend refuses it. The
   /// hint saves the trip; the answer is still the backend's.
@@ -21,19 +25,24 @@ enum DeviceAdminAction {
     enrollmentCode =>
       device.wasSeenActivated ? 'RE-ENROLAR' : 'GENERAR CÓDIGO DE ACTIVACIÓN',
     setEnabled => device.isActive ? 'DESHABILITAR' : 'HABILITAR',
+    delete => 'ELIMINAR DISPOSITIVO',
   };
 
   IconData iconFor(Device device) => switch (this) {
     edit => Icons.edit_outlined,
     enrollmentCode => Icons.vpn_key_outlined,
     setEnabled => device.isActive ? Icons.block : Icons.check_circle_outline,
+    delete => Icons.delete_outline,
   };
 
+  /// [onDeleted]: what is left to do where it was asked from once the device is
+  /// gone.
   void run(
     BuildContext context,
     DeviceAdministrationLauncher launcher,
-    Device device,
-  ) {
+    Device device, {
+    VoidCallback? onDeleted,
+  }) {
     switch (this) {
       case edit:
         launcher.editDevice(context, device);
@@ -41,6 +50,8 @@ enum DeviceAdminAction {
         launcher.issueEnrollmentCode(context, device);
       case setEnabled:
         launcher.setDeviceEnabled(context, device, enabled: !device.isActive);
+      case delete:
+        launcher.deleteDevice(context, device, onDeleted: onDeleted);
     }
   }
 }
@@ -62,9 +73,11 @@ class DeviceAdminMenuButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) => MenuAnchor(
     menuChildren: [
-      for (final action in DeviceAdminAction.values)
+      for (final action in DeviceAdminAction.values) ...[
+        if (action.isDestructive) const Divider(height: 9),
         MenuItemButton(
           key: Key('admin_${action.name}_${device.id}'),
+          style: action.isDestructive ? _destructive(context) : null,
           leadingIcon: Icon(action.iconFor(device), size: 20),
           // The context of the row, not the menu's, which is gone by then.
           onPressed: action.isAvailableFor(device)
@@ -77,6 +90,7 @@ class DeviceAdminMenuButton extends StatelessWidget {
                   child: Text(action.labelFor(device)),
                 ),
         ),
+      ],
     ],
     builder: (context, controller, _) => OutlinedButton.icon(
       key: Key('admin_menu_${device.id}'),
@@ -93,16 +107,25 @@ class DeviceAdminMenuButton extends StatelessWidget {
   );
 }
 
+ButtonStyle _destructive(BuildContext context) {
+  final error = Theme.of(context).colorScheme.error;
+  return MenuItemButton.styleFrom(foregroundColor: error, iconColor: error);
+}
+
 /// The same actions inside the detail of a device, for an administrator.
 class DeviceAdministrationSection extends StatelessWidget {
   const DeviceAdministrationSection({
     required this.device,
     required this.launcher,
+    this.onDeleted,
     super.key,
   });
 
   final Device device;
   final DeviceAdministrationLauncher launcher;
+
+  /// The device was deleted: the detail has nothing left to show.
+  final VoidCallback? onDeleted;
 
   @override
   Widget build(BuildContext context) {
@@ -120,8 +143,18 @@ class DeviceAdministrationSection extends StatelessWidget {
               for (final action in DeviceAdminAction.values)
                 OutlinedButton.icon(
                   key: Key('detail_admin_${action.name}'),
+                  style: action.isDestructive
+                      ? OutlinedButton.styleFrom(
+                          foregroundColor: theme.colorScheme.error,
+                        )
+                      : null,
                   onPressed: action.isAvailableFor(device)
-                      ? () => action.run(context, launcher, device)
+                      ? () => action.run(
+                          context,
+                          launcher,
+                          device,
+                          onDeleted: onDeleted,
+                        )
                       : null,
                   icon: Icon(action.iconFor(device), size: 18),
                   label: Text(action.labelFor(device)),
