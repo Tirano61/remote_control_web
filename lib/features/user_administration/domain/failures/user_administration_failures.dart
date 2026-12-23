@@ -12,12 +12,39 @@ final class UserEmailTakenFailure extends ValidationFailure {
 /// `500` with `USER_REVOCATION_INCOMPLETE`: the change **was** saved, and part of
 /// the realtime revocation was not applied. Repeating it is safe, and finishes
 /// it.
-final class UserRevocationIncompleteFailure extends ServerFailure {
+final class UserRevocationIncompleteFailure
+    extends RevocationIncompleteFailure {
   const UserRevocationIncompleteFailure([
     super.message =
         'El cambio se guardó, pero el servidor no terminó de cortar las '
         'conexiones de la cuenta. Repítelo para completarlo.',
   ]);
+}
+
+/// What `404 USER_NOT_FOUND` says to a deletion: no account has that id any
+/// more — another administrator deleted it. Nothing was applied by this request.
+const NotFoundFailure kUserAlreadyDeleted = NotFoundFailure(
+  'La cuenta ya no existe en el servidor: otro administrador pudo haberla '
+  'eliminado.',
+);
+
+/// `409` with `LAST_ACTIVE_ADMIN` or `LAST_USER`: the backend always keeps an
+/// active administrator, and an account. Nothing was applied.
+///
+/// Out of reach through the API today — the administrator who deletes is active
+/// and is never the account deleted — but checked by the backend all the same.
+final class UserDeletionProtectedFailure extends ConflictFailure {
+  const UserDeletionProtectedFailure.lastActiveAdministrator()
+    : super(
+        'El servidor no eliminó la cuenta: el sistema tiene que conservar al '
+        'menos un administrador activo. No cambió nada.',
+      );
+
+  const UserDeletionProtectedFailure.lastAccount()
+    : super(
+        'El servidor no eliminó la cuenta: el sistema tiene que conservar al '
+        'menos una cuenta. No cambió nada.',
+      );
 }
 
 /// `429` with `AUTH_RATE_LIMITED` from `PATCH /auth/users/:id/password`: too

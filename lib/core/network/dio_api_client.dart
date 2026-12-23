@@ -89,6 +89,10 @@ class DioApiClient implements ApiClient {
     () => _dio.patch<dynamic>(path, data: body, options: _options(bearerToken)),
   );
 
+  @override
+  Future<ApiResponse> delete(String path, {String? bearerToken}) =>
+      _send(() => _dio.delete<dynamic>(path, options: _options(bearerToken)));
+
   Options _options(String? bearerToken) => Options(
     headers: {
       if (bearerToken != null && bearerToken.isNotEmpty)

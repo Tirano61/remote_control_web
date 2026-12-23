@@ -11,6 +11,8 @@ extension OperationOutcome on Failure {
   /// same: the list is read again and says which one it was.
   bool get leavesOutcomeUnknown => switch (this) {
     TooManyRequestsFailure() => false,
+    // The backend said that it was applied: only its revocation is pending.
+    RevocationIncompleteFailure() => false,
     NetworkFailure() || ServerFailure() || UnexpectedFailure() => true,
     _ => false,
   };

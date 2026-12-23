@@ -1212,7 +1212,8 @@ awaited — and if it was a revocation it goes with the sign out, or earlier wit
 
 ### The administrative revocation, step by step
 
-What the backend does (`docs/backend/REALTIME.md`, *Technician deactivation*):
+What the backend does (`docs/backend/REALTIME.md`, *Technician deactivation*; a
+deletion of the account, *User deletion*, is the same revocation, for good):
 the live session is closed with `SYSTEM` inside the transaction, then
 `remote-session:closed { endedBy: "SYSTEM" }` reaches every tab, then every
 `/technicians` socket is closed. From then on REST answers `401` and every

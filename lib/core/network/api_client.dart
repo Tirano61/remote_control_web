@@ -66,4 +66,8 @@ abstract interface class ApiClient {
     required Map<String, dynamic> body,
     String? bearerToken,
   });
+
+  /// Sends no body. The endpoints that use it answer `204` with none either:
+  /// [ApiResponse.data] is then empty.
+  Future<ApiResponse> delete(String path, {String? bearerToken});
 }

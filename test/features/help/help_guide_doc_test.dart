@@ -40,6 +40,8 @@ void main() {
       '### Paso 7. Finalizar la prueba',
       '## Re-enrolar una tablet',
       '### Antes de empezar',
+      '## Eliminar una balanza',
+      '### Balanzas duplicadas',
       '## Solución de problemas',
       '### No aparece el video',
       '*Tipo de problema: Consentimiento de captura.*',

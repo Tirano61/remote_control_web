@@ -58,9 +58,13 @@ class FakeUserAdministrationRepository implements UserAdministrationRepository {
   final List<({String id, bool isActive})> accessChanges = [];
   final List<({String id, String newPassword, bool isOwnAccount})>
   passwordChanges = [];
+  final List<String> deletions = [];
 
   int get changeCount =>
-      created.length + accessChanges.length + passwordChanges.length;
+      created.length +
+      accessChanges.length +
+      passwordChanges.length +
+      deletions.length;
 
   @override
   Future<Result<UserPage>> loadUsers(UserListRequest request) async {
@@ -153,6 +157,23 @@ class FakeUserAdministrationRepository implements UserAdministrationRepository {
     ));
     // Nothing of the account changes: the backend answers the same one.
     return _answer<void>(() => const Success<void>(null));
+  }
+
+  /// Like the backend: a logical deletion, after which the account is never
+  /// listed again, and `404 USER_NOT_FOUND` to any later one.
+  @override
+  Future<Result<void>> deleteUser({required String id}) {
+    deletions.add(id);
+    return _answer<void>(() {
+      if (!users.any((user) => user.id == id)) {
+        return const Failed(kUserAlreadyDeleted);
+      }
+      users = [
+        for (final user in users)
+          if (user.id != id) user,
+      ];
+      return const Success<void>(null);
+    });
   }
 
   Future<Result<T>> _answer<T>(Result<T> Function() apply) async {

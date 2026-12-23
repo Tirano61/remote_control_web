@@ -22,13 +22,15 @@ the tablet's screen, received as remote video
 remote control over that channel: tap, swipe, back, home, recents and text
 history of assistances, device detail, Android diagnostics
 administration of devices, for an admin: create, edit, enable, disable,
-  activation codes and re-enrollment
-administration of users, for an admin: list, create, activate, deactivate, and
-  set a new password for any account, the own one included
+  activation codes, re-enrollment and deletion
+administration of users, for an admin: list, create, activate, deactivate, delete
+  (never the own account), and set a new password for any account, the own one
+  included
 one session per browser profile, followed by all of its tabs
 the Balanzas Hook logo on the sign-in screens, and the corporate web icons
-AYUDA, for every role: guides to add a scale, re-enroll a tablet and solve
-  common problems, static and in Spanish
+AYUDA, for every role: guides to add a scale, re-enroll a tablet, delete a scale
+  (and when to re-enroll it instead) and solve common problems, static and in
+  Spanish
 ```
 
 The commands and what each one needs are in

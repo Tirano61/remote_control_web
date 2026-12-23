@@ -2,6 +2,7 @@ import 'package:remote_control_web/core/error/failure.dart';
 import 'package:remote_control_web/core/error/result.dart';
 import 'package:remote_control_web/features/device_administration/domain/entities/device_field.dart';
 import 'package:remote_control_web/features/device_administration/domain/entities/enrollment_code.dart';
+import 'package:remote_control_web/features/device_administration/domain/failures/device_administration_failures.dart';
 import 'package:remote_control_web/features/device_administration/domain/repositories/device_administration_repository.dart';
 import 'package:remote_control_web/features/devices/domain/entities/device.dart';
 
@@ -28,10 +29,15 @@ class FakeDeviceAdministrationRepository
   /// Keeps the operation in flight. The change is applied when it completes.
   Future<void>? gate;
 
+  /// A deletion is applied, but [failure] is answered all the same: the answer
+  /// was lost, or said that the revocation was left incomplete.
+  bool isAnswerLost = false;
+
   final List<DeviceFieldValues> created = [];
   final List<({String id, DeviceFieldValues changes})> updated = [];
   final List<({String id, bool enabled})> accessChanges = [];
   final List<String> codesIssuedFor = [];
+  final List<String> deletions = [];
 
   /// What the next code says. The lifetime counts from the call.
   String code = secretCode;
@@ -41,7 +47,8 @@ class FakeDeviceAdministrationRepository
       created.length +
       updated.length +
       accessChanges.length +
-      codesIssuedFor.length;
+      codesIssuedFor.length +
+      deletions.length;
 
   @override
   Future<Result<Device>> createDevice(DeviceFieldValues fields) {
@@ -98,6 +105,27 @@ class FakeDeviceAdministrationRepository
         expiresAt: DateTime.now().toUtc().add(codeLifetime),
       ),
     );
+  }
+
+  /// Like the backend: a logical deletion, after which the device is never
+  /// listed again, and `404 DEVICE_NOT_FOUND` to any later one.
+  @override
+  Future<Result<void>> deleteDevice({required String id}) async {
+    deletions.add(id);
+    final current = failure;
+    final pending = gate;
+    if (pending != null) await pending;
+    if (current != null && !isAnswerLost) return Failed(current);
+    final source = devices;
+    final exists = source?.devices.any((device) => device.id == id) ?? true;
+    if (current == null && !exists) return const Failed(kDeviceAlreadyDeleted);
+    if (source != null) {
+      source.devices = [
+        for (final device in source.devices)
+          if (device.id != id) device,
+      ];
+    }
+    return current == null ? const Success<void>(null) : Failed(current);
   }
 
   Future<Result<T>> _answer<T>(T Function() apply) async {

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../../../core/presentation/deletion/deletion_cubit.dart';
 import '../../../features/auth/presentation/bloc/user_session/user_session_bloc.dart';
 import '../../../features/auth/presentation/widgets/session_dialog.dart';
 import '../../../features/user_administration/domain/entities/administered_user.dart';
@@ -8,6 +9,7 @@ import '../../../features/user_administration/presentation/bloc/password_change/
 import '../../../features/user_administration/presentation/bloc/user_change/user_change_cubit.dart';
 import '../../../features/user_administration/presentation/bloc/user_list/user_list_cubit.dart';
 import '../../../features/user_administration/presentation/widgets/user_access_dialog.dart';
+import '../../../features/user_administration/presentation/widgets/user_delete_dialog.dart';
 import '../../../features/user_administration/presentation/widgets/user_form_dialog.dart';
 import '../../../features/user_administration/presentation/widgets/user_password_dialog.dart';
 import '../../composition_root.dart';
@@ -117,6 +119,37 @@ class UserAdministrationLauncher {
       messenger,
       'Se cambió la contraseña de ${user.fullName} (${user.email}). Sus '
       'sesiones abiertas se cerraron.',
+    );
+  }
+
+  /// Deletes the account of [user] for good, after its dialog.
+  ///
+  /// Never the administrator's own: the backend refuses it
+  /// (`409 USER_SELF_DELETION`), and it is not offered.
+  Future<void> deleteUser(BuildContext context, AdministeredUser user) async {
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    final session = context.read<UserSessionBloc>().state;
+    if (session is! UserSessionAuthenticated || session.user.id == user.id) {
+      return;
+    }
+    final proof = await showSessionDialog<DeletionProof>(
+      context,
+      builder: (_) => BlocProvider<DeletionCubit>(
+        create: (_) => dependencies.createUserDeletionCubit(
+          user: user,
+          onUsersChanged: users.refresh,
+        ),
+        child: UserDeleteDialog(user: user),
+      ),
+    );
+    if (proof == null) return;
+    announceAdministration(
+      messenger,
+      proof == DeletionProof.notListed
+          ? 'No llegó la respuesta del servidor, pero la cuenta de '
+                '${user.fullName} (${user.email}) ya no figura en el listado: '
+                'quedó eliminada.'
+          : 'Se eliminó la cuenta de ${user.fullName} (${user.email}).',
     );
   }
 

@@ -14,6 +14,7 @@ class UserAdminResults extends StatelessWidget {
     required this.ownUserId,
     required this.onChangeAccess,
     required this.onChangePassword,
+    required this.onDelete,
     super.key,
   });
 
@@ -22,7 +23,7 @@ class UserAdminResults extends StatelessWidget {
   final List<AdministeredUser> users;
 
   /// The administrator using the console. Their own account cannot be
-  /// deactivated: the backend refuses a self-deactivation, which is what
+  /// deactivated nor deleted: the backend refuses both, which is what
   /// guarantees that there is always an administrator left. Its password can be
   /// changed, as any other.
   final String ownUserId;
@@ -32,6 +33,9 @@ class UserAdminResults extends StatelessWidget {
 
   /// Set a new password for any account, active or not, the own one included.
   final ValueChanged<AdministeredUser> onChangePassword;
+
+  /// Delete any account but the own one, active or not.
+  final ValueChanged<AdministeredUser> onDelete;
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
@@ -64,7 +68,7 @@ class UserAdminResults extends StatelessWidget {
     },
   );
 
-  /// Both actions of an account, one under the other when there is no room.
+  /// The actions of an account, one under the other when there is no room.
   Widget _actionOf(BuildContext context, AdministeredUser user) => Wrap(
     spacing: 8,
     runSpacing: 6,
@@ -81,6 +85,18 @@ class UserAdminResults extends StatelessWidget {
         icon: const Icon(Icons.key_outlined, size: 18),
         label: const Text('CAMBIAR CONTRASEÑA', softWrap: false),
       ),
+      if (user.id != ownUserId)
+        TextButton.icon(
+          key: Key('user_admin_delete_${user.id}'),
+          style: TextButton.styleFrom(
+            visualDensity: VisualDensity.compact,
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            foregroundColor: Theme.of(context).colorScheme.error,
+          ),
+          onPressed: () => onDelete(user),
+          icon: const Icon(Icons.delete_outline, size: 18),
+          label: const Text('ELIMINAR USUARIO', softWrap: false),
+        ),
     ],
   );
 

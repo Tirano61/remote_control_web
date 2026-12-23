@@ -58,6 +58,10 @@ class _Backend implements DeviceAdministrationRepository {
     required String id,
     required DeviceFieldValues changes,
   }) => throw UnimplementedError();
+
+  @override
+  Future<Result<void>> deleteDevice({required String id}) =>
+      throw UnimplementedError();
 }
 
 void main() {

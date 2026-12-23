@@ -19,6 +19,7 @@ abstract final class HelpCatalog {
   static const List<HelpGuide> guides = [
     addScale,
     reEnrollTablet,
+    removeScale,
     troubleshooting,
   ];
 
@@ -29,13 +30,13 @@ abstract final class HelpCatalog {
   static const HelpRoleNote permissions = HelpRoleNote(
     administrator:
         'Tu cuenta es **administradora**: puedes registrar balanzas, generar '
-        'códigos de activación y re-enrolar tablets desde **ADMINISTRACIÓN**, '
-        'además de atender asistencias.',
+        'códigos de activación, re-enrolar tablets y eliminar balanzas desde '
+        '**ADMINISTRACIÓN**, además de atender asistencias.',
     technician:
         'Tu cuenta es de **técnico**: puedes consultar estas guías y atender '
-        'asistencias. Crear dispositivos, generar códigos de activación y '
-        're-enrolar tablets requiere una cuenta **administradora**: pide a un '
-        'administrador que haga esos pasos.',
+        'asistencias. Crear dispositivos, generar códigos de activación, '
+        're-enrolar tablets y eliminar balanzas requiere una cuenta '
+        '**administradora**: pide a un administrador que haga esos pasos.',
   );
 
   // -- Agregar una balanza nueva ----------------------------------------------
@@ -214,14 +215,17 @@ abstract final class HelpCatalog {
                 'resaltado.',
           ),
           HelpCallout.warning(
-            'Revisa el nombre antes de crear. La consola no permite eliminar '
-            'un dispositivo: se puede corregir con **EDITAR DATOS** o '
-            'deshabilitar, pero no borrar.',
+            'Revisa el nombre antes de crear: se puede corregir después con '
+            '**EDITAR DATOS**. Un dispositivo creado por error se puede '
+            'eliminar, pero eliminar es definitivo (guía **Eliminar una '
+            'balanza**).',
           ),
           HelpCallout.note(
             'Si aparece un aviso de que no se sabe si el dispositivo llegó a '
             'crearse (por ejemplo, por un corte de red), revisa el listado '
-            'antes de volver a intentarlo, o podrías crearlo dos veces.',
+            'antes de volver a intentarlo, o podrías crearlo dos veces. Si ya '
+            'pasó, la guía **Eliminar una balanza** explica qué hacer con la '
+            'balanza duplicada.',
           ),
         ],
       ),
@@ -693,6 +697,8 @@ abstract final class HelpCatalog {
                 'con **HABILITAR** y, en la tablet, el usuario pulsa '
                 '**Reintentar**. La credencial que tenía vuelve a valer.',
             'Para una balanza nueva: usa la guía **Agregar una balanza nueva**.',
+            'Si la balanza quedó registrada dos veces, o se da de baja para '
+                'siempre: guía **Eliminar una balanza**.',
           ]),
         ],
       ),
@@ -819,6 +825,152 @@ abstract final class HelpCatalog {
     ],
   );
 
+  // -- Eliminar una balanza --------------------------------------------------
+
+  static const HelpGuide removeScale = HelpGuide(
+    id: HelpGuideId.removeScale,
+    title: 'Eliminar una balanza',
+    summary:
+        'Cuándo eliminar una balanza de la consola y cuándo conviene '
+        're-enrolarla o deshabilitarla, incluido el caso de una balanza '
+        'registrada dos veces.',
+    numbered: false,
+    intro: [
+      HelpParagraph(
+        'Eliminar un dispositivo lo quita para siempre: deja de figurar en el '
+        'panel y en **ADMINISTRACIÓN**, su tablet no puede volver a conectarse '
+        'como esa balanza y no se puede restaurar. Su historial de asistencias '
+        'se conserva.',
+      ),
+      HelpCallout.warning(
+        'No se puede deshacer. Si dudas, deshabilítalo: un dispositivo '
+        'deshabilitado se puede volver a habilitar.',
+      ),
+    ],
+    sections: [
+      HelpSection(
+        title: 'Eliminar, re-enrolar o deshabilitar',
+        blocks: [
+          HelpDefinitions([
+            HelpDefinition(
+              'Re-enrolar',
+              'La balanza sigue existiendo y se va a seguir usando: se cambió '
+                  'su tablet, o se reinstaló la aplicación o se borraron sus '
+                  'datos. Conserva su nombre, su identificador y su historial '
+                  '(guía **Re-enrolar una tablet**).',
+            ),
+            HelpDefinition(
+              'Deshabilitar',
+              'La balanza deja de usarse por un tiempo: mantenimiento, una '
+                  'tablet perdida o una sucursal cerrada. La tablet se '
+                  'desconecta y no puede pedir asistencia hasta que se vuelva '
+                  'a habilitar con **HABILITAR**.',
+            ),
+            HelpDefinition(
+              'Eliminar',
+              'La balanza no tiene que existir más: se registró dos veces, se '
+                  'creó por error o de prueba, o se dio de baja para siempre.',
+            ),
+          ]),
+        ],
+      ),
+      HelpSection(
+        title: 'Balanzas duplicadas',
+        blocks: [
+          HelpParagraph(
+            'Pasa cuando una misma balanza se registró dos veces: por ejemplo, '
+            'si se creó de nuevo porque no se sabía si la primera vez había '
+            'funcionado. En **ADMINISTRACIÓN** > **Dispositivos** aparecen dos '
+            'con el mismo nombre, o uno parecido, y distinto identificador. No '
+            're-enroles la tablet en las dos: deja una sola.',
+          ),
+          HelpSteps([
+            'Decide cuál se queda: normalmente la que tiene historial o la que '
+                'usa la tablet. La tablet muestra su identificador en '
+                '**DISPOSITIVO**.',
+            'Si la tablet usa la que vas a eliminar, actívala primero en la '
+                'que se queda: genera un código en esa y úsalo en la tablet '
+                '(guía **Re-enrolar una tablet**).',
+            'Elimina la otra con **ELIMINAR DISPOSITIVO**, como se explica '
+                'más abajo.',
+            'Comprueba que queda una sola, **Online**, y que la tablet muestra '
+                'el identificador de la que se quedó.',
+          ]),
+          HelpCallout.note(
+            'Si eliminas primero la que usaba la tablet, no se pierde nada '
+            'más: la tablet muestra **Autenticación rechazada**. Pulsa '
+            '**Activar de nuevo** y actívala con un código de la que se quedó.',
+          ),
+        ],
+      ),
+      HelpSection(
+        title: 'Antes de eliminar',
+        blocks: [
+          HelpCallout.warning(
+            'Un dispositivo eliminado no se puede restaurar, habilitar ni '
+            're-enrolar, y su identificador no se vuelve a usar.',
+          ),
+          HelpBullets([
+            'Si la balanza tiene una asistencia en curso, tuya o de otro '
+                'técnico, el servidor no la elimina: hay que finalizar la '
+                'asistencia primero.',
+            'Sus solicitudes de asistencia abiertas se cancelan.',
+            'Su historial se conserva: sus asistencias siguen en '
+                '**HISTORIAL**, con su nombre y su identificador.',
+            'La tablet se desconecta en el momento. Se puede activar después '
+                'en otro dispositivo, con un código nuevo.',
+          ]),
+        ],
+      ),
+      HelpSection(
+        title: 'Eliminar el dispositivo',
+        requiresAdministrator: true,
+        blocks: [
+          HelpSteps([
+            'Abre **ADMINISTRACIÓN** > **Dispositivos** y busca la balanza por '
+                'su nombre o su identificador.',
+            'En su menú **ACCIONES**, elige **ELIMINAR DISPOSITIVO**. También '
+                'está en su ficha, **VER FICHA**, en el bloque '
+                '**ADMINISTRACIÓN**.',
+            'En la ventana **¿Eliminar el dispositivo?**, comprueba el nombre '
+                'y el identificador, y lee lo que va a pasar.',
+            'Pulsa **ELIMINAR DISPOSITIVO**. La ventana se cierra, la consola '
+                'avisa que se eliminó y la balanza sale del listado.',
+          ]),
+        ],
+      ),
+      HelpSection(
+        title: 'Si no se puede eliminar',
+        blocks: [
+          HelpDefinitions([
+            HelpDefinition(
+              'Tiene una asistencia en curso',
+              'Espera a que termine, o finalízala si es tuya, y vuelve a '
+                  'intentarlo. Si la asistencia es tuya, la ventana ya lo avisa '
+                  'y no deja eliminar.',
+            ),
+            HelpDefinition(
+              'Ya no existe',
+              'Otro administrador la eliminó antes. El listado se actualiza '
+                  'solo.',
+            ),
+            HelpDefinition(
+              'No llegó la respuesta del servidor',
+              'La consola revisa el listado antes de dejarte intentarlo otra '
+                  'vez: si la balanza ya no figura, se eliminó; si sigue, no. '
+                  'Si tampoco puede leer el listado, pulsa **COMPROBAR DE '
+                  'NUEVO**.',
+            ),
+            HelpDefinition(
+              'Quedó eliminada, pero la tablet no terminó de desconectarse',
+              'Pulsa **REPETIR ELIMINACIÓN** para completarlo.',
+            ),
+          ]),
+        ],
+      ),
+    ],
+  );
+
   // -- Solución de problemas -------------------------------------------------
 
   static const HelpGuide troubleshooting = HelpGuide(
@@ -880,9 +1032,11 @@ abstract final class HelpCatalog {
             HelpDefinition(
               'Autenticación rechazada',
               'El servidor rechazó su credencial: el dispositivo está '
-                  'deshabilitado, o la balanza se activó en otra tablet. Revisa '
-                  'en **ADMINISTRACIÓN** si dice **DESHABILITADO**; si no, '
-                  're-enrola la tablet.',
+                  'deshabilitado o fue eliminado, o la balanza se activó en '
+                  'otra tablet. Revisa en **ADMINISTRACIÓN**: si dice '
+                  '**DESHABILITADO**, habilítalo; si ya no figura, fue '
+                  'eliminado y la tablet se activa en otro dispositivo, con un '
+                  'código nuevo; si no, re-enrola la tablet.',
             ),
             HelpDefinition(
               'Activar dispositivo',
@@ -1049,8 +1203,8 @@ abstract final class HelpCatalog {
             '**ADMINISTRACIÓN** sólo aparece para cuentas administradoras. Con '
                 'una cuenta de técnico no se ve, y el servidor rechaza esas '
                 'operaciones aunque se intenten por otro medio.',
-            'Para registrar una balanza o generar un código, pide a un '
-                'administrador que lo haga. Desde la consola no se pueden '
+            'Para registrar, eliminar una balanza o generar un código, pide a '
+                'un administrador que lo haga. Desde la consola no se pueden '
                 'cambiar los roles de una cuenta existente.',
             'Si te confirman que tu cuenta ya es administradora, cierra sesión '
                 'con **SALIR** y vuelve a ingresar.',

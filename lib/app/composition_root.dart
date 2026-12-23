@@ -3,6 +3,7 @@ import '../core/config/app_config.dart';
 import '../core/network/api_client.dart';
 import '../core/network/dio_api_client.dart';
 import '../core/network/rejected_token_reporter.dart';
+import '../core/presentation/deletion/deletion_cubit.dart';
 import '../features/auth/data/datasources/auth_remote_data_source.dart';
 import '../features/auth/data/repositories/auth_repository_impl.dart';
 import '../features/auth/data/storage/browser_user_token_storage.dart';
@@ -17,6 +18,8 @@ import '../features/device_administration/data/datasources/device_administration
 import '../features/device_administration/data/repositories/device_administration_repository_impl.dart';
 import '../features/device_administration/domain/repositories/device_administration_repository.dart';
 import '../features/device_administration/domain/usecases/create_device.dart';
+import '../features/device_administration/domain/usecases/delete_device.dart';
+import '../features/device_administration/domain/usecases/is_device_listed.dart';
 import '../features/device_administration/domain/usecases/issue_enrollment_code.dart';
 import '../features/device_administration/domain/usecases/set_device_enabled.dart';
 import '../features/device_administration/domain/usecases/update_device.dart';
@@ -24,6 +27,7 @@ import '../features/device_administration/presentation/bloc/device_change/device
 import '../features/device_administration/presentation/bloc/enrollment_code/enrollment_code_cubit.dart';
 import '../features/devices/data/datasources/devices_remote_data_source.dart';
 import '../features/devices/data/repositories/device_repository_impl.dart';
+import '../features/devices/domain/entities/device.dart';
 import '../features/devices/domain/repositories/device_repository.dart';
 import '../features/devices/domain/usecases/load_devices.dart';
 import '../features/devices/presentation/bloc/devices/devices_bloc.dart';
@@ -65,6 +69,8 @@ import '../features/user_administration/domain/entities/administered_user.dart';
 import '../features/user_administration/domain/repositories/user_administration_repository.dart';
 import '../features/user_administration/domain/usecases/change_user_password.dart';
 import '../features/user_administration/domain/usecases/create_user.dart';
+import '../features/user_administration/domain/usecases/delete_user.dart';
+import '../features/user_administration/domain/usecases/is_user_listed.dart';
 import '../features/user_administration/domain/usecases/load_users.dart';
 import '../features/user_administration/domain/usecases/set_user_active.dart';
 import '../features/user_administration/presentation/bloc/password_change/password_change_cubit.dart';
@@ -268,6 +274,12 @@ class AppDependencies {
   late final IssueEnrollmentCode issueEnrollmentCode = IssueEnrollmentCode(
     repository: deviceAdministrationRepository,
   );
+  late final DeleteDevice deleteDevice = DeleteDevice(
+    repository: deviceAdministrationRepository,
+  );
+  late final IsDeviceListed isDeviceListed = IsDeviceListed(
+    repository: deviceRepository,
+  );
   late final LoadUsers loadUsers = LoadUsers(
     repository: userAdministrationRepository,
   );
@@ -278,6 +290,12 @@ class AppDependencies {
     repository: userAdministrationRepository,
   );
   late final ChangeUserPassword changeUserPassword = ChangeUserPassword(
+    repository: userAdministrationRepository,
+  );
+  late final DeleteUser deleteUser = DeleteUser(
+    repository: userAdministrationRepository,
+  );
+  late final IsUserListed isUserListed = IsUserListed(
     repository: userAdministrationRepository,
   );
   late final LoadSupportRequests loadSupportRequests = LoadSupportRequests(
@@ -474,6 +492,19 @@ class AppDependencies {
     onDevicesChanged: onDevicesChanged,
   );
 
+  /// The deletion of [device], for the dialog that confirms it.
+  ///
+  /// [onDevicesChanged] reads `GET /devices` again. When the answer is lost, the
+  /// cubit reads it once more by itself to find out whether it was deleted.
+  DeletionCubit createDeviceDeletionCubit({
+    required Device device,
+    required void Function() onDevicesChanged,
+  }) => DeletionCubit(
+    delete: () => deleteDevice(device),
+    isStillListed: () => isDeviceListed(device),
+    onListChanged: onDevicesChanged,
+  );
+
   /// The accounts, for the administration. Nothing is read until it is shown.
   UserListCubit createUserListCubit() => UserListCubit(loadUsers: loadUsers);
 
@@ -504,6 +535,20 @@ class AppDependencies {
     isOwnAccount: isOwnAccount,
     onUsersChanged: onUsersChanged,
     onOwnPasswordChanged: onOwnPasswordChanged,
+  );
+
+  /// The deletion of [user], for the dialog that confirms it.
+  ///
+  /// [onUsersChanged] reads `GET /auth/users` again. When the answer is lost, the
+  /// cubit looks for the account by its email to find out whether it was
+  /// deleted.
+  DeletionCubit createUserDeletionCubit({
+    required AdministeredUser user,
+    required void Function() onUsersChanged,
+  }) => DeletionCubit(
+    delete: () => deleteUser(user),
+    isStillListed: () => isUserListed(user),
+    onListChanged: onUsersChanged,
   );
 
   /// Rules that only exist at the level of the whole console.
