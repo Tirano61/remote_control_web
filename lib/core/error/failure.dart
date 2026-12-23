@@ -77,7 +77,9 @@ final class NotFoundFailure extends Failure {
 /// The resource exists but its current state does not allow the transition.
 ///
 /// Maps to HTTP 409.
-final class ConflictFailure extends Failure {
+///
+/// `base` so that a feature can refine it with a documented reason.
+base class ConflictFailure extends Failure {
   const ConflictFailure([
     super.message = 'La operación no es posible en el estado actual.',
   ]);
@@ -92,6 +94,19 @@ final class ConflictFailure extends Failure {
 base class ServerFailure extends Failure {
   const ServerFailure([
     super.message = 'El servidor no pudo procesar la solicitud.',
+  ]);
+}
+
+/// A [ServerFailure] that says the change **was** saved, and that the backend did
+/// not finish revoking what it had to revoke in realtime (tokens, sockets).
+/// Repeating the request is safe and completes it.
+///
+/// `base` so that each feature names its own documented code.
+base class RevocationIncompleteFailure extends ServerFailure {
+  const RevocationIncompleteFailure([
+    super.message =
+        'El cambio se guardó, pero el servidor no terminó de cortar las '
+        'conexiones. Repítelo para completarlo.',
   ]);
 }
 
