@@ -37,6 +37,10 @@ abstract interface class UserAdministrationRemoteDataSource {
     required String newPassword,
     required String token,
   });
+
+  /// `DELETE /auth/users/:id` — no body: the administrator who deletes is the
+  /// owner of the token. Answers `204` with no body.
+  Future<void> deleteUser({required String id, required String token});
 }
 
 class UserAdministrationRemoteDataSourceImpl
@@ -121,5 +125,11 @@ class UserAdministrationRemoteDataSourceImpl
       body: {'newPassword': newPassword},
       bearerToken: token,
     );
+  }
+
+  @override
+  Future<void> deleteUser({required String id, required String token}) async {
+    // A `204` has no body, and nothing of a body would be read.
+    await _apiClient.delete(userPath(id), bearerToken: token);
   }
 }

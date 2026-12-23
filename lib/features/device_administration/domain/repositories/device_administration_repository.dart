@@ -32,4 +32,9 @@ abstract interface class DeviceAdministrationRepository {
   Future<Result<EnrollmentCode>> issueEnrollmentCode({
     required String deviceId,
   });
+
+  /// `DELETE /devices/:id`. A logical deletion and a revocation, complete when
+  /// the backend answers: the device cannot be restored, enabled nor enrolled
+  /// again, and its history is kept. Refused while it has a live assistance.
+  Future<Result<void>> deleteDevice({required String id});
 }

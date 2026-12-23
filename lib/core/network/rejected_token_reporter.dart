@@ -67,6 +67,10 @@ class RejectedTokenReporter implements ApiClient {
     _client.patch(path, body: body, bearerToken: bearerToken),
   );
 
+  @override
+  Future<ApiResponse> delete(String path, {String? bearerToken}) =>
+      _reporting(bearerToken, _client.delete(path, bearerToken: bearerToken));
+
   Future<T> _reporting<T>(String? bearerToken, Future<T> request) async {
     try {
       return await request;

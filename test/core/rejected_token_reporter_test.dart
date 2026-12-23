@@ -21,11 +21,12 @@ void main() {
       ('b', () => client.getList('/x', bearerToken: 'b')),
       ('c', () => client.post('/x', bearerToken: 'c')),
       ('d', () => client.patch('/x', body: const {}, bearerToken: 'd')),
+      ('e', () => client.delete('/x', bearerToken: 'e')),
     ]) {
       await expectLater(request(), throwsA(isA<HttpApiException>()));
       expect(rejected.last, token);
     }
-    expect(rejected, hasLength(4));
+    expect(rejected, hasLength(5));
   });
 
   test('nothing else does: a login, a 403, an answer', () async {

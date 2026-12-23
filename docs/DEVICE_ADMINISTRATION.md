@@ -1,8 +1,10 @@
 # Administration of devices and enrollment
 
-WEB Prompt 39, brought up to date in Prompt 40 with Backend Prompt 50. How an
-administrator creates, edits, enables, disables, enrolls and re-enrolls devices from the
-console, what each operation really does, and what the backend does not (yet) allow.
+WEB Prompt 39, brought up to date in Prompt 40 with Backend Prompt 50, and with the
+administrative deletion of Backend Prompt 52 (`DELETE /devices/:id`). How an
+administrator creates, edits, enables, disables, enrolls, re-enrolls and deletes devices
+from the console, what each operation really does, and what the backend does not (yet)
+allow.
 
 The contract is [backend/ENDPOINTS.md](backend/ENDPOINTS.md), "Devices
 administration — Web", "Device enrollment" and "Device authentication". The
@@ -19,6 +21,7 @@ panel and the device detail are in
 | Edit | `PATCH /devices/:id` | only the fields that changed |
 | Enable, disable | `PATCH /devices/:id` | `isActive` alone |
 | Activation code, first or new | `POST /devices/:id/enrollment` | none |
+| Delete | `DELETE /devices/:id` | none. Answers `204` with no body |
 
 Nothing else was needed, and nothing was invented: there is one endpoint for both
 enrolling and re-enrolling. `GET /devices/:id` is not used — the whole list is read
@@ -33,8 +36,8 @@ again after each change, because every screen is derived from it.
 | any other | does not enter the console |
 
 **This is navigation, not security.** The permission is the backend's: since its
-Prompt 50 the three writes are for `admin` only, and a technician who calls them
-without the console gets `403`.
+Prompt 50 the writes are for `admin` only — the deletion too — and a technician who
+calls them without the console gets `403`.
 
 A `403` is shown where it happened and the session goes on; the console also asks the
 backend who the user is now, in case the account lost the role
@@ -47,12 +50,18 @@ A `401` ends it through the same event as every other list
 ```text
 lib/features/device_administration/
   domain/      DeviceField (what may be written, its limits), EnrollmentCode,
-               EnrollmentCodeValidity, the four use cases
+               EnrollmentCodeValidity, the failures with a code of their own
+               (DeviceActiveAssistanceFailure, DeviceRevocationIncompleteFailure),
+               the use cases, DeleteDevice and IsDeviceListed among them
   data/        DeviceAdministrationRemoteDataSource, EnrollmentCodeDto, repository
   presentation/
     bloc/device_change/     DeviceChangeCubit: one change, for one dialog
     bloc/enrollment_code/   EnrollmentCodeCubit: one code, for one dialog
-    widgets/                the three dialogs
+    widgets/                the four dialogs
+lib/core/presentation/deletion/
+  deletion_cubit.dart          DeletionCubit: one deletion, for one dialog (also the
+                               accounts')
+  deletion_dialog_frame.dart   its buttons and what it says, from the state
 lib/app/console/administration/
   administration_view.dart             the destination; AdministrationArea
   device_administration_launcher.dart  opens the dialogs, reads REST afterwards
@@ -231,7 +240,84 @@ existing activation would be replaced.
 
 The previous credential is then answered `401 DEVICE_CREDENTIAL_REJECTED`.
 
+## Deleting
+
+ELIMINAR DISPOSITIVO, the last action of ACCIONES — set apart and in the colour of
+errors — and in the ADMINISTRACIÓN block of the detail. It is for a device that must not
+exist any more: one registered twice, created by mistake or for a test, or given up for
+good. To stop one for a while, DESHABILITAR; to change its tablet or after reinstalling
+the application, RE-ENROLAR. Both keep the device; deleting does not.
+
+### The confirmation
+
+*¿Eliminar el dispositivo?* names the device — its name, or *Sin nombre*, and
+*Identificador: 000-000-000* — says first that **it is final**, and then what the backend
+does, each sentence a documented effect of `DELETE /devices/:id`:
+
+* the tablet is disconnected at once; its credential and its pending codes stop working
+  for good, so it never connects again as that scale;
+* its open support requests are cancelled;
+* it leaves the panel and the administration, and its identifier is never given to
+  another device;
+* its history is kept: its assistances stay in HISTORIAL, with its name and identifier;
+* the tablet can be activated later into another device, with a new code;
+* when to disable or re-enroll instead.
+
+CANCELAR sends nothing. Nothing is sent until ELIMINAR DISPOSITIVO is pressed, and it
+is sent once: a double click, Enter or a key held down make one request, and the dialog
+cannot be closed while it is on its way.
+
+### An assistance in progress
+
+The backend does not delete a device with a remote session `CONNECTING` or `ACTIVE`
+(`409 DEVICE_ACTIVE_ASSISTANCE`):
+
+| Whose | Here |
+|---|---|
+| the user's own, on that device | the dialog says why and ELIMINAR DISPOSITIVO is disabled: nothing is sent. It follows the board, so when the assistance ends — the tablet ends it, for instance — the button is enabled with the dialog still open |
+| another technician's request (`ASSIGNED`/`ACCEPTED`) | the dialog says that, if their assistance started, the backend will refuse; if not, the request is cancelled. Nothing more can be known here |
+| another technician's live session | the `409` is shown: *tuya o de otro técnico*, repeat once it ends. The same code answers, rarely, while one of its requests is being changed: repeating after a moment gives the real answer |
+
+### After it
+
+The dialog closes, *Se eliminó Tablet Tolva (000-000-000).*, and the console reads
+`GET /devices` and `GET /support-requests` again — the requests, because only some
+consoles are told that they were cancelled. From the detail, it goes back to where the
+detail was opened from. Every other console learns it from `device:presence-updated` (if
+the tablet was online), the support request events, its next `GET /devices`, or the
+`404` of any operation on it: the backend announces no deletion.
+
+### Answers
+
+| Answer | Shown | Then |
+|---|---|---|
+| `204` | the notice | the list without it |
+| `404 DEVICE_NOT_FOUND` | another administrator deleted it; the list was read again | only CERRAR |
+| `409 DEVICE_ACTIVE_ASSISTANCE` | the reason | ELIMINAR DISPOSITIVO again, once it ends |
+| `400`, `403` | refused / not authorized; a `403` asks the backend who the user is | it can be repeated |
+| `401` | login page, dialog gone | — |
+| `429` | too many requests, nothing applied; nothing is read again | it can be repeated |
+| `500 DEVICE_REVOCATION_INCOMPLETE` | it **was** deleted, and the tablet was not fully disconnected | REPETIR ELIMINACIÓN: the backend disconnects it again and answers `404`, which ends it as *Se eliminó …* |
+| network, timeout, other `5xx`, unreadable answer | **not known**: see below | — |
+
+### When the answer is lost
+
+Nothing is ever sent again on its own. The dialog says that it is not known whether it
+was deleted and reads `GET /devices` **before** offering anything:
+
+* not listed any more: it was deleted — the dialog closes, *No llegó la respuesta del
+  servidor, pero … ya no figura en el listado: quedó eliminado.*;
+* still listed: it was not — *Sigue en el listado, así que no se eliminó*, and
+  ELIMINAR DISPOSITIVO may be pressed again;
+* the list cannot be read either: only COMPROBAR DE NUEVO, which reads it again. The
+  deletion is not offered while nobody knows.
+
+A deleted device is never listed again, so the list decides. Repeating is safe anyway:
+had it been deleted in the meantime, the backend would answer `404`.
+
 ## Errors
+
+The deletion has its own answers, above. Those of the other operations:
 
 | Answer | Shown | List read again |
 |---|---|---|
@@ -251,7 +337,7 @@ every request has a timeout (10 s to connect, 15 s to answer).
 
 Of the contract, to be solved in `remote_control_backend`:
 
-1. A device cannot be deleted, and a registered value cannot be emptied.
+1. A registered value cannot be emptied.
 2. Nothing says whether a device has a credential or a pending code, nor announces
    that a code was used, replaced or invalidated.
 3. No audit: the API does not say who created, edited or disabled a device.
@@ -261,6 +347,16 @@ Of the contract, to be solved in `remote_control_backend`:
 
 Solved by Backend Prompt 50: a `tecnico` is no longer authorized to administer
 devices, and a code issued before disabling a device no longer works after enabling it.
+Solved by Backend Prompt 52: a device can be deleted.
+
+Of the deletion:
+
+* A deleted device cannot be restored through the API, and the console offers no way to.
+* The assistances of other technicians are not visible: the dialog can only say that a
+  request of another technician exists, and the backend answers `409` if its session is
+  live.
+* Nobody is told that a device was deleted: another console keeps showing it until it
+  reads `GET /devices` again (presence changes and ACTUALIZAR do that).
 
 Of the console:
 
@@ -273,12 +369,24 @@ Of the console:
 ### Automated
 
 ```bash
-flutter test test/features/device_administration test/app/console/administration
+flutter test test/features/device_administration test/app/console/administration \
+  test/core/deletion_cubit_test.dart
 ```
 
 Requests and answers against the contract, every error of the table, validation,
 double sending, the life of a code on a fake clock, secrets in the log, roles, late
 answers, an assistance in progress and the layout from 1920 to 360 px.
+
+The deletion: `DELETE /devices/:id` byte by byte and every documented answer
+(`device_deletion_contract_test.dart`), `IsDeviceListed`, the `DeletionCubit` — one
+request, the list read after a lost answer and nothing sent meanwhile, the revocation
+left incomplete, the dialog gone before the answer (`test/core/deletion_cubit_test.dart`)
+— and the whole console over fakes
+(`administration_devices_delete_widget_test.dart`): who has it, the confirmation,
+CANCELAR, the keyboard, one request, the detail, an assistance (own and another
+technician's), `400`, `401`, `403`, `404`, `409`, `429`, `500` with the code, the lost
+answer in its three outcomes, the session ending or changing hands under the dialog,
+names, contrast, the live region, and 1920 to 360 px.
 
 ### In Chrome
 
@@ -314,6 +422,35 @@ screen when the device is disabled, not brought back, and the limitation above.
 Not validated: a physical tablet, production, and the `429` of the reverse proxy
 (covered by tests only).
 
+#### Deleting
+
+[`tool/admin_deletion`](../tool/admin_deletion/README.md), the same laboratory, against
+an isolated `remote_control_backend` `main` (`3727037`, Backend Prompt 52) over a
+disposable PostgreSQL, with Chrome 159, on 2026-12-23. Every scenario passed in a debug
+build and again in a release one. The devices:
+
+| | Scenario | Result |
+|---|---|---|
+| A | who has it | ✔ the last item of ACCIONES of an admin, the other actions kept; a technician has no trace of it, and the backend answers `403` to them |
+| B | a device never enrolled | ✔ name and identifier in the dialog; CANCELAR sends nothing; one `DELETE`, `204`; `GET /devices` read again, without it; `404 DEVICE_NOT_FOUND` afterwards |
+| C | an enrolled tablet, online, asking for help | ✔ disconnected; `401 DEVICE_CREDENTIAL_REJECTED` for good; its request `CANCELLED`; neither in the panel |
+| D | an assistance | ✔ the own one, with video: the reason, ELIMINAR disabled, nothing sent, the assistance untouched; ended by the tablet, the dialog let it go. Another technician's session: `409 DEVICE_ACTIVE_ASSISTANCE` on screen, nothing deleted; repeated once it ended: `204` |
+| E | two administrators, the same device | ✔ `204` to one, `404` to the other, said, nothing to repeat |
+| F | the answer lost after the backend applied it | ✔ the list read, *quedó eliminado*, one `DELETE` |
+| G | the answer lost before it reached the backend | ✔ *Sigue en el listado*; tried again by the user: `204` |
+| H | `500 DEVICE_REVOCATION_INCOMPLETE` (applied, answer replaced) | ✔ REPETIR ELIMINACIÓN, not sent by itself; the repetition answered `404` and ended it |
+| I | a `429` in between | ✔ said, nothing read again, nothing deleted |
+| O | the session changes under the dialog | ✔ signed out in another tab: nothing of it left, nothing sent; another account while the `DELETE` was held: the late answer shows nothing and touches nothing |
+| P | 1440, 1024, 768, 420, 360 px, and Tab | ✔ no overflow, no sideways scroll, every button named; Tab reaches CANCELAR before ELIMINAR DISPOSITIVO |
+| Q | AYUDA | ✔ *Eliminar una balanza*, its sections as headings |
+
+The accounts are in [USER_ADMINISTRATION.md](USER_ADMINISTRATION.md#deleting-an-account).
+No token, password or secret was printed, and no exception was thrown.
+
+Not validated: a physical tablet, production (the backend's migration
+`20261222_admin_deletion` has to be applied there first), and the `429` of the reverse
+proxy against a real proxy.
+
 ### By hand, after a deployment
 
 With an `admin` account and a device made for the test:
@@ -324,5 +461,8 @@ With an `admin` account and a device made for the test:
 4. DESHABILITAR → the tablet shows *Autenticación rechazada*.
 5. HABILITAR → **Reintentar** on the tablet → *Online*.
 6. With a `tecnico` account: no ADMINISTRACIÓN.
+7. ELIMINAR DISPOSITIVO on the device made for the test → it leaves the list; the
+   tablet shows *Autenticación rechazada* and has to be activated into another device.
 
-Steps 4 and 5 interrupt the tablet: not on one that is in use.
+Steps 4, 5 and 7 interrupt the tablet: not on one that is in use. Step 7 cannot be
+undone.

@@ -518,6 +518,7 @@ class _ConsoleScaffoldState extends State<_ConsoleScaffold> {
                         : (device) => DeviceAdministrationSection(
                             device: device,
                             launcher: administration,
+                            onDeleted: _closeDeviceDetail,
                           ),
                   ),
                   if (administration != null && _administrationBuilt)

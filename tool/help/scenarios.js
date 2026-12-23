@@ -27,7 +27,7 @@ const NAMES = {
   offline: 'Molino Prueba - Sucursal Centro - Tolva 2',
   other: 'Acopio Ejemplo - Báscula de camiones',
 };
-const GUIDES = ['Agregar una balanza nueva', 'Re-enrolar una tablet', 'Solución de problemas'];
+const GUIDES = ['Agregar una balanza nueva', 'Re-enrolar una tablet', 'Eliminar una balanza', 'Solución de problemas'];
 const lab = {};
 
 // --- scenarios -------------------------------------------------------------------

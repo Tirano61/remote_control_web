@@ -56,6 +56,12 @@ class _FakeDataSource implements DeviceAdministrationRemoteDataSource {
       expiresAt: DateTime.utc(2026, 3, 11, 9, 44, 2),
     ),
   );
+
+  @override
+  Future<void> deleteDevice({
+    required String id,
+    required String token,
+  }) async => _answer(token, null);
 }
 
 void main() {

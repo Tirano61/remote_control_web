@@ -251,10 +251,11 @@ void main() {
   });
 
   group('catalog', () {
-    test('three guides, each once, starting with adding a scale', () {
+    test('four guides, each once, starting with adding a scale', () {
       expect(HelpCatalog.guides.map((guide) => guide.id), [
         HelpGuideId.addScale,
         HelpGuideId.reEnrollTablet,
+        HelpGuideId.removeScale,
         HelpGuideId.troubleshooting,
       ]);
       expect(
@@ -281,7 +282,7 @@ void main() {
       ]);
     });
 
-    test('only creating the device and generating codes need an admin', () {
+    test('only creating, generating codes and deleting need an admin', () {
       final byGuide = {
         for (final guide in HelpCatalog.guides)
           guide.id: [
@@ -295,6 +296,7 @@ void main() {
           'Generar la activación',
         ],
         HelpGuideId.reEnrollTablet: ['Generar el código nuevo'],
+        HelpGuideId.removeScale: ['Eliminar el dispositivo'],
         HelpGuideId.troubleshooting: <String>[],
       });
     });
@@ -354,6 +356,74 @@ void main() {
       expect(text, contains('revoca la credencial'));
       expect(text, contains('finaliza la asistencia abierta'));
       expect(text, contains('**Activar de nuevo**'));
+    });
+
+    test('deleting: when to delete, re-enroll or disable, and the '
+        'duplicates, before the steps', () {
+      const guide = HelpCatalog.removeScale;
+      expect(guide.title, 'Eliminar una balanza');
+      expect(guide.numbered, isFalse);
+      final titles = guide.sections.map((section) => section.title).toList();
+      expect(titles, [
+        'Eliminar, re-enrolar o deshabilitar',
+        'Balanzas duplicadas',
+        'Antes de eliminar',
+        'Eliminar el dispositivo',
+        'Si no se puede eliminar',
+      ]);
+      // The choice comes first: the three of them, each with when.
+      final choice = guide.sections.first.blocks.single as HelpDefinitions;
+      expect(choice.items.map((item) => item.term), [
+        'Re-enrolar',
+        'Deshabilitar',
+        'Eliminar',
+      ]);
+      expect(choice.items.last.description, contains('se registró dos veces'));
+      // It is final, and says so before anything else.
+      expect(
+        guide.intro.whereType<HelpCallout>().single.kind,
+        HelpCalloutKind.warning,
+      );
+
+      final text = allText(guide);
+      // The duplicates: keep one, move the tablet first, then delete.
+      final duplicates = allText(
+        HelpGuide(
+          id: guide.id,
+          title: '',
+          summary: '',
+          sections: [guide.sections[1]],
+        ),
+      );
+      expect(duplicates, contains('Decide cuál se queda'));
+      expect(
+        duplicates.indexOf('actívala primero en la que se queda'),
+        lessThan(duplicates.indexOf('Elimina la otra')),
+      );
+      expect(duplicates, contains('**Activar de nuevo**'));
+      // What the contract says the backend does, and what it refuses.
+      for (final fact in [
+        'no se puede restaurar',
+        'su identificador no se vuelve a usar',
+        'asistencia en curso',
+        'solicitudes de asistencia abiertas se cancelan',
+        'Su historial se conserva',
+        '**ELIMINAR DISPOSITIVO**',
+        '**COMPROBAR DE NUEVO**',
+        '**REPETIR ELIMINACIÓN**',
+      ]) {
+        expect(text, contains(fact), reason: fact);
+      }
+    });
+
+    test('the other guides send a duplicate there, and never say that a '
+        'device cannot be deleted', () {
+      for (final guide in [HelpCatalog.addScale, HelpCatalog.reEnrollTablet]) {
+        final text = allText(guide);
+        expect(text, contains('**Eliminar una balanza**'), reason: guide.title);
+        expect(text, isNot(contains('no permite eliminar')));
+      }
+      expect(allText(HelpCatalog.troubleshooting), contains('fue eliminado'));
     });
 
     test('troubleshooting answers the eight problems, each of one kind', () {

@@ -1,9 +1,9 @@
 # Administration of users and technicians
 
-WEB Prompts 40 and 43. How an administrator lists, creates, activates, deactivates and
-gives a new password to accounts from the console, what each operation really does, and
-what happens when the session of the administrator ends or changes hands in the middle
-of it.
+WEB Prompts 40 and 43, and the administrative deletion of Backend Prompt 52. How an
+administrator lists, creates, activates, deactivates, gives a new password to and
+deletes accounts from the console, what each operation really does, and what happens
+when the session of the administrator ends or changes hands in the middle of it.
 
 The contract is [backend/ENDPOINTS.md](backend/ENDPOINTS.md), "Authentication — Web".
 The other half of ADMINISTRACIÓN is in
@@ -17,8 +17,9 @@ The other half of ADMINISTRACIÓN is in
 | Create | `POST /auth/register` | `email`, `password`, `fullName`, `roles` |
 | Activate, deactivate | `PATCH /auth/users/:id` | `isActive` alone |
 | Change the password | `PATCH /auth/users/:id/password` | `newPassword` alone. Answers `204` with no body |
+| Delete | `DELETE /auth/users/:id` | nothing: the administrator who deletes is the owner of the token. Answers `204` with no body |
 
-The four are for `admin` only, in the backend: a technician who calls them without
+The five are for `admin` only, in the backend: a technician who calls them without
 the console gets `403`. The console not showing them is navigation.
 
 `POST /auth/register` answers the account and **no token** (Backend Prompt 50).
@@ -38,9 +39,12 @@ session. If an older backend sends a token it is not read.
 * **DESACTIVAR / ACTIVAR**, after a dialog that says what it does.
 * **CAMBIAR CONTRASEÑA**, in every account: technicians, other administrators,
   inactive accounts and the own one ([Changing a password](#changing-a-password)).
+* **ELIMINAR USUARIO**, in every account but the own one, active or not
+  ([Deleting an account](#deleting-an-account)).
 * The administrator's own account says *Tu cuenta* and offers only CAMBIAR
-  CONTRASEÑA. The backend refuses a self-deactivation (`409 USER_SELF_DEACTIVATION`),
-  which is what guarantees that there is always an active administrator.
+  CONTRASEÑA. The backend refuses a self-deactivation (`409 USER_SELF_DEACTIVATION`)
+  and a self-deletion (`409 USER_SELF_DELETION`), which is what guarantees that there is
+  always an active administrator.
 
 ### Rules of a new account
 
@@ -181,6 +185,77 @@ of one request (`{"newPassword": …}`, nothing else), in no state, storage, URL
 message or log, and the fields are wiped when the dialog closes, whatever closed it —
 CANCELAR, the change done, or the session that ended.
 
+## Deleting an account
+
+ELIMINAR USUARIO, next to the other actions of an account, for an account that must not
+exist any more: a person who left, an account created by mistake, one with a wrong email
+or role (the API cannot change them: delete it and create it again). To suspend
+somebody for a while, DESACTIVAR, which can be undone. Never the own account: the row
+says *Tu cuenta*, there is no button, and the launcher refuses it anyway.
+
+### The confirmation
+
+*¿Eliminar la cuenta?* names it — name, email, roles, and *Cuenta inactiva* when it is —
+and says first, apart from everything else, that **it loses the access for good**: it
+cannot sign in again and its open sessions stop working at once. Then what the backend
+does, each sentence a documented effect of `DELETE /auth/users/:id`:
+
+* its connections are cut; a live assistance is closed by the system, and the requests
+  assigned to it without one are cancelled;
+* it cannot be undone: the account is never reactivated nor recovered;
+* its history is kept: the assistances it handled stay in HISTORIAL, with its name;
+* its email is free: an account created with it is a new one, and inherits nothing;
+* for an active account, that DESACTIVAR suspends it instead.
+
+For another administrator it adds that the account loses the administration too, and
+that the backend always keeps an active administrator and never deletes the account that
+asks.
+
+Nothing is sent until ELIMINAR USUARIO is pressed, once, as in every dialog of the
+console; CANCELAR sends nothing.
+
+### After it
+
+*Se eliminó la cuenta de Ana Torres (ana@example.com).* and the same query of the list
+is read again, with its search and filters; when the page it was on is left empty, the
+one before. The administrator goes on with their own session and their own assistance.
+
+Whoever had a session of the deleted account sees what a deactivated technician sees:
+the console goes to the login page by itself
+([SESSION_LIFECYCLE.md](SESSION_LIFECYCLE.md)), with the general notice — the backend
+gives no reason — and an assistance in progress ends there (`SYSTEM`). Its email and
+password are refused from then on.
+
+### The last active administrator
+
+The backend keeps an active administrator (`409 LAST_ACTIVE_ADMIN`) and an account
+(`409 LAST_USER`). Neither can happen through the API today: the administrator who
+deletes is active and is never the account deleted. If they come, the dialog says why,
+and nothing changed.
+
+Two administrators deleting each other at the same time: the first one wins. The other
+console gets `401` — or, more often, the backend closed its sockets first and it is
+already on the login page without having sent anything. An active administrator always
+remains.
+
+### Answers
+
+| Answer | Shown | Then |
+|---|---|---|
+| `204` | the notice | the list without it |
+| `404 USER_NOT_FOUND` | another administrator deleted it; the list was read again | only CERRAR |
+| `409 USER_SELF_DELETION` | not offered; said if it comes | — |
+| `409 LAST_ACTIVE_ADMIN`, `LAST_USER` | the reason; nothing changed | — |
+| `400`, `403` | refused / not authorized; a `403` asks the backend who the user is ([below](#the-account-stops-being-an-administrator)) | — |
+| `401` | login page, dialog gone (this administrator was deleted, deactivated or got a new password meanwhile) | — |
+| `429` | too many requests, nothing applied; nothing is read again | it can be repeated |
+| `500 USER_REVOCATION_INCOMPLETE` | it **was** deleted, and its sessions were not all closed | REPETIR ELIMINACIÓN: the backend revokes again and answers `404`, which ends it |
+| network, timeout, other `5xx`, unreadable answer | **not known**: the account is looked for by its email before anything is offered — not listed: *quedó eliminada*; still listed: it may be tried again; the list cannot be read: only COMPROBAR DE NUEVO | — |
+
+The search for the email decides by the id, so an account created since with the same
+email is not taken for the deleted one. The same dialog, cubit and rules as the devices:
+[DEVICE_ADMINISTRATION.md](DEVICE_ADMINISTRATION.md#when-the-answer-is-lost).
+
 ## Errors
 
 | Answer | Shown | List read again |
@@ -195,7 +270,8 @@ CANCELAR, the change done, or the session that ended.
 | `500 USER_REVOCATION_INCOMPLETE` | the change **was** saved and something is left to revoke: repeat it | yes |
 | network, timeout, other `5xx`, unreadable answer | **it is not known whether it was applied** | yes |
 
-Those of a password change are [above](#errors-of-a-password-change).
+Those of a password change are [above](#errors-of-a-password-change), and those of a
+deletion [above](#answers).
 
 Nothing is ever sent again on its own. When the answer to a creation is lost, the form
 says that the account may exist and offers ACTUALIZAR EL LISTADO, which looks for that
@@ -208,13 +284,16 @@ email is taken.
 lib/features/user_administration/
   domain/      AdministeredUser, NewUser, UserFilters, NewUserValidator, PasswordRules
                (6–50 for a new account, 10–50 for a change), the failures with a
-               code of their own, the four use cases
+               code of their own, the use cases, DeleteUser and IsUserListed among
+               them
   data/        UserAdministrationRemoteDataSource, AdministeredUserDto, repository
   presentation/
     bloc/user_list/        UserListCubit: one query and its page
     bloc/user_change/      UserChangeCubit: one change, for one dialog
     bloc/password_change/  PasswordChangeCubit: one password, for one dialog
-    widgets/               the section, the rows, the three dialogs
+    widgets/               the section, the rows, the four dialogs
+lib/core/presentation/deletion/   DeletionCubit and its dialog frame, shared with the
+                                  devices
 lib/app/console/administration/
   administration_view.dart             the tabs; owns the list of accounts
   user_administration_launcher.dart    opens the dialogs
@@ -294,16 +373,17 @@ it showed.
 
 Of the contract. None of them is offered on screen:
 
-1. An account **cannot be deleted**.
-2. The **roles** of an existing account cannot be changed.
-3. Nor its **name or email**.
-4. Its **password** is changed only by an administrator: there is no way for the
+1. The **roles** of an existing account cannot be changed.
+2. Nor its **name or email**. Both are corrected by deleting the account and creating
+   it again.
+3. Its **password** is changed only by an administrator: there is no way for the
    account itself, no recovery by email, no temporary password and no change forced
    at the next sign-in. The new password has to reach its user by another way. When
    no administrator can sign in, the backend has a console command
    (`npm run reset:admin-password`) that this console does not offer.
-5. Nobody is told when another administrator creates or changes an account.
-6. Nothing says who created or deactivated one, nor when.
+4. Nobody is told when another administrator creates, changes or deletes an account.
+5. Nothing says who created, deactivated or deleted one, nor when.
+6. A deleted account cannot be restored.
 
 All of them need the backend first, and would be natural next steps.
 
@@ -348,6 +428,16 @@ of the contract (`password_change_contract_test.dart`), the rules
 (`password_change_test.dart`), the cubit (`password_change_cubit_test.dart`) and the
 end of the own session, with every order of the `204` and of the closed socket
 (`test/features/auth/own_password_change_session_test.dart`).
+
+For the deletion, `user_deletion_contract_test.dart` (`DELETE /auth/users/:id` byte by
+byte and every documented answer), `is_user_listed_test.dart`,
+`test/core/deletion_cubit_test.dart`, and
+`administration_users_delete_widget_test.dart` over the whole console: never on the own
+account, the confirmation of an active, an inactive and an administrator account,
+CANCELAR, one request, the search kept, the last page left empty, `401`, `403` with the
+role gone, `404`, `409 LAST_ACTIVE_ADMIN` and `LAST_USER`, `429`, `500` with the code,
+the lost answer in its three outcomes, the session changing under the dialog, names,
+contrast, the live region, and 1920 to 360 px.
 
 ### In Chrome
 
@@ -415,10 +505,26 @@ How J, K, M, O and P make their answers is in the
 scenarios of WEB Prompt 40 were run again against the same backend: all of them pass
 (X alone: run with the others it counts their creations).
 
+#### Deleting accounts
+
+[`tool/admin_deletion`](../tool/admin_deletion/README.md) against `main` (`3727037`,
+Backend Prompt 52), on 2026-12-23, in a debug build and in a release one; every scenario
+passed in both. The devices are in
+[DEVICE_ADMINISTRATION.md](DEVICE_ADMINISTRATION.md#deleting).
+
+| | Scenario | Result |
+|---|---|---|
+| A | the own account | ✔ *Tu cuenta*, no ELIMINAR USUARIO; `409 USER_SELF_DELETION` if asked anyway; a technician has no trace of it and the backend answers `403` |
+| J | a technician who is signed in | ✔ name, email and the loss of access in the dialog; one `DELETE`, `204`; the administrator still themselves; the technician's console goes to the login page by itself; their password `401`; not listed; the email free: a new account with another id |
+| K | another administrator | ✔ told that it is one; signed out; cannot sign in |
+| L | a technician during an assistance | ✔ `CLOSED`/`SYSTEM`; the history keeps the session with the technician's name; peer released; tablet online |
+| M | two administrators delete each other | ✔ the first `204`; the other console on the login page — in the debug run its `DELETE` got `401`, in the release run the closed socket ended the session before it left; an active administrator remains |
+| N | the answer lost after the backend applied it | ✔ looked for by its email; *quedó eliminada*; one `DELETE` |
+| P | 1440 to 360 px | ✔ no overflow, no sideways scroll, every button named |
+
 ### By hand, after a deployment
 
-With an `admin` account, and an email made for the test — it cannot be deleted
-afterwards, only deactivated:
+With an `admin` account, and an email made for the test — delete it at the end:
 
 1. ADMINISTRACIÓN → Usuarios → NUEVO USUARIO → the account appears in the list, and you
    are still signed in as yourself.
@@ -428,6 +534,8 @@ afterwards, only deactivated:
 4. ACTIVAR it: it can sign in again.
 5. CAMBIAR CONTRASEÑA of that account, with the other window signed in with it: the
    other window goes to the login page, the previous password is refused and the new
-   one works. You are still signed in as yourself. DESACTIVAR it to finish.
-6. Only if you can afford it: CAMBIAR CONTRASEÑA of your own account. The console goes
+   one works. You are still signed in as yourself.
+6. ELIMINAR USUARIO of that account, with the other window signed in with it: the other
+   window goes to the login page and the account leaves the list. It cannot be undone.
+7. Only if you can afford it: CAMBIAR CONTRASEÑA of your own account. The console goes
    to the login page and asks for the new password.

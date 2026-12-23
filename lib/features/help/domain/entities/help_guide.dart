@@ -11,7 +11,7 @@ library;
 
 /// Which guide. The order of the values is not the order of the menu: that is
 /// the order of the catalog.
-enum HelpGuideId { addScale, reEnrollTablet, troubleshooting }
+enum HelpGuideId { addScale, reEnrollTablet, removeScale, troubleshooting }
 
 /// What kind of problem an answer of the troubleshooting guide is about. They
 /// are told apart because each one is solved in a different place: the network,
