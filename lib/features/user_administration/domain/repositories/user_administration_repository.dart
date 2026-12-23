@@ -5,8 +5,8 @@ import '../entities/user_list_request.dart';
 
 /// The administrative operations on accounts, for an `admin` only.
 ///
-/// There are four, because the backend has four: it offers no way to delete an
-/// account nor to change the name, the email or the roles of one.
+/// There are five, because the backend has five: it offers no way to change the
+/// name, the email or the roles of an account.
 abstract interface class UserAdministrationRepository {
   /// `GET /auth/users`.
   Future<Result<UserPage>> loadUsers(UserListRequest request);
@@ -34,4 +34,10 @@ abstract interface class UserAdministrationRepository {
     required String newPassword,
     required bool isOwnAccount,
   });
+
+  /// `DELETE /auth/users/:id`. A logical deletion and a revocation, complete
+  /// when the backend answers: the account loses every access for good, its live
+  /// assistance is closed (`SYSTEM`) and its history is kept. Never the own
+  /// account: the backend refuses it.
+  Future<Result<void>> deleteUser({required String id});
 }

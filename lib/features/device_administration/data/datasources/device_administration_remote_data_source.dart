@@ -35,6 +35,9 @@ abstract interface class DeviceAdministrationRemoteDataSource {
     required String deviceId,
     required String token,
   });
+
+  /// `DELETE /devices/:id` — no body, answers `204` with none.
+  Future<void> deleteDevice({required String id, required String token});
 }
 
 class DeviceAdministrationRemoteDataSourceImpl
@@ -87,6 +90,13 @@ class DeviceAdministrationRemoteDataSourceImpl
       bearerToken: token,
     );
     return EnrollmentCodeDto.fromJson(response.data, deviceId: deviceId);
+  }
+
+  @override
+  Future<void> deleteDevice({required String id, required String token}) async {
+    // A `204` has no body, and nothing of a body would be read: the device is
+    // gone, and the list is read again to show it.
+    await _apiClient.delete(devicePath(id), bearerToken: token);
   }
 
   Future<Device> _patch(

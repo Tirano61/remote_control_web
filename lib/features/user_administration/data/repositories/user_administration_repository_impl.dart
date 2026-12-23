@@ -94,9 +94,48 @@ class UserAdministrationRepositoryImpl implements UserAdministrationRepository {
     return const Success<void>(null);
   }
 
+  /// The answers of `docs/backend/ENDPOINTS.md`, "DELETE /auth/users/:id":
+  ///
+  /// ```text
+  /// 204                             deleted
+  /// 400, 401, 403                   as every administrative request
+  /// 404 USER_NOT_FOUND              it was not there any more
+  /// 409 USER_SELF_DELETION          nothing applied: the own account
+  /// 409 LAST_ACTIVE_ADMIN, LAST_USER  nothing applied
+  /// 500 USER_REVOCATION_INCOMPLETE  deleted; repeating completes it
+  /// 500, network, timeout           not known here
+  /// ```
+  @override
+  Future<Result<void>> deleteUser({required String id}) => _authenticated(
+    (token) => _remoteDataSource.deleteUser(id: id, token: token),
+    onInvalid: const ValidationFailure(
+      'El servidor rechazó el identificador de la cuenta y no la eliminó.',
+    ),
+    documented: (exception) => switch (exception) {
+      HttpApiException(statusCode: 404, code: 'USER_NOT_FOUND') =>
+        kUserAlreadyDeleted,
+      HttpApiException(code: 'USER_SELF_DELETION') => const ConflictFailure(
+        'No puedes eliminar tu propia cuenta. No cambió nada.',
+      ),
+      HttpApiException(code: 'LAST_ACTIVE_ADMIN') =>
+        const UserDeletionProtectedFailure.lastActiveAdministrator(),
+      HttpApiException(code: 'LAST_USER') =>
+        const UserDeletionProtectedFailure.lastAccount(),
+      HttpApiException(code: 'USER_REVOCATION_INCOMPLETE') =>
+        const UserRevocationIncompleteFailure(
+          'La cuenta quedó eliminada, pero el servidor no terminó de cerrar '
+          'sus sesiones y conexiones. Repite la eliminación para completarla.',
+        ),
+      _ => null,
+    },
+  );
+
+  /// [documented]: the errors of the operation that the contract gives a code
+  /// to, before those of every operation.
   Future<Result<T>> _authenticated<T>(
     Future<T> Function(String token) request, {
     required Failure onInvalid,
+    Failure? Function(ApiException exception)? documented,
   }) async {
     final token = await _tokenProvider.currentToken();
     if (token == null || token.isEmpty) return const Failed(AuthFailure());
@@ -105,7 +144,8 @@ class UserAdministrationRepositoryImpl implements UserAdministrationRepository {
       return Success(await request(token));
     } on ApiException catch (exception) {
       return Failed(
-        _documentedFailure(exception) ??
+        documented?.call(exception) ??
+            _documentedFailure(exception) ??
             _failureOf(exception, onInvalid: onInvalid),
       );
     }
