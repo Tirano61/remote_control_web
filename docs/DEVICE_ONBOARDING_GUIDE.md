@@ -34,8 +34,8 @@ Examples of names, identifiers and codes are fictitious. The pictures are the fi
 
 La ayuda muestra a cada persona sólo la frase de su rol; aquí están las dos.
 
-- **Administrador:** Tu cuenta es **administradora**: puedes registrar balanzas, generar códigos de activación y re-enrolar tablets desde **ADMINISTRACIÓN**, además de atender asistencias.
-- **Técnico:** Tu cuenta es de **técnico**: puedes consultar estas guías y atender asistencias. Crear dispositivos, generar códigos de activación y re-enrolar tablets requiere una cuenta **administradora**: pide a un administrador que haga esos pasos.
+- **Administrador:** Tu cuenta es **administradora**: puedes registrar balanzas, generar códigos de activación, re-enrolar tablets y eliminar balanzas desde **ADMINISTRACIÓN**, además de atender asistencias.
+- **Técnico:** Tu cuenta es de **técnico**: puedes consultar estas guías y atender asistencias. Crear dispositivos, generar códigos de activación, re-enrolar tablets y eliminar balanzas requiere una cuenta **administradora**: pide a un administrador que haga esos pasos.
 
 Los pasos marcados **Requiere administrador** le muestran a un técnico, además, esta nota: Este paso requiere una cuenta administradora. Con una cuenta de técnico no aparece **ADMINISTRACIÓN**: pide a un administrador que lo haga.
 
@@ -109,9 +109,9 @@ Para el nombre, usa uno que diga de quién es la balanza y cuál es, siempre en 
 
 ***Dispositivo creado**: el identificador que asignó el servidor y **GENERAR CÓDIGO DE ACTIVACIÓN**.*
 
-> **Importante:** Revisa el nombre antes de crear. La consola no permite eliminar un dispositivo: se puede corregir con **EDITAR DATOS** o deshabilitar, pero no borrar.
+> **Importante:** Revisa el nombre antes de crear: se puede corregir después con **EDITAR DATOS**. Un dispositivo creado por error se puede eliminar, pero eliminar es definitivo (guía **Eliminar una balanza**).
 
-> **Nota:** Si aparece un aviso de que no se sabe si el dispositivo llegó a crearse (por ejemplo, por un corte de red), revisa el listado antes de volver a intentarlo, o podrías crearlo dos veces.
+> **Nota:** Si aparece un aviso de que no se sabe si el dispositivo llegó a crearse (por ejemplo, por un corte de red), revisa el listado antes de volver a intentarlo, o podrías crearlo dos veces. Si ya pasó, la guía **Eliminar una balanza** explica qué hacer con la balanza duplicada.
 
 ### Paso 3. Generar la activación
 
@@ -287,6 +287,7 @@ No hace falta re-enrolar:
 - Si la balanza sólo aparece **Offline**: es un problema de conexión (guía **Solución de problemas**).
 - Si el dispositivo está deshabilitado: un administrador lo habilita con **HABILITAR** y, en la tablet, el usuario pulsa **Reintentar**. La credencial que tenía vuelve a valer.
 - Para una balanza nueva: usa la guía **Agregar una balanza nueva**.
+- Si la balanza quedó registrada dos veces, o se da de baja para siempre: guía **Eliminar una balanza**.
 
 ### Qué hace el servidor
 
@@ -330,6 +331,56 @@ Primero hay que llegar al formulario **Activar dispositivo**. Depende de cómo e
 5. Si la aplicación se reinstaló o es una tablet nueva, revisa que **Control remoto de asistencia** esté habilitado (paso 5 de **Agregar una balanza nueva**).
 6. Si reemplazaste la tablet, la anterior queda en **Autenticación rechazada**: ya no puede recibir asistencias como esa balanza.
 
+## Eliminar una balanza
+
+Cuándo eliminar una balanza de la consola y cuándo conviene re-enrolarla o deshabilitarla, incluido el caso de una balanza registrada dos veces.
+
+Eliminar un dispositivo lo quita para siempre: deja de figurar en el panel y en **ADMINISTRACIÓN**, su tablet no puede volver a conectarse como esa balanza y no se puede restaurar. Su historial de asistencias se conserva.
+
+> **Importante:** No se puede deshacer. Si dudas, deshabilítalo: un dispositivo deshabilitado se puede volver a habilitar.
+
+### Eliminar, re-enrolar o deshabilitar
+
+- **Re-enrolar** — La balanza sigue existiendo y se va a seguir usando: se cambió su tablet, o se reinstaló la aplicación o se borraron sus datos. Conserva su nombre, su identificador y su historial (guía **Re-enrolar una tablet**).
+- **Deshabilitar** — La balanza deja de usarse por un tiempo: mantenimiento, una tablet perdida o una sucursal cerrada. La tablet se desconecta y no puede pedir asistencia hasta que se vuelva a habilitar con **HABILITAR**.
+- **Eliminar** — La balanza no tiene que existir más: se registró dos veces, se creó por error o de prueba, o se dio de baja para siempre.
+
+### Balanzas duplicadas
+
+Pasa cuando una misma balanza se registró dos veces: por ejemplo, si se creó de nuevo porque no se sabía si la primera vez había funcionado. En **ADMINISTRACIÓN** > **Dispositivos** aparecen dos con el mismo nombre, o uno parecido, y distinto identificador. No re-enroles la tablet en las dos: deja una sola.
+
+1. Decide cuál se queda: normalmente la que tiene historial o la que usa la tablet. La tablet muestra su identificador en **DISPOSITIVO**.
+2. Si la tablet usa la que vas a eliminar, actívala primero en la que se queda: genera un código en esa y úsalo en la tablet (guía **Re-enrolar una tablet**).
+3. Elimina la otra con **ELIMINAR DISPOSITIVO**, como se explica más abajo.
+4. Comprueba que queda una sola, **Online**, y que la tablet muestra el identificador de la que se quedó.
+
+> **Nota:** Si eliminas primero la que usaba la tablet, no se pierde nada más: la tablet muestra **Autenticación rechazada**. Pulsa **Activar de nuevo** y actívala con un código de la que se quedó.
+
+### Antes de eliminar
+
+> **Importante:** Un dispositivo eliminado no se puede restaurar, habilitar ni re-enrolar, y su identificador no se vuelve a usar.
+
+- Si la balanza tiene una asistencia en curso, tuya o de otro técnico, el servidor no la elimina: hay que finalizar la asistencia primero.
+- Sus solicitudes de asistencia abiertas se cancelan.
+- Su historial se conserva: sus asistencias siguen en **HISTORIAL**, con su nombre y su identificador.
+- La tablet se desconecta en el momento. Se puede activar después en otro dispositivo, con un código nuevo.
+
+### Eliminar el dispositivo
+
+> **Requiere administrador.**
+
+1. Abre **ADMINISTRACIÓN** > **Dispositivos** y busca la balanza por su nombre o su identificador.
+2. En su menú **ACCIONES**, elige **ELIMINAR DISPOSITIVO**. También está en su ficha, **VER FICHA**, en el bloque **ADMINISTRACIÓN**.
+3. En la ventana **¿Eliminar el dispositivo?**, comprueba el nombre y el identificador, y lee lo que va a pasar.
+4. Pulsa **ELIMINAR DISPOSITIVO**. La ventana se cierra, la consola avisa que se eliminó y la balanza sale del listado.
+
+### Si no se puede eliminar
+
+- **Tiene una asistencia en curso** — Espera a que termine, o finalízala si es tuya, y vuelve a intentarlo. Si la asistencia es tuya, la ventana ya lo avisa y no deja eliminar.
+- **Ya no existe** — Otro administrador la eliminó antes. El listado se actualiza solo.
+- **No llegó la respuesta del servidor** — La consola revisa el listado antes de dejarte intentarlo otra vez: si la balanza ya no figura, se eliminó; si sigue, no. Si tampoco puede leer el listado, pulsa **COMPROBAR DE NUEVO**.
+- **Quedó eliminada, pero la tablet no terminó de desconectarse** — Pulsa **REPETIR ELIMINACIÓN** para completarlo.
+
 ## Solución de problemas
 
 Respuestas breves a los problemas más comunes, separadas por tipo: conexión, enrolamiento, accesibilidad, consentimiento de captura y permisos de la consola.
@@ -353,7 +404,7 @@ Respuestas breves a los problemas más comunes, separadas por tipo: conexión, e
 - **Conectado** — Espera unos segundos y pulsa **ACTUALIZAR** en la consola.
 - **Conectando... o Reconectando...** — Hay un problema de red o del servidor; la aplicación reintenta sola.
 - **Sin conexión** — La tablet no tiene Internet (respuesta anterior).
-- **Autenticación rechazada** — El servidor rechazó su credencial: el dispositivo está deshabilitado, o la balanza se activó en otra tablet. Revisa en **ADMINISTRACIÓN** si dice **DESHABILITADO**; si no, re-enrola la tablet.
+- **Autenticación rechazada** — El servidor rechazó su credencial: el dispositivo está deshabilitado o fue eliminado, o la balanza se activó en otra tablet. Revisa en **ADMINISTRACIÓN**: si dice **DESHABILITADO**, habilítalo; si ya no figura, fue eliminado y la tablet se activa en otro dispositivo, con un código nuevo; si no, re-enrola la tablet.
 - **Activar dispositivo** — La tablet no está activada (respuestas de enrolamiento).
 
 Si la tablet está apagada o nadie puede verla, pide que la enciendan y abran **Asistencia remota**.
@@ -422,7 +473,7 @@ En la consola, **Conexión WebRTC**, dentro de la asistencia, muestra el estado 
 *Tipo de problema: Permisos de la consola.*
 
 - **ADMINISTRACIÓN** sólo aparece para cuentas administradoras. Con una cuenta de técnico no se ve, y el servidor rechaza esas operaciones aunque se intenten por otro medio.
-- Para registrar una balanza o generar un código, pide a un administrador que lo haga. Desde la consola no se pueden cambiar los roles de una cuenta existente.
+- Para registrar, eliminar una balanza o generar un código, pide a un administrador que lo haga. Desde la consola no se pueden cambiar los roles de una cuenta existente.
 - Si te confirman que tu cuenta ya es administradora, cierra sesión con **SALIR** y vuelve a ingresar.
 - En ventanas angostas la barra superior muestra sólo íconos: **ADMINISTRACIÓN** es el escudo, y su nombre aparece al dejar el puntero encima.
 

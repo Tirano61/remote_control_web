@@ -95,6 +95,7 @@ class HelpCenter extends StatelessWidget {
 IconData helpGuideIcon(HelpGuideId id) => switch (id) {
   HelpGuideId.addScale => Icons.add_circle_outline,
   HelpGuideId.reEnrollTablet => Icons.vpn_key_outlined,
+  HelpGuideId.removeScale => Icons.delete_outline,
   HelpGuideId.troubleshooting => Icons.build_outlined,
 };
 

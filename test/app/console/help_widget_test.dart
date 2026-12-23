@@ -94,8 +94,8 @@ void main() {
       expect(
         inHelp(
           find.textContaining(
-            'Crear dispositivos, generar códigos de activación y re-enrolar '
-            'tablets requiere una cuenta administradora',
+            'Crear dispositivos, generar códigos de activación, re-enrolar '
+            'tablets y eliminar balanzas requiere una cuenta administradora',
           ),
         ),
         findsOneWidget,
@@ -122,7 +122,7 @@ void main() {
         const Key('help_back'),
       ]);
       // Besides it, only the list of guides takes a tap.
-      expect(inHelp(find.byType(ListTile)), findsNWidgets(3));
+      expect(inHelp(find.byType(ListTile)), findsNWidgets(4));
       expect(byKey('device_admin_create'), findsNothing);
       expect(byKey('enrollment_code_dialog'), findsNothing);
       expect(console.administration.callCount, 0);
@@ -441,14 +441,19 @@ void main() {
 
           expect(
             inHelp(find.byType(hasSideMenu ? ListTile : ChoiceChip)),
-            findsNWidgets(3),
+            findsNWidgets(4),
           );
           // The guide is never wider than the window, nor than reads well.
           final guide = tester.getSize(byKey('help_guide_addScale'));
           expect(guide.width, lessThanOrEqualTo(size.width - 48));
           expect(guide.width, lessThanOrEqualTo(860));
 
-          for (final id in ['reEnrollTablet', 'troubleshooting', 'addScale']) {
+          for (final id in [
+            'reEnrollTablet',
+            'removeScale',
+            'troubleshooting',
+            'addScale',
+          ]) {
             await console.tap(tester, 'help_guide_menu_$id');
             await tester.fling(helpView(), const Offset(0, -20000), 5000);
             await console.settle(tester);
@@ -610,7 +615,12 @@ void main() {
       final before = requestCounts();
 
       await openHelp(tester);
-      for (final id in ['reEnrollTablet', 'troubleshooting', 'addScale']) {
+      for (final id in [
+        'reEnrollTablet',
+        'removeScale',
+        'troubleshooting',
+        'addScale',
+      ]) {
         await console.tap(tester, 'help_guide_menu_$id');
         await tester.fling(helpView(), const Offset(0, -20000), 5000);
         await console.settle(tester);
