@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../../core/presentation/widgets/presence_indicator.dart';
+import '../../../../features/devices/presentation/widgets/device_alias_label.dart';
 import '../../../../features/remote_session_history/domain/time/local_calendar.dart';
 import '../device_board_entry.dart';
 import '../device_diagnostics_presentation.dart';
@@ -134,6 +135,14 @@ class DeviceBoardTile extends StatelessWidget {
                   ],
                 ],
               ),
+              if (device.alias case final alias?) ...[
+                const SizedBox(height: 2),
+                DeviceAliasLabel(
+                  alias,
+                  key: ValueKey('device_alias_${device.id}'),
+                  style: theme.textTheme.bodyMedium,
+                ),
+              ],
               const SizedBox(height: 2),
               Wrap(
                 spacing: 10,
@@ -321,6 +330,7 @@ class DeviceBoardTile extends StatelessWidget {
     final diagnostics = diagnosticsSemanticSummary(device.diagnostics, builtAt);
     return [
       device.displayName,
+      if (device.alias case final alias?) 'Alias $alias',
       'ID ${device.publicId}',
       presence,
       devicePresenceSummary(calendar, device),

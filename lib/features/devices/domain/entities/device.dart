@@ -14,6 +14,7 @@ class Device extends Equatable {
     required this.isActive,
     required this.isOnline,
     this.name,
+    this.alias,
     this.manufacturer,
     this.model,
     this.androidVersion,
@@ -42,7 +43,12 @@ class Device extends Equatable {
   /// The web client never writes nor derives it.
   final bool isOnline;
 
+  /// The administrative name, written by an `admin`.
   final String? name;
+
+  /// The name the person using the tablet gave it, from the tablet or through an
+  /// `admin`. Shown next to [name] and [publicId], never instead of them.
+  final String? alias;
   final String? manufacturer;
   final String? model;
   final String? androidVersion;
@@ -98,6 +104,7 @@ class Device extends Equatable {
     isActive,
     isOnline,
     name,
+    alias,
     manufacturer,
     model,
     androidVersion,

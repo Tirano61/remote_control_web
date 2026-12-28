@@ -9,6 +9,7 @@ import '../../../../core/presentation/widgets/console_feedback.dart';
 import '../../../../core/presentation/widgets/console_section.dart';
 import '../../../../core/presentation/widgets/presence_indicator.dart';
 import '../../../devices/presentation/bloc/devices/devices_bloc.dart';
+import '../../../devices/presentation/widgets/device_alias_label.dart';
 import '../../../remote_control/domain/entities/remote_control_command.dart';
 import '../../../remote_control/domain/entities/remote_control_status.dart';
 import '../../../remote_control/presentation/widgets/remote_control_gesture_layer.dart';
@@ -199,6 +200,12 @@ class _LiveAssistance extends StatelessWidget {
                           fontWeight: FontWeight.w700,
                         ),
                       ),
+                      if (device?.alias case final alias?)
+                        DeviceAliasLabel(
+                          alias,
+                          key: const Key('remote_session_device_alias'),
+                          style: theme.textTheme.bodyMedium,
+                        ),
                       if (session.devicePublicId != null)
                         Text(
                           session.devicePublicId!,
@@ -1650,6 +1657,8 @@ class _EndingAssistance extends StatelessWidget {
                       fontWeight: FontWeight.w700,
                     ),
                   ),
+                  if (state.deviceAlias case final alias?)
+                    DeviceAliasLabel(alias, style: theme.textTheme.bodyMedium),
                   if (publicId != null && publicId != label)
                     Text(
                       publicId,

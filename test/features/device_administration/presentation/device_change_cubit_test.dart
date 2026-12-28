@@ -7,22 +7,26 @@ import 'package:remote_control_web/features/device_administration/domain/usecase
 import 'package:remote_control_web/features/device_administration/domain/usecases/set_device_enabled.dart';
 import 'package:remote_control_web/features/device_administration/domain/usecases/update_device.dart';
 import 'package:remote_control_web/features/device_administration/presentation/bloc/device_change/device_change_cubit.dart';
+import 'package:remote_control_web/features/devices/domain/usecases/load_devices.dart';
 
 import '../../../support/console_test_doubles.dart';
 import '../../../support/device_administration_test_doubles.dart';
 
 void main() {
   late FakeDeviceAdministrationRepository repository;
+  late FakeDeviceRepository devices;
   late DeviceChangeCubit cubit;
   late int reloads;
 
   setUp(() {
-    repository = FakeDeviceAdministrationRepository();
+    devices = FakeDeviceRepository();
+    repository = FakeDeviceAdministrationRepository(devices);
     reloads = 0;
     cubit = DeviceChangeCubit(
       createDevice: CreateDevice(repository: repository),
       updateDevice: UpdateDevice(repository: repository),
       setDeviceEnabled: SetDeviceEnabled(repository: repository),
+      loadDevices: LoadDevices(repository: devices),
       onDevicesChanged: () => reloads++,
     );
   });
@@ -59,6 +63,66 @@ void main() {
     await cubit.create(fields);
     expect(repository.callCount, 1);
     expect(reloads, 1);
+  });
+
+  group('an edit whose answer was lost', () {
+    final device = buildDevice(name: 'Tolva', alias: 'Vieja');
+    DeviceFieldValues typed(String alias) => {
+      for (final field in DeviceField.values) field: field.of(device) ?? '',
+      DeviceField.alias: alias,
+    };
+
+    setUp(() {
+      devices.devices = [device];
+      repository.failure = const NetworkFailure();
+    });
+
+    test('is read, never sent again', () async {
+      repository.isAnswerLost = true;
+
+      await cubit.edit(device, typed('Nueva'));
+
+      final state = cubit.state as DeviceChangeFailed;
+      expect(state.failure, isA<NetworkFailure>());
+      expect((state.reading as DeviceReadingDone).device.alias, 'Nueva');
+      expect(repository.updated, hasLength(1));
+      expect(devices.loadCount, 1);
+    });
+
+    test('a read that fails can be asked for again', () async {
+      devices.failure = const NetworkFailure();
+      await cubit.edit(device, typed('Nueva'));
+      expect(
+        (cubit.state as DeviceChangeFailed).reading,
+        isA<DeviceReadingFailed>(),
+      );
+
+      devices.failure = null;
+      await cubit.readCurrent(device.id);
+
+      final reading = (cubit.state as DeviceChangeFailed).reading;
+      expect((reading as DeviceReadingDone).device.alias, 'Vieja');
+      expect(repository.updated, hasLength(1));
+    });
+
+    test('the device may be gone from the list', () async {
+      devices.devices = [];
+      await cubit.edit(device, typed('Nueva'));
+      expect(
+        (cubit.state as DeviceChangeFailed).reading,
+        isA<DeviceReadingNotListed>(),
+      );
+    });
+
+    test('an answer that says no is not read again', () async {
+      repository.failure = const ValidationFailure();
+      await cubit.edit(device, typed('Nueva'));
+      expect(
+        (cubit.state as DeviceChangeFailed).reading,
+        isA<DeviceReadingNotAsked>(),
+      );
+      expect(devices.loadCount, 0);
+    });
   });
 
   test('a failed change can be sent again', () async {

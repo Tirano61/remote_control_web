@@ -1679,6 +1679,77 @@ void main() {
     );
   });
 
+  group('device:updated', () {
+    test(
+      'reads the list and the queue; the session only if it is its',
+      () async {
+        remoteSessions.current = buildRemoteSession(
+          device: buildRemoteSessionDevice(),
+        );
+        await signIn();
+        realtime.emitConnected();
+        await settle();
+        final before = (
+          devices.loadCount,
+          supportRequests.loadCount,
+          remoteSessions.currentCount,
+        );
+
+        realtime.emitDeviceUpdated('another-device');
+        await settle();
+        expect(devices.loadCount, before.$1 + 1);
+        expect(supportRequests.loadCount, before.$2 + 1);
+        expect(remoteSessions.currentCount, before.$3);
+
+        realtime.emitDeviceUpdated(deviceId);
+        await settle();
+        expect(devices.loadCount, before.$1 + 2);
+        expect(remoteSessions.currentCount, before.$3 + 1);
+        expect(realtime.disconnectCount, 0);
+      },
+    );
+
+    test('repeated during a GET, it costs one more', () async {
+      await signIn();
+      realtime.emitConnected();
+      await settle();
+      final before = devices.loadCount;
+      final gate = Completer<void>();
+      devices.loadGate = gate.future;
+
+      realtime.emitDeviceUpdated(deviceId);
+      await settle();
+      devices
+        ..loadGate = null
+        ..devices = [buildDevice(alias: 'Nueva')];
+      for (var i = 0; i < 5; i++) {
+        realtime.emitDeviceUpdated(deviceId);
+      }
+      await settle();
+      gate.complete();
+      await settle();
+
+      expect(devices.loadCount, before + 2);
+      expect(
+        (devicesBloc.state as DevicesLoaded).devices.single.alias,
+        'Nueva',
+      );
+    });
+
+    test('after signing out it asks for nothing', () async {
+      await signIn();
+      userSessionBloc.add(const UserSessionSignOutRequested());
+      await settle();
+      final before = devices.loadCount;
+
+      realtime.emitDeviceUpdated(deviceId);
+      await settle();
+
+      expect(devices.loadCount, before);
+      expect(remoteSessions.currentCount, 1);
+    });
+  });
+
   group('device:presence-updated', () {
     const otherDeviceId = '6ba7b810-9dad-11d1-80b4-00c04fd430c8';
 

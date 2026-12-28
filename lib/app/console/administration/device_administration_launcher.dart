@@ -189,13 +189,23 @@ class DeviceAdministrationLauncher {
   }
 
   Future<DeviceFormOutcome?> _openForm(BuildContext context, Device? device) {
-    final reload = _reloadOf(context, device?.id);
+    final devicesBloc = context.read<DevicesBloc>();
+    final reload = _reloadOf(context, device?.id, isTextOnly: true);
     return showSessionDialog<DeviceFormOutcome>(
       context,
       builder: (_) => BlocProvider<DeviceChangeCubit>(
         create: (_) =>
             dependencies.createDeviceChangeCubit(onDevicesChanged: reload),
-        child: DeviceFormDialog(device: device),
+        child: DeviceFormDialog(
+          device: device,
+          changes: device == null
+              ? null
+              : devicesBloc.stream.expand(
+                  (state) => state is DevicesLoaded
+                      ? state.devices.where((listed) => listed.id == device.id)
+                      : const <Device>[],
+                ),
+        ),
       ),
     );
   }
@@ -208,9 +218,17 @@ class DeviceAdministrationLauncher {
   /// is how the console finds out. A session that ended never comes back from
   /// these reads: `RemoteSessionBloc` guarantees it.
   ///
+  /// [isTextOnly]: the change cannot end an assistance — an edit of the name or
+  /// the alias — so the session is read only to paint them, and a network that
+  /// fails on that read does not suspend remote control.
+  ///
   /// The BLoCs are captured when the dialog opens. After a sign out they are
   /// closed and nothing is asked for.
-  static void Function() _reloadOf(BuildContext context, String? deviceId) {
+  static void Function() _reloadOf(
+    BuildContext context,
+    String? deviceId, {
+    bool isTextOnly = false,
+  }) {
     final devices = context.read<DevicesBloc>();
     final support = context.read<SupportRequestsBloc>();
     final session = context.read<RemoteSessionBloc>();
@@ -218,7 +236,11 @@ class DeviceAdministrationLauncher {
       if (!devices.isClosed) devices.add(const DevicesRefreshRequested());
       if (deviceId == null || session.isClosed || support.isClosed) return;
       if (_isLiveOn(session.state, deviceId)) {
-        session.add(const RemoteSessionRefreshRequested());
+        session.add(
+          isTextOnly
+              ? RemoteSessionDeviceRefreshRequested(deviceId)
+              : const RemoteSessionRefreshRequested(),
+        );
         support.add(const SupportRequestsRefreshRequested());
       }
     };

@@ -1,4 +1,5 @@
 import '../../../../core/network/api_exception.dart';
+import '../../../devices/data/models/device_alias_json.dart';
 import '../../domain/entities/support_device.dart';
 import '../../domain/entities/support_request.dart';
 import '../../domain/entities/support_request_status.dart';
@@ -66,6 +67,7 @@ class SupportRequestDto {
       publicId: publicId,
       isOnline: isOnline,
       name: _optionalString(value['name']),
+      alias: deviceAliasFromJson(value['alias']),
       manufacturer: _optionalString(value['manufacturer']),
       model: _optionalString(value['model']),
     );

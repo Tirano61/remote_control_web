@@ -157,7 +157,8 @@ class _List extends StatelessWidget {
                 children: [
                   ConsoleSearchField(
                     text: query.text,
-                    hintText: 'Buscar por nombre, identificador o modelo',
+                    hintText:
+                        'Buscar por nombre, alias, identificador o modelo',
                     onChanged: cubit.searchChanged,
                     fieldKey: const Key('device_admin_search'),
                     clearKey: const Key('device_admin_search_clear'),

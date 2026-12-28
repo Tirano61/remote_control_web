@@ -57,7 +57,7 @@ class DeviceBoardQuery extends Equatable {
   }
 
   /// Case and accent insensitive match on the fields `GET /devices` really
-  /// returns: name, `publicId`, model and manufacturer.
+  /// returns: name, alias, `publicId`, model and manufacturer.
   ///
   /// The `publicId` also matches without its separators, so `132491` finds
   /// `132-491-092` — it is the number a user reads out over the phone.

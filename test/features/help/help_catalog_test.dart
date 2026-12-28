@@ -82,6 +82,8 @@ const Set<String> androidNames = {
   'Cancelar',
   // lib/features/device/presentation/pages/ready_page.dart (labels in capitals)
   'NOMBRE',
+  // lib/features/device/presentation/widgets/device_name_section.dart
+  'Nombre de la tablet',
   'DISPOSITIVO',
   'CONEXIÓN',
   'Conectado',
@@ -426,7 +428,7 @@ void main() {
       expect(allText(HelpCatalog.troubleshooting), contains('fue eliminado'));
     });
 
-    test('troubleshooting answers the nine problems, each of one kind', () {
+    test('troubleshooting answers the ten problems, each of one kind', () {
       final sections = HelpCatalog.troubleshooting.sections;
       expect(
         {for (final section in sections) section.title: section.category},
@@ -442,6 +444,7 @@ void main() {
           'La tablet se conecta, pero no permite control remoto':
               HelpCategory.accessibility,
           'No aparece el video': HelpCategory.captureConsent,
+          'El alias no es el que esperaba': HelpCategory.permissions,
           'El técnico no encuentra ADMINISTRACIÓN': HelpCategory.permissions,
         },
       );
@@ -457,6 +460,13 @@ void main() {
         expect(text, contains('No hace que la tablet compruebe otra vez'));
       },
     );
+
+    test('the alias: who changes it, and what a lost answer means', () {
+      final text = allText(HelpCatalog.troubleshooting);
+      expect(text, contains('Un técnico puede verlo, pero no editarlo'));
+      expect(text, contains('no los que tenía durante cada asistencia'));
+      expect(text, contains('todavía podría llegar con demora'));
+    });
 
     test('the help never suggests changing roles from the console', () {
       // The API cannot change the roles of an existing account

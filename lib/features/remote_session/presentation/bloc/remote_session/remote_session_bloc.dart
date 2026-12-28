@@ -115,7 +115,9 @@ const String kRemoteSessionActivationFailedNotice =
 ///   triggers costs one extra GET;
 /// * **a failed read is not a confirmation.** The known session stays on screen,
 ///   marked unverified, so that the console can hold remote control back until
-///   a read succeeds.
+///   a read succeeds. The one exception is a read made only to paint the texts
+///   of the device again ([RemoteSessionDeviceRefreshRequested]): nobody
+///   doubted the session, so a network that failed says nothing about it.
 ///
 /// Socket.IO is deliberately absent from this class. Realtime only triggers a
 /// refresh, an authority check or a closed report; it never carries a state.
@@ -140,6 +142,7 @@ class RemoteSessionBloc extends Bloc<RemoteSessionEvent, RemoteSessionState> {
        super(const RemoteSessionInitial()) {
     on<RemoteSessionStarted>(_onStarted);
     on<RemoteSessionRefreshRequested>(_onRefreshRequested);
+    on<RemoteSessionDeviceRefreshRequested>(_onDeviceRefreshRequested);
     on<RemoteSessionAuthorityCheckRequested>(_onAuthorityCheckRequested);
     on<RemoteSessionClosedReported>(_onClosedReported);
     on<RemoteSessionCreateRequested>(_onCreateRequested);
@@ -211,6 +214,14 @@ class RemoteSessionBloc extends Bloc<RemoteSessionEvent, RemoteSessionState> {
   /// dropped and the read is made again.
   bool _isReadStale = false;
 
+  /// The read in flight was asked for only to paint the device again. It stops
+  /// being so the moment anything else is folded into it.
+  bool _isReadForDeviceOnly = false;
+
+  /// Devices whose texts changed while a read was in flight: that read may have
+  /// been answered before the change, so one more follows it.
+  final Set<String> _changedDeviceIds = {};
+
   /// Bumped when the user session ends: whatever is in flight belongs to a
   /// console that is gone, and none of it may be applied.
   int _epoch = 0;
@@ -270,6 +281,28 @@ class RemoteSessionBloc extends Bloc<RemoteSessionEvent, RemoteSessionState> {
       (result, check) => _applyRead(emit, result, check),
     );
   }
+
+  Future<void> _onDeviceRefreshRequested(
+    RemoteSessionDeviceRefreshRequested event,
+    Emitter<RemoteSessionState> emit,
+  ) async {
+    if (_isReading) {
+      // Not folded into it: what that read is for, and what its failure means,
+      // are not this event's to change.
+      _changedDeviceIds.add(event.deviceId);
+      return;
+    }
+    if (_isLiveOn(event.deviceId)) await _readDevice(emit);
+  }
+
+  bool _isLiveOn(String deviceId) =>
+      state.hasLiveSession && state.session?.device?.id == deviceId;
+
+  Future<void> _readDevice(Emitter<RemoteSessionState> emit) => _readCurrent(
+    emit,
+    (result, check) => _applyDeviceRead(emit, result, check),
+    isForDeviceOnly: true,
+  );
 
   Future<void> _onAuthorityCheckRequested(
     RemoteSessionAuthorityCheckRequested event,
@@ -486,9 +519,12 @@ class RemoteSessionBloc extends Bloc<RemoteSessionEvent, RemoteSessionState> {
           // Everything else — a network failure above all — leaves the
           // assistance exactly as it was. The peers are still connected; only
           // the confirmation did not get through, and it can be retried.
+          // The copy on screen, not the one the activation left with: a read
+          // answered meanwhile may have brought a newer one.
+          final shown = state.session;
           _emitSession(
             emit,
-            session,
+            shown != null && shown.id == session.id ? shown : session,
             failure: failure is NetworkFailure
                 ? const NetworkFailure(kRemoteSessionActivationFailedNotice)
                 : failure,
@@ -729,6 +765,8 @@ class RemoteSessionBloc extends Bloc<RemoteSessionEvent, RemoteSessionState> {
     _epoch++;
     _isReading = false;
     _isReadStale = false;
+    _isReadForDeviceOnly = false;
+    _changedDeviceIds.clear();
     _activatingRemoteSessionId = null;
     _startingSupportRequestId = null;
     _isVerified = true;
@@ -753,14 +791,17 @@ class RemoteSessionBloc extends Bloc<RemoteSessionEvent, RemoteSessionState> {
   /// which is what it answers if it succeeds.
   Future<void> _readCurrent(
     Emitter<RemoteSessionState> emit,
-    void Function(Result<RemoteSession?> result, int check) apply,
-  ) async {
+    void Function(Result<RemoteSession?> result, int check) apply, {
+    bool isForDeviceOnly = false,
+  }) async {
     if (_isReading) {
       _isReadStale = true;
+      _isReadForDeviceOnly = false;
       return;
     }
     final epoch = _epoch;
     _isReading = true;
+    _isReadForDeviceOnly = isForDeviceOnly;
     try {
       if (!_areStoredFinalizationsLoaded) {
         await _loadStoredFinalizations();
@@ -768,6 +809,8 @@ class RemoteSessionBloc extends Bloc<RemoteSessionEvent, RemoteSessionState> {
       }
       while (true) {
         _isReadStale = false;
+        // Whatever changed before this request leaves is in its answer.
+        _changedDeviceIds.clear();
         final check = _requestedAuthorityCheck;
         final result = await _loadCurrentRemoteSession();
         if (isClosed || epoch != _epoch) return;
@@ -780,7 +823,8 @@ class RemoteSessionBloc extends Bloc<RemoteSessionEvent, RemoteSessionState> {
         // Whatever [apply] makes of it, a failed read answered this check
         // too: the console waiting on it must hear so, even when the state
         // it leaves behind looks exactly like the previous one.
-        if (result is Failed<RemoteSession?>) {
+        // A read made only for the device was never waited on by any check.
+        if (result is Failed<RemoteSession?> && !_isReadForDeviceOnly) {
           _failedAuthorityCheck = math.max(_failedAuthorityCheck, check);
         }
         apply(result, check);
@@ -790,6 +834,7 @@ class RemoteSessionBloc extends Bloc<RemoteSessionEvent, RemoteSessionState> {
       if (epoch == _epoch) {
         _isReading = false;
         _isReadStale = false;
+        _isReadForDeviceOnly = false;
       }
     }
     // Outside the read: a refresh asked for meanwhile is a read of its own,
@@ -798,6 +843,48 @@ class RemoteSessionBloc extends Bloc<RemoteSessionEvent, RemoteSessionState> {
     _describeAfterRead = null;
     if (ended != null && !isClosed && epoch == _epoch) {
       await _describeEnded(emit, ended);
+    }
+    // Only an event adds to the set, and every read empties it: a failed one
+    // never asks for another.
+    if (isClosed || epoch != _epoch || _isReading) return;
+    final isShownDeviceChanged = _changedDeviceIds.any(_isLiveOn);
+    _changedDeviceIds.clear();
+    if (isShownDeviceChanged) await _readDevice(emit);
+  }
+
+  /// The answer to a read made only to paint the device again.
+  void _applyDeviceRead(
+    Emitter<RemoteSessionState> emit,
+    Result<RemoteSession?> result,
+    int check,
+  ) {
+    if (!_isReadForDeviceOnly) {
+      // Something that does ask about the session was folded into it.
+      _applyRead(emit, result, check);
+      return;
+    }
+    final shown = state;
+    switch (result) {
+      case Success<RemoteSession?>(value: final value?)
+          when shown is RemoteSessionLive &&
+              shown.isVerified &&
+              value.id == shown.session.id &&
+              value.status == shown.session.status:
+        // The same assistance, as it was: what the technician was being told
+        // about it — an activation to retry, for instance — still holds.
+        _answeredAuthorityCheck = math.max(_answeredAuthorityCheck, check);
+        _emitSession(
+          emit,
+          value,
+          failure: shown.failure,
+          canRetryActivation: shown.canRetryActivation,
+        );
+      case Failed<RemoteSession?>(failure: NetworkFailure() || ServerFailure()):
+        // No answer about the session: neither a confirmation nor a doubt. The
+        // texts stay as they were until the next read.
+        logDebug('remote session device not refreshed');
+      default:
+        _applyRead(emit, result, check);
     }
   }
 
@@ -1009,6 +1096,7 @@ class RemoteSessionBloc extends Bloc<RemoteSessionEvent, RemoteSessionState> {
         RemoteSessionEnding(
           remoteSessionId: pending.remoteSessionId,
           deviceLabel: pending.deviceLabel,
+          deviceAlias: pending.deviceAlias,
           devicePublicId: pending.devicePublicId,
           isConfirming: pending.isConfirming,
           failure: failure is AuthFailure ? failure : null,
@@ -1041,17 +1129,20 @@ class _PendingClose {
   _PendingClose({
     required this.remoteSessionId,
     this.deviceLabel,
+    this.deviceAlias,
     this.devicePublicId,
   });
 
   factory _PendingClose.of(RemoteSession session) => _PendingClose(
     remoteSessionId: session.id,
     deviceLabel: session.deviceLabel,
+    deviceAlias: session.device?.alias,
     devicePublicId: session.devicePublicId,
   );
 
   final String remoteSessionId;
   final String? deviceLabel;
+  final String? deviceAlias;
   final String? devicePublicId;
 
   /// Between FINALIZAR and its first request: the revocation is running.

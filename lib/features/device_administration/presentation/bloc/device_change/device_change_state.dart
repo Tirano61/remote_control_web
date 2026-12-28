@@ -31,12 +31,60 @@ final class DeviceChangeSaved extends DeviceChangeState {
 }
 
 final class DeviceChangeFailed extends DeviceChangeState {
-  const DeviceChangeFailed(this.failure);
+  const DeviceChangeFailed(
+    this.failure, {
+    this.reading = const DeviceReadingNotAsked(),
+  });
 
   final Failure failure;
 
+  /// What the backend holds now, asked for when an edit was left unknown.
+  final DeviceReading reading;
+
   /// The backend may have applied the change even so.
   bool get isOutcomeUnknown => failure.leavesOutcomeUnknown;
+
+  @override
+  List<Object?> get props => [failure, reading];
+}
+
+/// The read of a device after an edit whose answer never arrived.
+///
+/// It says what the backend held **when it was asked**, and no more: the edit
+/// itself may still be on its way and be applied later.
+sealed class DeviceReading extends Equatable {
+  const DeviceReading();
+
+  @override
+  List<Object?> get props => const [];
+}
+
+final class DeviceReadingNotAsked extends DeviceReading {
+  const DeviceReadingNotAsked();
+}
+
+final class DeviceReadingInProgress extends DeviceReading {
+  const DeviceReadingInProgress();
+}
+
+final class DeviceReadingDone extends DeviceReading {
+  const DeviceReadingDone(this.device);
+
+  final Device device;
+
+  @override
+  List<Object?> get props => [device];
+}
+
+/// `GET /devices` does not list it: it was deleted.
+final class DeviceReadingNotListed extends DeviceReading {
+  const DeviceReadingNotListed();
+}
+
+final class DeviceReadingFailed extends DeviceReading {
+  const DeviceReadingFailed(this.failure);
+
+  final Failure failure;
 
   @override
   List<Object?> get props => [failure];

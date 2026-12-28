@@ -116,10 +116,13 @@ class DeviceAdministrationRemoteDataSourceImpl
     for (final MapEntry(:key, :value) in fields.entries)
       switch (key) {
         DeviceField.deviceName => 'name',
+        DeviceField.alias => 'alias',
         DeviceField.manufacturer => 'manufacturer',
         DeviceField.model => 'model',
         DeviceField.androidVersion => 'androidVersion',
         DeviceField.appVersion => 'appVersion',
-      }: value,
+      }: value.isEmpty && key.isRemovable
+          ? null
+          : value,
   };
 }

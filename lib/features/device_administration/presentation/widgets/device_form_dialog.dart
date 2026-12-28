@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
@@ -6,6 +8,7 @@ import '../../../../core/presentation/widgets/console_feedback.dart';
 import '../../../../core/presentation/widgets/copy_value_button.dart';
 import '../../../auth/presentation/widgets/session_dialog.dart';
 import '../../../devices/domain/entities/device.dart';
+import '../../../devices/presentation/widgets/device_alias_label.dart';
 import '../../domain/entities/device_field.dart';
 import '../bloc/device_change/device_change_cubit.dart';
 import 'dialog_device_identity.dart';
@@ -33,14 +36,23 @@ final class DeviceFormCodeRequested extends DeviceFormOutcome {
 /// optional. The public id is never typed: the backend generates it, and it is
 /// shown once the device exists.
 ///
+/// An edit is written against what the backend holds, which may move while the
+/// form is open: the tablet changes its own alias. [changes] brings it, and so
+/// does the read that follows an edit left unknown. A field the administrator
+/// did not touch follows it; one they wrote in is never overwritten, and says
+/// what the server has now. An older answer changes nothing.
+///
 /// It needs a [DeviceChangeCubit] of its own above it. While the request is on
 /// its way the dialog cannot be closed nor sent again; it always ends, because
 /// every request of the console has a timeout.
 class DeviceFormDialog extends StatefulWidget {
-  const DeviceFormDialog({this.device, super.key});
+  const DeviceFormDialog({this.device, this.changes, super.key});
 
   /// `null` to create one.
   final Device? device;
+
+  /// [device] as the console reads it again while the form is open.
+  final Stream<Device>? changes;
 
   @override
   State<DeviceFormDialog> createState() => _DeviceFormDialogState();
@@ -52,7 +64,24 @@ class _DeviceFormDialogState extends State<DeviceFormDialog> {
       field: TextEditingController(text: _stored(field) ?? ''),
   };
 
-  Device? get _editing => widget.device;
+  /// The newest version of the device being edited that is known here.
+  late Device? _editing = widget.device;
+
+  /// Fields the administrator wrote in, and those whose stored value moved
+  /// under what they wrote.
+  final Set<DeviceField> _touched = {};
+  final Set<DeviceField> _moved = {};
+
+  /// What the last GUARDAR sent.
+  DeviceFieldValues _sent = const {};
+
+  StreamSubscription<Device>? _changes;
+
+  @override
+  void initState() {
+    super.initState();
+    _changes = widget.changes?.listen(_follow);
+  }
 
   bool get _isEdit => _editing != null;
 
@@ -60,6 +89,46 @@ class _DeviceFormDialogState extends State<DeviceFormDialog> {
     final device = _editing;
     return device == null ? null : field.of(device);
   }
+
+  void _onTyped(DeviceField field, String text) => setState(() {
+    if (text.trim() == (_stored(field) ?? '').trim()) {
+      _touched.remove(field);
+      _moved.remove(field);
+    } else {
+      _touched.add(field);
+    }
+  });
+
+  /// Takes [latest] as what the backend holds now.
+  void _follow(Device latest) {
+    final known = _editing;
+    if (!mounted || known == null || latest == known) return;
+    final knownAt = known.updatedAt;
+    final latestAt = latest.updatedAt;
+    if (knownAt != null && latestAt != null && latestAt.isBefore(knownAt)) {
+      return;
+    }
+    setState(() {
+      _editing = latest;
+      for (final field in DeviceField.values) {
+        final value = field.of(latest) ?? '';
+        if (value == (field.of(known) ?? '')) continue;
+        if (_touched.contains(field)) {
+          _moved.add(field);
+        } else {
+          _controllers[field]!.value = TextEditingValue(
+            text: value,
+            selection: TextSelection.collapsed(offset: value.length),
+          );
+        }
+      }
+    });
+  }
+
+  /// Whether what the last GUARDAR sent is what the backend holds now.
+  bool get _isSentStored => _sent.entries.every(
+    (entry) => (_stored(entry.key) ?? '').trim() == entry.value,
+  );
 
   DeviceFieldValues get _typed => {
     for (final MapEntry(:key, :value) in _controllers.entries) key: value.text,
@@ -78,6 +147,7 @@ class _DeviceFormDialogState extends State<DeviceFormDialog> {
 
   @override
   void dispose() {
+    _changes?.cancel();
     for (final controller in _controllers.values) {
       controller.dispose();
     }
@@ -91,6 +161,7 @@ class _DeviceFormDialogState extends State<DeviceFormDialog> {
     if (device == null) {
       cubit.create(_typed);
     } else {
+      _sent = changedDeviceFields(device, _typed);
       cubit.edit(device, _typed);
     }
   }
@@ -99,8 +170,16 @@ class _DeviceFormDialogState extends State<DeviceFormDialog> {
   Widget build(BuildContext context) {
     return BlocConsumer<DeviceChangeCubit, DeviceChangeState>(
       listener: (context, state) {
-        if (state case DeviceChangeFailed(:final failure)) {
-          handleSessionFailure(context, failure);
+        if (state case DeviceChangeFailed(:final failure, :final reading)) {
+          switch (reading) {
+            case DeviceReadingNotAsked():
+              handleSessionFailure(context, failure);
+            case DeviceReadingFailed(:final failure):
+              handleSessionFailure(context, failure);
+            case DeviceReadingDone(:final device):
+              _follow(device);
+            case DeviceReadingInProgress() || DeviceReadingNotListed():
+          }
         }
         if (state case DeviceChangeSaved(:final device) when _isEdit) {
           Navigator.of(context).pop(DeviceFormSaved(device));
@@ -118,6 +197,8 @@ class _DeviceFormDialogState extends State<DeviceFormDialog> {
   Widget _buildForm(BuildContext context, DeviceChangeState state) {
     final theme = Theme.of(context);
     final isSaving = state.isSaving;
+    final reading = state is DeviceChangeFailed ? state.reading : null;
+    final isReading = reading is DeviceReadingInProgress;
     final device = _editing;
 
     Widget field(DeviceField field, {bool autofocus = false}) => Padding(
@@ -130,13 +211,16 @@ class _DeviceFormDialogState extends State<DeviceFormDialog> {
           enabled: !isSaving,
           autofocus: autofocus,
           textInputAction: TextInputAction.next,
-          onSubmitted: (_) => _submit(),
+          onChanged: (text) => _onTyped(field, text),
+          onSubmitted: (_) => isReading ? null : _submit(),
           decoration: InputDecoration(
             isDense: true,
             border: const OutlineInputBorder(),
             labelText: field.label,
             errorText: field.validate(value.text, stored: _stored(field)),
             errorMaxLines: 2,
+            helperText: _helperOf(field, value.text, reading),
+            helperMaxLines: 4,
           ),
         ),
       ),
@@ -151,13 +235,17 @@ class _DeviceFormDialogState extends State<DeviceFormDialog> {
           TextButton(
             key: const Key('device_form_cancel'),
             onPressed: isSaving ? null : () => Navigator.of(context).pop(),
-            child: const Text('CANCELAR'),
+            child: Text(
+              reading is DeviceReadingDone && _isSentStored
+                  ? 'CERRAR'
+                  : 'CANCELAR',
+            ),
           ),
           ListenableBuilder(
             listenable: Listenable.merge(_controllers.values),
             builder: (context, _) => FilledButton(
               key: const Key('device_form_submit'),
-              onPressed: isSaving || !_canSubmit ? null : _submit,
+              onPressed: isSaving || isReading || !_canSubmit ? null : _submit,
               child: BusyLabel(
                 label: _isEdit ? 'GUARDAR CAMBIOS' : 'CREAR DISPOSITIVO',
                 isBusy: isSaving,
@@ -174,17 +262,38 @@ class _DeviceFormDialogState extends State<DeviceFormDialog> {
             :final failure,
             :final isOutcomeUnknown,
           )) ...[
-            ConsoleBanner(
-              key: const Key('device_form_error'),
-              message: isOutcomeUnknown
-                  ? '${failure.message} ${_unknownOutcome()}'
-                  : failure.message,
-              isError: true,
+            // Said when it appears and when the read ends: focus is elsewhere.
+            Semantics(
+              liveRegion: true,
+              child: ConsoleBanner(
+                key: const Key('device_form_error'),
+                message: isOutcomeUnknown
+                    ? '${failure.message} ${_unknownOutcome(state.reading)}'
+                    : failure.message,
+                isError: true,
+              ),
             ),
+            if (_isEdit && isOutcomeUnknown) ...[
+              const SizedBox(height: 6),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  key: const Key('device_form_read_current'),
+                  onPressed: isReading
+                      ? null
+                      : () => context.read<DeviceChangeCubit>().readCurrent(
+                          _editing!.id,
+                        ),
+                  icon: const Icon(Icons.refresh, size: 18),
+                  label: const Text('CONSULTAR EL VALOR ACTUAL'),
+                ),
+              ),
+            ],
             const SizedBox(height: 16),
           ],
           const SizedBox(height: 4),
           field(DeviceField.deviceName, autofocus: true),
+          field(DeviceField.alias),
           Text(
             'Datos técnicos (opcionales). La tablet los informa al activarse y '
             'puede reemplazar lo que escribas aquí.',
@@ -202,11 +311,46 @@ class _DeviceFormDialogState extends State<DeviceFormDialog> {
     );
   }
 
-  /// `POST /devices` is not idempotent: sent twice, it creates two devices.
-  String _unknownOutcome() => _isEdit
-      ? 'No se sabe si los cambios se guardaron; volver a enviarlos es seguro.'
+  /// What helps to decide about [field]: what the server has, when it is not
+  /// what is written and the difference is not the administrator's doing alone.
+  String? _helperOf(DeviceField field, String text, DeviceReading? reading) {
+    final stored = _stored(field)?.trim() ?? '';
+    final isAlias = field == DeviceField.alias;
+    if (_touched.contains(field) &&
+        text.trim() != stored &&
+        (_moved.contains(field) || reading is DeviceReadingDone)) {
+      final value = stored.isNotEmpty
+          ? stored
+          : isAlias
+          ? 'sin alias'
+          : 'sin dato';
+      return 'Valor actual en el servidor: $value';
+    }
+    if (!isAlias) return null;
+    return text.trim().isEmpty && stored.isNotEmpty
+        ? 'Al guardar se quitará el alias.'
+        : 'Opcional. Es el nombre que usa el cliente para la tablet, y también '
+              'se puede cambiar desde ella.';
+  }
+
+  /// `POST /devices` is not idempotent: sent twice, it creates two devices. A
+  /// `PATCH` is, but it may arrive late, or land on a newer change of the
+  /// tablet: a read says what there is, never what is still to come.
+  String _unknownOutcome(DeviceReading reading) => _isEdit
+      ? 'No se sabe si los cambios se guardaron. ${switch (reading) {
+          DeviceReadingNotAsked() || DeviceReadingInProgress() => 'Consultando el valor actual...',
+          DeviceReadingDone() when _isSentStored => 'Al consultar, el servidor ya tenía lo que enviaste.',
+          DeviceReadingDone() => 'Al consultar, el servidor no tenía lo que enviaste: debajo de cada '
+              'campo está su valor actual. $_lateRequest',
+          DeviceReadingNotListed() => 'Al consultar, el dispositivo ya no figuraba en el listado.',
+          DeviceReadingFailed() => 'Tampoco se pudo consultar el valor actual. $_lateRequest',
+        }}'
       : 'No se sabe si el dispositivo llegó a crearse: revisa el listado antes '
             'de volver a intentarlo, o podrías crearlo dos veces.';
+
+  static const String _lateRequest =
+      'Lo que enviaste todavía podría llegar con demora y aplicarse después. '
+      'No se vuelve a enviar solo: revisa antes de guardar otra vez.';
 }
 
 class _Created extends StatelessWidget {
@@ -237,6 +381,10 @@ class _Created extends StatelessWidget {
       children: [
         if (device.name?.trim().isNotEmpty == true) ...[
           Text(device.name!.trim(), style: theme.textTheme.titleMedium),
+          const SizedBox(height: 12),
+        ],
+        if (device.alias != null) ...[
+          DeviceAliasLabel(device.alias!),
           const SizedBox(height: 12),
         ],
         DialogValueBox(

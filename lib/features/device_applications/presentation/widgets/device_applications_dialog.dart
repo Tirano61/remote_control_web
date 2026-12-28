@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../../core/presentation/widgets/console_dialog_parts.dart';
+import '../../../devices/presentation/widgets/device_alias_label.dart';
 import '../../../remote_session_history/domain/time/local_calendar.dart';
 import '../format/device_applications_labels.dart';
 import 'device_applications_view.dart';
@@ -13,6 +14,7 @@ class DeviceApplicationsDialog extends StatelessWidget {
     required this.publicId,
     required this.calendar,
     required this.isOnline,
+    this.alias,
     super.key,
   });
 
@@ -20,6 +22,7 @@ class DeviceApplicationsDialog extends StatelessWidget {
 
   /// `null` when the request does not carry it.
   final String? publicId;
+  final String? alias;
   final LocalCalendar calendar;
   final bool? isOnline;
 
@@ -42,6 +45,7 @@ class DeviceApplicationsDialog extends StatelessWidget {
           id == null || id == deviceLabel ? deviceLabel : '$deviceLabel · $id',
           style: Theme.of(context).textTheme.titleMedium,
         ),
+        if (alias case final alias?) DeviceAliasLabel(alias),
         const SizedBox(height: 16),
         DeviceApplicationsView(calendar: calendar, isOnline: isOnline),
       ],

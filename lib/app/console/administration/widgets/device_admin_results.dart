@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../../core/presentation/widgets/access_state_chip.dart';
 import '../../../../core/presentation/widgets/presence_indicator.dart';
 import '../../../../features/devices/domain/entities/device.dart';
+import '../../../../features/devices/presentation/widgets/device_alias_label.dart';
 import '../../../../features/remote_session_history/domain/time/local_calendar.dart';
 import '../../device_board/device_diagnostics_presentation.dart';
 import '../../device_board/device_presence_timestamps.dart';
@@ -285,7 +286,7 @@ class _DeviceCard extends StatelessWidget {
   }
 }
 
-/// Name — or that it has none — over the public id.
+/// Name — or that it has none — and the alias, if any, over the public id.
 class _Identity extends StatelessWidget {
   const _Identity({required this.device});
 
@@ -313,6 +314,8 @@ class _Identity extends StatelessWidget {
             ),
           ),
         ),
+        if (device.alias case final alias?)
+          DeviceAliasLabel(alias, style: theme.textTheme.bodySmall),
         Text(
           device.publicId,
           style: theme.textTheme.bodySmall?.copyWith(

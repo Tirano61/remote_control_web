@@ -363,6 +363,11 @@ A `401` is never dropped. Signing out discards whatever is in flight. The
 pending close, activation and creation flags are fields of the BLoC, so a read
 answered in the middle of FINALIZAR keeps the session ended.
 
+A read made only because a text of the device changed (`device:updated`) is the exception to
+the failure rule: a network cut, a `5xx` or a `429` leaves the session verified and the
+control on. `401`, `403`, `404` and a session that is gone keep their meaning. See
+[DEVICE_ALIAS.md](DEVICE_ALIAS.md#during-an-assistance).
+
 ## WebRTC failure
 
 ```text

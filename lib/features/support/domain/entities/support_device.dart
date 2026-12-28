@@ -12,6 +12,7 @@ class SupportDevice extends Equatable {
     required this.publicId,
     required this.isOnline,
     this.name,
+    this.alias,
     this.manufacturer,
     this.model,
   });
@@ -24,6 +25,9 @@ class SupportDevice extends Equatable {
   final bool isOnline;
 
   final String? name;
+
+  /// The name given to the tablet by whoever uses it, as it is now.
+  final String? alias;
   final String? manufacturer;
   final String? model;
 
@@ -33,7 +37,15 @@ class SupportDevice extends Equatable {
   }
 
   @override
-  List<Object?> get props => [id, publicId, isOnline, name, manufacturer, model];
+  List<Object?> get props => [
+    id,
+    publicId,
+    isOnline,
+    name,
+    alias,
+    manufacturer,
+    model,
+  ];
 
   @override
   String toString() =>

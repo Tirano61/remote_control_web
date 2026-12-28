@@ -86,14 +86,15 @@ Antes de empezar, ten a mano:
 Los campos del formulario:
 
 - **Nombre** — Cómo se va a ver la balanza en el panel, en el historial y en la pantalla de la tablet. Hasta 100 caracteres. El servidor no lo exige, pero sin nombre la balanza sólo se reconoce por su identificador.
+- **Alias** — Cómo llama el cliente a la tablet. Opcional, hasta 60 caracteres en una sola línea. Se ve junto al nombre y al identificador, y no reemplaza a ninguno de los dos.
 - **Fabricante** — El de la tablet. Opcional, hasta 100 caracteres.
 - **Modelo** — El de la tablet. Opcional, hasta 100 caracteres.
 - **Versión de Android** — Opcional, hasta 50 caracteres.
 - **Versión de la aplicación** — Opcional, hasta 50 caracteres.
 
-![Ventana Nuevo dispositivo: el campo Nombre con Cliente Demo - Sucursal Sur - Balanza 3, los campos técnicos vacíos y el botón CREAR DISPOSITIVO resaltado.](../assets/help/web-02-nuevo-dispositivo.webp)
+![Ventana Nuevo dispositivo: el campo Nombre con Cliente Demo - Sucursal Sur - Balanza 3, el Alias y los campos técnicos vacíos y el botón CREAR DISPOSITIVO resaltado.](../assets/help/web-02-nuevo-dispositivo.webp)
 
-*El formulario **Nuevo dispositivo** con un nombre de ejemplo y los datos técnicos vacíos.*
+*El formulario **Nuevo dispositivo** con un nombre de ejemplo, y el alias y los datos técnicos vacíos.*
 
 Los datos técnicos (fabricante, modelo y versiones) pueden quedar vacíos: la tablet los informa al activarse y puede reemplazar lo que escribas. El identificador no se escribe: lo genera el servidor.
 
@@ -217,14 +218,14 @@ Si las dos aplicaciones están en la misma tablet, habilita el servicio de la qu
 
 ### Paso 6. Comprobar desde la web
 
-1. Abre **PANEL**. En **DISPOSITIVOS**, busca la balanza por su nombre o su identificador.
+1. Abre **PANEL**. En **DISPOSITIVOS**, busca la balanza por su nombre, su alias o su identificador.
 2. Verifica que aparece **Online**. Si dice **Offline**, revisa **CONEXIÓN** en la tablet (guía **Solución de problemas**).
 
 ![El panel de la consola: resumen de actividad, la lista DISPOSITIVOS con una balanza Online y tres Offline, y SOLICITUDES DE ASISTENCIA sin solicitudes.](../assets/help/web-05-panel.webp)
 
 *En la consola: **PANEL** > **DISPOSITIVOS**, con la balanza de ejemplo **Online**, su batería y la versión de la aplicación.*
 
-3. Abre su ficha, con la fila o con **VER FICHA**. En **DATOS DEL DISPOSITIVO**, revisa el nombre, el **ID público** y el fabricante y modelo que informó la tablet.
+3. Abre su ficha, con la fila o con **VER FICHA**. En **DATOS DEL DISPOSITIVO**, revisa el nombre, el alias, el **ID público** y el fabricante y modelo que informó la tablet.
 4. En **DIAGNÓSTICO ANDROID**, revisa la **Versión instalada** de la aplicación, la **Batería** y el **Estado de carga**. Si dice que el servidor no tiene ningún diagnóstico, puede ser una versión de la aplicación que no lo envía: no impide la asistencia.
 5. En **APLICACIONES DE BALANZAS HOOK**, revisa las aplicaciones instaladas, su versión y la fecha de la última comprobación. Si la tablet todavía no las informó o alguna aparece sin información, mira **Solución de problemas**: tampoco impide la asistencia.
 
@@ -363,14 +364,14 @@ Pasa cuando una misma balanza se registró dos veces: por ejemplo, si se creó d
 
 - Si la balanza tiene una asistencia en curso, tuya o de otro técnico, el servidor no la elimina: hay que finalizar la asistencia primero.
 - Sus solicitudes de asistencia abiertas se cancelan.
-- Su historial se conserva: sus asistencias siguen en **HISTORIAL**, con su nombre y su identificador.
+- Su historial se conserva: sus asistencias siguen en **HISTORIAL**, con su nombre, su alias y su identificador.
 - La tablet se desconecta en el momento. Se puede activar después en otro dispositivo, con un código nuevo.
 
 ### Eliminar el dispositivo
 
 > **Requiere administrador.**
 
-1. Abre **ADMINISTRACIÓN** > **Dispositivos** y busca la balanza por su nombre o su identificador.
+1. Abre **ADMINISTRACIÓN** > **Dispositivos** y busca la balanza por su nombre, su alias o su identificador.
 2. En su menú **ACCIONES**, elige **ELIMINAR DISPOSITIVO**. También está en su ficha, **VER FICHA**, en el bloque **ADMINISTRACIÓN**.
 3. En la ventana **¿Eliminar el dispositivo?**, comprueba el nombre y el identificador, y lee lo que va a pasar.
 4. Pulsa **ELIMINAR DISPOSITIVO**. La ventana se cierra, la consola avisa que se eliminó y la balanza sale del listado.
@@ -485,6 +486,24 @@ La consola muestra **Esperando pantalla del dispositivo...** hasta recibir la im
 Una asistencia nueva empieza otra vez por **SOLICITAR ASISTENCIA** y **PERMITIR** en la tablet.
 
 En la consola, **Conexión WebRTC**, dentro de la asistencia, muestra el estado de la conexión y si llega video. Avisos como **Conexión interrumpida** o **Transmisión no disponible** indican un problema de red, no de permisos. La consola no puede confirmar la causa exacta.
+
+### El alias no es el que esperaba
+
+*Tipo de problema: Permisos de la consola.*
+
+Una balanza se reconoce por tres datos distintos. La consola los muestra juntos en el panel, la ficha, las solicitudes, la asistencia y el historial:
+
+- **Nombre**: el administrativo. Lo escribe un administrador.
+- **Alias**: cómo la llama el cliente. Lo puede cambiar quien usa la tablet, en **Nombre de la tablet** (aplicación 1.2.0 o posterior), o un administrador. Puede no tener.
+- **ID público**: el identificador que asignó el servidor. No cambia nunca: ante la duda, es el que vale.
+
+Para cambiar el alias desde la consola hace falta el rol Administrador: en **ADMINISTRACIÓN** > **Dispositivos**, menú **ACCIONES** > **EDITAR DATOS**. Para quitarlo, deja el campo **Alias** vacío y pulsa **GUARDAR CAMBIOS**. Un técnico puede verlo, pero no editarlo.
+
+- Un cambio del alias se ve en la consola sin recargar la página, también durante una asistencia, que sigue como estaba.
+- El historial muestra el nombre y el alias que la balanza tiene ahora, no los que tenía durante cada asistencia. Se ve la próxima vez que se consulta.
+- Si la tablet y un administrador lo cambian a la vez, queda el último que se guardó.
+
+> **Nota:** Si al guardar no llega la respuesta, la consola conserva lo que escribiste y muestra el valor actual del servidor. Lo enviado todavía podría llegar con demora y aplicarse después: revisa el valor antes de guardar otra vez.
 
 ### El técnico no encuentra ADMINISTRACIÓN
 

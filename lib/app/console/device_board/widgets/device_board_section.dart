@@ -140,7 +140,7 @@ class _Board extends StatelessWidget {
         else ...[
           ConsoleSearchField(
             text: state.query.text,
-            hintText: 'Buscar por nombre, ID, modelo o fabricante',
+            hintText: 'Buscar por nombre, alias, ID, modelo o fabricante',
             onChanged: cubit.searchChanged,
             fieldKey: const Key('device_search_field'),
             clearKey: const Key('device_search_clear'),

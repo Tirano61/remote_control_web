@@ -52,6 +52,7 @@ class DeviceApplicationsLauncher {
             builder: (context, isOnline) => DeviceApplicationsDialog(
               deviceLabel: request.deviceLabel,
               publicId: request.device?.publicId,
+              alias: request.device?.alias,
               calendar: calendar,
               isOnline: isOnline,
             ),

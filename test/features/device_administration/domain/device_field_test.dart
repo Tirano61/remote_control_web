@@ -15,13 +15,14 @@ void main() {
   group('validation follows the contract', () {
     const limits = {
       DeviceField.deviceName: 100,
+      DeviceField.alias: 60,
       DeviceField.manufacturer: 100,
       DeviceField.model: 100,
       DeviceField.androidVersion: 50,
       DeviceField.appVersion: 50,
     };
 
-    test('there are exactly the five documented fields', () {
+    test('there are exactly the six documented fields', () {
       expect(DeviceField.values.toSet(), limits.keys.toSet());
     });
 
@@ -103,6 +104,60 @@ void main() {
         final result = await update(device, values);
         expect((result as Failed<Device>).failure, isA<ValidationFailure>());
       }
+      expect(repository.callCount, 0);
+    });
+  });
+
+  group('alias', () {
+    final device = buildDevice(name: 'Tolva', alias: 'Galpón');
+    DeviceFieldValues typed(String alias) => {
+      for (final field in DeviceField.values) field: field.of(device) ?? '',
+      DeviceField.alias: alias,
+    };
+
+    test('counts characters, not UTF-16 units', () {
+      expect(DeviceField.alias.validate('ñ' * 60), isNull);
+      expect(DeviceField.alias.validate('⚖' * 60), isNull);
+      expect(DeviceField.alias.validate('\u{1F69C}' * 60), isNull);
+      expect(DeviceField.alias.validate('\u{1F69C}' * 61), isNotNull);
+    });
+
+    test('is one line of characters that can be seen', () {
+      for (final text in [
+        'a\nb',
+        'a\tb',
+        'a\u200Bb',
+        'a\u202Eb',
+        'a\u2028b',
+        // A family: emojis joined by an invisible character.
+        '\u{1F468}\u200D\u{1F469}',
+      ]) {
+        expect(DeviceField.alias.validate(text), isNotNull, reason: text);
+      }
+    });
+
+    test('unlike the others, it can be removed', () async {
+      final repository = FakeDeviceAdministrationRepository();
+
+      final result = await UpdateDevice(repository: repository)(
+        device,
+        typed('  '),
+      );
+
+      expect(result, isA<Success<Device>>());
+      expect(repository.updated.single.changes, {DeviceField.alias: ''});
+    });
+
+    test('blank on a device without one is no change', () async {
+      final repository = FakeDeviceAdministrationRepository();
+      final bare = buildDevice();
+
+      final result = await UpdateDevice(repository: repository)(bare, {
+        for (final field in DeviceField.values) field: field.of(bare) ?? '',
+        DeviceField.alias: '  ',
+      });
+
+      expect(result, isA<Failed<Device>>());
       expect(repository.callCount, 0);
     });
   });

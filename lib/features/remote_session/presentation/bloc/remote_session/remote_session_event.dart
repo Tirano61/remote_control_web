@@ -24,6 +24,23 @@ final class RemoteSessionRefreshRequested extends RemoteSessionEvent {
   const RemoteSessionRefreshRequested();
 }
 
+/// `device:updated` arrived for [deviceId], or this console edited its texts.
+///
+/// Only the device of the session on screen matters, and only to paint its
+/// name and alias again: nothing asked whether the session is still this
+/// technician's. So a read that never got an answer about it — no network, a
+/// `5xx` — changes nothing, and remote control goes on. Any other answer means
+/// what it always means: `401`, `403`, `404`, or a session that is not live any
+/// more.
+final class RemoteSessionDeviceRefreshRequested extends RemoteSessionEvent {
+  const RemoteSessionDeviceRefreshRequested(this.deviceId);
+
+  final String deviceId;
+
+  @override
+  List<Object?> get props => [deviceId];
+}
+
 /// The console needs to know whether the backend still holds its session
 /// *now*: the `/technicians` socket came back, or the peer connection failed.
 ///

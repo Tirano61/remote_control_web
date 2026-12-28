@@ -80,6 +80,7 @@ RemoteSessionHistoryEntry buildHistoryEntry({
   String deviceId = historyDeviceId,
   String publicId = '384-729-142',
   String? deviceName = 'Tablet Tolva 01',
+  String? deviceAlias,
   String technicianId = historyTechnicianId,
   String technicianName = 'Ana Torres',
 }) {
@@ -101,6 +102,7 @@ RemoteSessionHistoryEntry buildHistoryEntry({
       id: deviceId,
       publicId: publicId,
       name: deviceName,
+      alias: deviceAlias,
     ),
     technician: RemoteSessionHistoryTechnician(
       id: technicianId,

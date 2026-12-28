@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
@@ -28,8 +29,8 @@ class RecordingAdapter implements HttpClientAdapter {
     captured = options;
     capturedBody = requestStream == null
         ? null
-        : String.fromCharCodes(
-            (await requestStream.toList()).expand((chunk) => chunk),
+        : utf8.decode(
+            (await requestStream.toList()).expand((chunk) => chunk).toList(),
           );
     return ResponseBody.fromString(
       body,

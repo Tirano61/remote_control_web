@@ -45,7 +45,7 @@ TABLET = {
 # Coordinates of the browser window, 1440 x 900.
 WEB = {
     "web-01-administracion": ((0, 0, 1440, 640), 1100),
-    "web-02-nuevo-dispositivo": ((410, 140, 1030, 700), 760),
+    "web-02-nuevo-dispositivo": ((410, 140, 1030, 760), 760),
     "web-03-dispositivo-creado": ((410, 230, 1030, 640), 760),
     "web-04-codigo": ((420, 150, 1020, 760), 760),
     "web-05-panel": ((0, 60, 1440, 700), 1100),

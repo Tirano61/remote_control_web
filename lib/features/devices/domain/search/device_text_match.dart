@@ -2,7 +2,7 @@ import '../entities/device.dart';
 
 /// Whether [device] matches what a technician typed to find it.
 ///
-/// Matches name, `publicId`, model and manufacturer, ignoring case and
+/// Matches name, alias, `publicId`, model and manufacturer, ignoring case and
 /// accents (`nandu` finds *Ñandú*). The `publicId` also matches without its
 /// separators, so `132491` finds `132-491-092` — it is the number a user reads
 /// out over the phone. Text that mixes letters and digits is not reduced to
@@ -16,6 +16,7 @@ bool deviceMatchesText(Device device, String text) {
 
   final haystack = [
     device.name,
+    device.alias,
     device.publicId,
     device.model,
     device.manufacturer,
