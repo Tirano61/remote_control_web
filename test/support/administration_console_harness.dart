@@ -17,6 +17,7 @@ import 'package:remote_control_web/features/webrtc/domain/entities/webrtc_connec
 import 'auth_test_doubles.dart';
 import 'console_test_doubles.dart';
 import 'device_administration_test_doubles.dart';
+import 'device_applications_test_doubles.dart';
 import 'history_test_doubles.dart';
 import 'ice_configuration_test_doubles.dart';
 import 'realtime_test_doubles.dart';
@@ -83,6 +84,8 @@ class AdministrationConsole {
         isOnline: false,
       ),
     ];
+  final FakeDeviceApplicationsRepository applications =
+      FakeDeviceApplicationsRepository();
   late final FakeDeviceAdministrationRepository administration;
   final FakeRemoteSessionHistoryRepository history =
       FakeRemoteSessionHistoryRepository();
@@ -144,6 +147,7 @@ class AdministrationConsole {
             tokenStorage: storage,
           ),
           deviceRepository: devices,
+          deviceApplicationsRepository: applications,
           deviceAdministrationRepository: administration,
           userAdministrationRepository: users,
           supportRequestRepository: supportRequests,

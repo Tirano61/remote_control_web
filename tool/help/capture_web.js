@@ -70,7 +70,7 @@ run({
     await panelAndAssistance(c, root);
     await reEnroll(c);
 
-    check(r, 'all the screenshots', Object.keys(boxes).length === 10, Object.keys(boxes).join(', '));
+    check(r, 'all the screenshots', Object.keys(boxes).length === 11, Object.keys(boxes).join(', '));
     await c.page.close();
   },
 }, {
@@ -93,6 +93,14 @@ run({
     await tablet.connect(data.token);
     await must('POST', '/device/diagnostics', {
       token: data.token, body: { appVersion: '1.0.0', appBuildNumber: '1', batteryLevel: 86, isCharging: true },
+    });
+    // Its applications: the three of the example of the contract, ENDPOINTS.md.
+    await must('PUT', '/device/applications', {
+      token: data.token, body: { applications: [
+        { packageId: 'com.dramirez.jaguar2', installed: true, versionName: '3.4.1', versionCode: '18' },
+        { packageId: 'com.dramirez.st.remoto', installed: true, versionName: '5.1.1', versionCode: '53' },
+        { packageId: 'com.dramirez.yaguar', installed: false },
+      ] },
     });
     lab.device = { ...device, token: data.token };
   },
@@ -139,6 +147,12 @@ async function panelAndAssistance(c, root) {
     const request = await must('POST', '/support-requests', { token: lab.device.token });
     await c.sees('TOMAR SOLICITUD');
     await shot(c, 'web-07-tomar-solicitud', { highlight: 'TOMAR SOLICITUD' });
+    // What is installed on it, before taking the request.
+    await press(c, `Ver aplicaciones de ${ONLINE}`);
+    // Not "Instaladas": a heading, which c.sees does not read.
+    await c.sees('Última comprobación recibida');
+    await shot(c, 'web-11-aplicaciones');
+    await press(c, 'CERRAR');
     await press(c, 'TOMAR SOLICITUD');
     await c.sees('ESPERANDO AL USUARIO');
     await must('POST', `/support-requests/${request.id}/accept`, { token: lab.device.token });

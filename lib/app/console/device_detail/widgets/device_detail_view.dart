@@ -8,6 +8,9 @@ import '../../../../core/presentation/widgets/console_feedback.dart';
 import '../../../../core/presentation/widgets/console_section.dart';
 import '../../../../core/presentation/widgets/presence_indicator.dart';
 import '../../../../features/auth/presentation/bloc/user_session/user_session_bloc.dart';
+import '../../../../features/device_applications/presentation/bloc/device_applications/device_applications_cubit.dart';
+import '../../../../features/device_applications/presentation/widgets/device_applications_scope.dart';
+import '../../../../features/device_applications/presentation/widgets/device_applications_section.dart';
 import '../../../../features/devices/domain/entities/device.dart';
 import '../../../../features/devices/presentation/bloc/devices/devices_bloc.dart';
 import '../../../../features/remote_session_history/domain/entities/remote_session_history_filters.dart';
@@ -50,6 +53,7 @@ class DeviceDetailView extends StatelessWidget {
     required this.maxContentWidth,
     required this.isVisible,
     required this.createHistoryBloc,
+    required this.createApplicationsCubit,
     required this.onBack,
     required this.onViewAssistance,
     required this.onOpenFullHistory,
@@ -68,6 +72,11 @@ class DeviceDetailView extends StatelessWidget {
   final bool isVisible;
 
   final DeviceHistoryBlocFactory createHistoryBloc;
+
+  /// The applications of the device with this internal id. Read once per opened
+  /// detail, and again only on request.
+  final DeviceApplicationsCubit Function(String deviceId)
+  createApplicationsCubit;
 
   /// Back to the list the detail was opened from, which [backLabel] names.
   final VoidCallback onBack;
@@ -131,12 +140,16 @@ class DeviceDetailView extends StatelessWidget {
                 child: known == null
                     ? content
                     // Above the layout switch, so a resize never recreates the
-                    // history nor reads it again. Lazy: built when the history
+                    // history nor the applications, nor reads them again. Lazy: built when the history
                     // block first asks for it.
                     : BlocProvider<RemoteSessionHistoryBloc>(
                         create: (context) =>
                             createHistoryBloc(context, _filterOf(known.device)),
-                        child: content,
+                        child: DeviceApplicationsScope(
+                          createCubit: () =>
+                              createApplicationsCubit(deviceId)..loadOnce(),
+                          child: content,
+                        ),
                       ),
               ),
             ),
@@ -258,6 +271,10 @@ class _DeviceContent extends StatelessWidget {
       now: now,
       isCurrent: state.isCurrent,
     );
+    final applications = DeviceApplicationsSection(
+      calendar: calendar,
+      isOnline: state.isCurrent ? entry.isOnline : null,
+    );
     final data = _DataSection(
       device: entry.device,
       calendar: calendar,
@@ -297,6 +314,8 @@ class _DeviceContent extends StatelessWidget {
                   const SizedBox(height: 20),
                   diagnostics,
                   const SizedBox(height: 20),
+                  applications,
+                  const SizedBox(height: 20),
                   data,
                   const SizedBox(height: 20),
                   history,
@@ -315,6 +334,8 @@ class _DeviceContent extends StatelessWidget {
                       status,
                       const SizedBox(height: 20),
                       diagnostics,
+                      const SizedBox(height: 20),
+                      applications,
                       const SizedBox(height: 20),
                       data,
                     ],

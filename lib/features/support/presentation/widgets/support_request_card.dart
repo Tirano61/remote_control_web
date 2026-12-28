@@ -19,6 +19,7 @@ class SupportRequestCard extends StatelessWidget {
     this.isAssigning = false,
     this.isAssignBlocked = false,
     this.extraAction,
+    this.deviceAction,
     super.key,
   });
 
@@ -44,13 +45,20 @@ class SupportRequestCard extends StatelessWidget {
   /// session feature and must not be imported from here.
   final Widget? extraAction;
 
+  /// Something the console offers about the device of the request, whatever its
+  /// state. It changes nothing in the request.
+  final Widget? deviceAction;
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final device = request.device;
     final isOnline = device?.isOnline;
     final canAssign =
-        onAssign != null && !isAssigning && !isAssignBlocked && (isOnline ?? true);
+        onAssign != null &&
+        !isAssigning &&
+        !isAssignBlocked &&
+        (isOnline ?? true);
 
     return Container(
       key: ValueKey('support_request_${request.id}'),
@@ -157,6 +165,7 @@ class SupportRequestCard extends StatelessWidget {
             ),
           ],
           ?extraAction,
+          ?deviceAction,
         ],
       ),
     );

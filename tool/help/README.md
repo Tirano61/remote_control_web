@@ -62,7 +62,7 @@ node tool/help/capture_web.js --admin <json> --web-root <web root> \
 # TABLET in make_help_images.py; never press the accessibility toggle or its dialog
 # through adb: the user does (remote_control_device, docs/webrtc/CONTROL_CHANNEL.md)
 
-python tool/help/make_help_images.py --tablet <tablet dir> --web <web dir> [--check]
+python tool/help/make_help_images.py [--tablet <tablet dir>] --web <web dir> [--check]
 ```
 
 `capture_web.js` goes through the real flow with fictitious data and writes each
