@@ -3,7 +3,8 @@
 WEB Prompt 29. How the main screen of the technician console is organised,
 where every figure comes from, and what the backend does not (yet) let it show.
 The detail of one device (WEB Prompt 31) is in
-[Device detail](#device-detail-web-prompt-31).
+[Device detail](#device-detail-web-prompt-31), and the applications installed on it in
+[DEVICE_APPLICATIONS.md](DEVICE_APPLICATIONS.md).
 
 The contracts are [backend/ENDPOINTS.md](backend/ENDPOINTS.md) and
 [backend/REALTIME.md](backend/REALTIME.md). Realtime handling is in

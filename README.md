@@ -108,7 +108,8 @@ flutter build web
 ## Documentation
 
 ```text
-docs/backend/ENDPOINTS.md          REST contract (source of truth)
+docs/backend/ENDPOINTS.md          REST contract (source of truth). Its first note says
+                                   how the copy differs from the original
 docs/backend/REALTIME.md           Socket.IO contract (source of truth)
 docs/backend/ICE_TURN_CONFIGURATION.md
                                    STUN/TURN and its credentials, on the backend
@@ -117,6 +118,7 @@ docs/REALTIME.md                   How the console uses realtime: invalidations,
 docs/SECURITY_TOKEN_STORAGE.md     Why the User JWT lives in browser storage, and
                                    what the tabs that share it do
 docs/TECHNICIAN_DASHBOARD.md       Panel layout, navigation, device board
+docs/DEVICE_APPLICATIONS.md        Balanzas Hook applications installed on a device
 docs/DEVICE_ADMINISTRATION.md      ADMINISTRACIÓN: devices, activation codes,
                                    disabling, re-enrollment, limits (Prompt 39)
 docs/USER_ADMINISTRATION.md        ADMINISTRACIÓN: accounts, passwords, two accounts
