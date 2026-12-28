@@ -200,7 +200,7 @@ void main() {
       await console.tap(tester, 'help_guide_menu_troubleshooting');
       expect(guideTitle(tester), 'Solución de problemas');
       expect(byKey('help_category_captureConsent'), findsOneWidget);
-      expect(byKey('help_category_connection'), findsNWidgets(2));
+      expect(byKey('help_category_connection'), findsNWidgets(3));
     });
   });
 

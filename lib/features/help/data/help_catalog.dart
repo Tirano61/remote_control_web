@@ -539,6 +539,11 @@ abstract final class HelpCatalog {
                 'que el servidor no tiene ningún diagnóstico, puede ser una '
                 'versión de la aplicación que no lo envía: no impide la '
                 'asistencia.',
+            'En **APLICACIONES DE BALANZAS HOOK**, revisa las aplicaciones '
+                'instaladas, su versión y la fecha de la última comprobación. '
+                'Si la tablet todavía no las informó o alguna aparece sin '
+                'información, mira **Solución de problemas**: tampoco impide '
+                'la asistencia.',
           ], start: 3),
           HelpImage(
             asset: 'assets/help/web-06-ficha.webp',
@@ -556,7 +561,7 @@ abstract final class HelpCatalog {
           ),
           HelpSteps([
             'Haz una asistencia de prueba, como se explica a continuación.',
-          ], start: 5),
+          ], start: 6),
           HelpParagraph(
             'Asistencia de prueba, siempre con el consentimiento de quien está '
             'en la tablet:',
@@ -1046,6 +1051,62 @@ abstract final class HelpCatalog {
           HelpParagraph(
             'Si la tablet está apagada o nadie puede verla, pide que la '
             'enciendan y abran **Asistencia remota**.',
+          ),
+        ],
+      ),
+      HelpSection(
+        title: 'Falta una aplicación, o la lista está desactualizada',
+        category: HelpCategory.connection,
+        blocks: [
+          HelpParagraph(
+            '**APLICACIONES DE BALANZAS HOOK** muestra el último informe que '
+            'envió la tablet, con su fecha. No es información en tiempo real: '
+            'si la tablet está **Offline**, puede haber cambiado desde '
+            'entonces. Está en la ficha del dispositivo, en **VER '
+            'APLICACIONES** de cada solicitud abierta y debajo de la pantalla '
+            'durante una asistencia.',
+          ),
+          HelpDefinitions([
+            HelpDefinition(
+              'Instaladas',
+              'La tablet las encontró en esa comprobación. Se muestra la '
+                  'versión, si se conoce.',
+            ),
+            HelpDefinition(
+              'No detectadas',
+              'La tablet las buscó en esa comprobación y no las encontró.',
+            ),
+            HelpDefinition(
+              'Sin información',
+              'La versión de **Asistencia remota** de esa tablet no las '
+                  'comprueba. No quiere decir que no estén instaladas: '
+                  'pregunta a quien está en la tablet o míralo durante una '
+                  'asistencia.',
+            ),
+            HelpDefinition(
+              'La tablet todavía no informó sus aplicaciones',
+              'No se sabe cuáles tiene. Puede ser una versión de **Asistencia '
+                  'remota** que no las informa.',
+            ),
+          ]),
+          HelpImage(
+            asset: 'assets/help/web-11-aplicaciones.webp',
+            kind: HelpImageKind.webDialog,
+            width: 572,
+            height: 674,
+            caption:
+                '**VER APLICACIONES** en una solicitud: la fecha de la última '
+                'comprobación, las instaladas con su versión y, aparte, las no '
+                'detectadas y las que están sin información.',
+            description:
+                'Ventana Aplicaciones de Balanzas Hook: última comprobación '
+                'recibida, dos aplicaciones instaladas con su versión, una no '
+                'detectada y seis sin información.',
+          ),
+          HelpParagraph(
+            '**ACTUALIZAR**, junto a la lista, vuelve a pedir al servidor el '
+            'último informe recibido. No hace que la tablet compruebe otra vez '
+            'sus aplicaciones ni afecta a una asistencia en curso.',
           ),
         ],
       ),
