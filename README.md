@@ -118,6 +118,7 @@ docs/REALTIME.md                   How the console uses realtime: invalidations,
 docs/SECURITY_TOKEN_STORAGE.md     Why the User JWT lives in browser storage, and
                                    what the tabs that share it do
 docs/TECHNICIAN_DASHBOARD.md       Panel layout, navigation, device board
+docs/DEVICE_ALIAS.md               The alias of a device: where, who, lost answers
 docs/DEVICE_APPLICATIONS.md        Balanzas Hook applications installed on a device
 docs/DEVICE_ADMINISTRATION.md      ADMINISTRACIÓN: devices, activation codes,
                                    disabling, re-enrollment, limits (Prompt 39)

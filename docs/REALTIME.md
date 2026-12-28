@@ -13,6 +13,10 @@ console never turns one into state: it asks REST and shows what REST answers.
 ```text
 device:presence-updated        ->  GET /devices
                                    GET /support-requests
+device:updated                 ->  GET /devices
+                                   GET /support-requests
+                                   GET /remote-sessions/current, only if it is
+                                   the device being assisted
 support-request:queue-updated  ->  GET /support-requests
 support-request:updated        ->  GET /support-requests
 remote-session:active          ->  GET /remote-sessions/current
@@ -34,6 +38,10 @@ contradict; REST is still read afterwards. See
 [SESSION_LIFECYCLE.md](SESSION_LIFECYCLE.md), which also covers the automatic
 `SYSTEM` close, the suspension of remote control while the socket is down and
 the WebRTC recovery.
+
+`device:updated` only changes texts, so its read of the session fails differently from the
+others: a network cut does not suspend remote control. See
+[DEVICE_ALIAS.md](DEVICE_ALIAS.md#during-an-assistance).
 
 ## Device presence
 

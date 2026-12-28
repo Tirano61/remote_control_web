@@ -194,9 +194,12 @@ No finer reason is invented: the backend stores only who closed.
 ## Detail
 
 **VER DETALLE** (or a click on the row) opens a dialog built **from the history
-row itself**: session id, request id, device name and `publicId`, technician
+row itself**: session id, request id, device name, alias and `publicId`, technician
 (`admin`), status, creation, effective connection start, end, effective
 duration, closing actor. Ids can be copied.
+
+The name and the alias are the ones the device has **now**, not the ones of the day of the
+assistance: the page and the dialog say so ([DEVICE_ALIAS.md](DEVICE_ALIAS.md)).
 
 `GET /remote-sessions/:id` is never called: its ownership rule is stricter than
 the history's, so an `admin` opening another technician's session would get a

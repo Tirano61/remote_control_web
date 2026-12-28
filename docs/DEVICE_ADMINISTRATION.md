@@ -92,12 +92,12 @@ other one is on screen.
 
 ## List
 
-Name, public id, manufacturer, model, administrative state, presence, last
+Name, alias, public id, manufacturer, model, administrative state, presence, last
 connection, last detected disconnection, version reported by Android (the app
 version of the diagnostics, never the registered one), and the actions. A table from
 1080 px of content, cards below.
 
-Search matches name, public id (also by its digits), model and manufacturer. There
+Search matches name, alias, public id (also by its digits), model and manufacturer. There
 are **two** filters, because they are two questions:
 
 | Filter | Field | Who decides |
@@ -112,7 +112,8 @@ console that goes through the whole of it — creating the device, the code, the
 accessibility and a test assistance — and comes back to this tab as it was left:
 [DEVICE_ONBOARDING_GUIDE.md](DEVICE_ONBOARDING_GUIDE.md).
 
-Name, manufacturer, model (1–100 characters), Android version and application version
+Name, alias (up to 60 characters, see [DEVICE_ALIAS.md](DEVICE_ALIAS.md)), manufacturer,
+model (1–100 characters), Android version and application version
 (1–50). **All optional**, as in the contract; a blank field is not sent. The tablet
 may overwrite the technical ones when it is activated.
 
@@ -195,12 +196,16 @@ The tablet asks for a code only when it has no valid activation:
 
 ## Editing
 
-The same five fields, from the list or from the detail. Only what changed is sent, so
+The same six fields, from the list or from the detail. Only what changed is sent, so
 an untouched field never undoes somebody else's edit. Public id, presence, dates,
 diagnostics and credentials are not in the form; the backend refuses them anyway.
 
-A value that is already registered **cannot be emptied**: the contract requires at
-least one character. It can be replaced.
+A value that is already registered **cannot be emptied** from the form, only replaced.
+The alias is the exception: emptying it removes it.
+
+While it is open the form follows the changes of the device without touching what was
+written, and a save whose answer was lost is read, never sent again:
+[DEVICE_ALIAS.md](DEVICE_ALIAS.md).
 
 ## Disabling and enabling
 
@@ -337,7 +342,8 @@ every request has a timeout (10 s to connect, 15 s to answer).
 
 Of the contract, to be solved in `remote_control_backend`:
 
-1. A registered value cannot be emptied.
+1. A registered value cannot be emptied, except the alias. The contract now accepts
+   `name: null`; the form does not offer it yet.
 2. Nothing says whether a device has a credential or a pending code, nor announces
    that a code was used, replaced or invalidated.
 3. No audit: the API does not say who created, edited or disabled a device.

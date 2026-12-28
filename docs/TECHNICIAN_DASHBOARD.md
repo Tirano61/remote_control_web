@@ -4,7 +4,8 @@ WEB Prompt 29. How the main screen of the technician console is organised,
 where every figure comes from, and what the backend does not (yet) let it show.
 The detail of one device (WEB Prompt 31) is in
 [Device detail](#device-detail-web-prompt-31), and the applications installed on it in
-[DEVICE_APPLICATIONS.md](DEVICE_APPLICATIONS.md).
+[DEVICE_APPLICATIONS.md](DEVICE_APPLICATIONS.md); its alias, in
+[DEVICE_ALIAS.md](DEVICE_ALIAS.md).
 
 The contracts are [backend/ENDPOINTS.md](backend/ENDPOINTS.md) and
 [backend/REALTIME.md](backend/REALTIME.md). Realtime handling is in
@@ -135,7 +136,7 @@ than a guessed one.
 
 ## Search and filters
 
-* Search matches name, `publicId`, model and manufacturer. It ignores case and
+* Search matches name, alias, `publicId`, model and manufacturer. It ignores case and
   accents (`nandu` finds *Ñandú*).
 * The `publicId` also matches by its digits: `132491`, `132 491` and `132-491`
   all find `132-491-092`. Text that mixes letters and digits is not reduced to
