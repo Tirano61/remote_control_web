@@ -226,12 +226,13 @@ Si las dos aplicaciones están en la misma tablet, habilita el servicio de la qu
 
 3. Abre su ficha, con la fila o con **VER FICHA**. En **DATOS DEL DISPOSITIVO**, revisa el nombre, el **ID público** y el fabricante y modelo que informó la tablet.
 4. En **DIAGNÓSTICO ANDROID**, revisa la **Versión instalada** de la aplicación, la **Batería** y el **Estado de carga**. Si dice que el servidor no tiene ningún diagnóstico, puede ser una versión de la aplicación que no lo envía: no impide la asistencia.
+5. En **APLICACIONES DE BALANZAS HOOK**, revisa las aplicaciones instaladas, su versión y la fecha de la última comprobación. Si la tablet todavía no las informó o alguna aparece sin información, mira **Solución de problemas**: tampoco impide la asistencia.
 
 ![Ficha del dispositivo: nombre e identificador, Online, estado actual, acciones de administración, diagnóstico Android con versión 1.0.0 y batería al 86 % cargando, e historial de intervenciones.](../assets/help/web-06-ficha.webp)
 
 *La ficha de la balanza: **ESTADO ACTUAL**, **DIAGNÓSTICO ANDROID** y el historial de asistencias.*
 
-5. Haz una asistencia de prueba, como se explica a continuación.
+6. Haz una asistencia de prueba, como se explica a continuación.
 
 Asistencia de prueba, siempre con el consentimiento de quien está en la tablet:
 
@@ -409,6 +410,23 @@ Respuestas breves a los problemas más comunes, separadas por tipo: conexión, e
 
 Si la tablet está apagada o nadie puede verla, pide que la enciendan y abran **Asistencia remota**.
 
+### Falta una aplicación, o la lista está desactualizada
+
+*Tipo de problema: Conexión.*
+
+**APLICACIONES DE BALANZAS HOOK** muestra el último informe que envió la tablet, con su fecha. No es información en tiempo real: si la tablet está **Offline**, puede haber cambiado desde entonces. Está en la ficha del dispositivo, en **VER APLICACIONES** de cada solicitud abierta y debajo de la pantalla durante una asistencia.
+
+- **Instaladas** — La tablet las encontró en esa comprobación. Se muestra la versión, si se conoce.
+- **No detectadas** — La tablet las buscó en esa comprobación y no las encontró.
+- **Sin información** — La versión de **Asistencia remota** de esa tablet no las comprueba. No quiere decir que no estén instaladas: pregunta a quien está en la tablet o míralo durante una asistencia.
+- **La tablet todavía no informó sus aplicaciones** — No se sabe cuáles tiene. Puede ser una versión de **Asistencia remota** que no las informa.
+
+![Ventana Aplicaciones de Balanzas Hook: última comprobación recibida, dos aplicaciones instaladas con su versión, una no detectada y seis sin información.](../assets/help/web-11-aplicaciones.webp)
+
+***VER APLICACIONES** en una solicitud: la fecha de la última comprobación, las instaladas con su versión y, aparte, las no detectadas y las que están sin información.*
+
+**ACTUALIZAR**, junto a la lista, vuelve a pedir al servidor el último informe recibido. No hace que la tablet compruebe otra vez sus aplicaciones ni afecta a una asistencia en curso.
+
 ### El código de activación venció
 
 *Tipo de problema: Enrolamiento.*
@@ -516,7 +534,7 @@ both services were enabled and bound again, as before.
 
 ## Screenshots
 
-17 WebP files in `assets/help/`, 340 KB in all, each with a caption, a description for
+18 WebP files in `assets/help/`, about 310 KB in all, each with a caption, a description for
 screen readers, and an orange frame around what has to be pressed.
 
 | File | What | Taken |
@@ -525,7 +543,7 @@ screen readers, and an orange frame around what has to be pressed.
 | `tablet-activar` | *Activar dispositivo* | Android emulator of the T10A's size with the development APK of `remote_control_device` `0ffa422`: the production application of the T10A is activated, and its activation was not touched. The screen is the same in both applications |
 | `tablet-pantalla-principal` | the main screen, *CONEXIÓN: Conectado* | T10A; its public id and name are pixelated |
 | `tablet-configuracion`, `tablet-accesibilidad`, `tablet-servicio`, `tablet-aviso` | Configuración, Accesibilidad, the service, the *control total* warning | T10A |
-| `web-01` … `web-10` | administration, new device, created, code, panel, detail, take the request, start, the assistance, re-enroll | `tool/help/capture_web.js` in the isolated laboratory, with fictitious data. The code of `web-04` only existed in a disposable database and was replaced right after the screenshot; the video of `web-09` is the simulated tablet |
+| `web-01` … `web-11` | administration, new device, created, code, panel, detail, take the request, start, the assistance, re-enroll, the applications of a device | `tool/help/capture_web.js` in the isolated laboratory, with fictitious data. The code of `web-04` only existed in a disposable database and was replaced right after the screenshot; the video of `web-09` is the simulated tablet |
 
 * **Downloaded from the site of the console, never from the backend.** A screenshot is
   a file of the application, fetched when a guide is shown (`GET
@@ -551,8 +569,8 @@ adb exec-out screencap -p > <dir>/t05-accesibilidad.png        # and the others
 node tool/help/capture_web.js --admin <json> --web-root <web root> \
   --socket-io <socket.io.min.js> --out <dir>      # on a database without them
 
-# Crop, frame, hide, convert:
-python tool/help/make_help_images.py --tablet <dir> --web <dir>
+# Crop, frame, hide, convert. Without --tablet, the ones of the tablet stay as they are:
+python tool/help/make_help_images.py [--tablet <dir>] --web <dir>
 ```
 
 `capture_web.js` creates *Cliente Demo - Sucursal Sur - Balanza 3*: run it on a fresh
@@ -572,6 +590,7 @@ valid activation code.
 | The tablet answers the same to a wrong, expired, used or invalidated code | the same, the undifferentiated `401` |
 | The form fields and their limits | `DeviceField` (checked by the catalog test), `POST /devices` |
 | Deleting: final (no restore, no enabling, no re-enrolling), the identifier never reused, open requests cancelled, history kept, refused with a live assistance; the duplicated device: enroll the tablet in the one that stays, then delete the other | [backend/ENDPOINTS.md](backend/ENDPOINTS.md), `DELETE /devices/:id`, and [DEVICE_ADMINISTRATION.md](DEVICE_ADMINISTRATION.md#deleting) |
+| The applications: the last report, not live; *no information* is not *not installed*; refreshing does not make the tablet check again | [backend/ENDPOINTS.md](backend/ENDPOINTS.md), `GET /devices/:id/applications` |
 | A registered value cannot be emptied | [DEVICE_ADMINISTRATION.md](DEVICE_ADMINISTRATION.md#limitations) |
 | The roles of an account cannot be changed from the console | [USER_ADMINISTRATION.md](USER_ADMINISTRATION.md) |
 | Only an online device's request can be taken; one live assistance per technician | the console (`support_request_card.dart`) and the backend |

@@ -61,12 +61,17 @@ import 'connection_diagnostics_panel.dart';
 class ActiveAssistanceSection extends StatelessWidget {
   const ActiveAssistanceSection({
     required this.remoteVideoRendererFactory,
+    this.deviceDetailsBuilder,
     super.key,
   });
 
   /// Builds the renderer of the remote screen. The only implementation that
   /// knows WebRTC lives in `data`; this widget never sees it.
   final RemoteVideoRendererFactory remoteVideoRendererFactory;
+
+  /// What the console adds about the assisted device, under everything else. It
+  /// is injected so that this feature does not have to know what it is.
+  final Widget Function(RemoteSessionDevice device)? deviceDetailsBuilder;
 
   @override
   Widget build(BuildContext context) {
@@ -78,6 +83,7 @@ class ActiveAssistanceSection extends StatelessWidget {
           key: const Key('active_assistance_section'),
           state: state,
           remoteVideoRendererFactory: remoteVideoRendererFactory,
+          deviceDetailsBuilder: deviceDetailsBuilder,
         ),
         // FINALIZAR was pressed: over for this console, whatever the backend
         // still has to confirm. No picture, no control, no way back.
@@ -109,11 +115,13 @@ class _LiveAssistance extends StatelessWidget {
   const _LiveAssistance({
     required this.state,
     required this.remoteVideoRendererFactory,
+    required this.deviceDetailsBuilder,
     super.key,
   });
 
   final RemoteSessionLive state;
   final RemoteVideoRendererFactory remoteVideoRendererFactory;
+  final Widget Function(RemoteSessionDevice device)? deviceDetailsBuilder;
 
   @override
   Widget build(BuildContext context) {
@@ -271,6 +279,11 @@ class _LiveAssistance extends StatelessWidget {
               key: ValueKey('connection_diagnostics_${session.id}'),
               remoteSessionId: session.id,
             ),
+            if (device != null && deviceDetailsBuilder != null)
+              KeyedSubtree(
+                key: ValueKey('assistance_device_details_${session.id}'),
+                child: deviceDetailsBuilder!(device),
+              ),
           ],
         ),
       ),

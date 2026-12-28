@@ -25,6 +25,11 @@ import '../features/device_administration/domain/usecases/set_device_enabled.dar
 import '../features/device_administration/domain/usecases/update_device.dart';
 import '../features/device_administration/presentation/bloc/device_change/device_change_cubit.dart';
 import '../features/device_administration/presentation/bloc/enrollment_code/enrollment_code_cubit.dart';
+import '../features/device_applications/data/datasources/device_applications_remote_data_source.dart';
+import '../features/device_applications/data/repositories/device_applications_repository_impl.dart';
+import '../features/device_applications/domain/repositories/device_applications_repository.dart';
+import '../features/device_applications/domain/usecases/load_device_applications.dart';
+import '../features/device_applications/presentation/bloc/device_applications/device_applications_cubit.dart';
 import '../features/devices/data/datasources/devices_remote_data_source.dart';
 import '../features/devices/data/repositories/device_repository_impl.dart';
 import '../features/devices/domain/entities/device.dart';
@@ -99,6 +104,7 @@ class AppDependencies {
     required this.config,
     required this.authRepository,
     required this.deviceRepository,
+    required this.deviceApplicationsRepository,
     required this.deviceAdministrationRepository,
     required this.userAdministrationRepository,
     required this.supportRequestRepository,
@@ -157,6 +163,12 @@ class AppDependencies {
         remoteDataSource: DevicesRemoteDataSourceImpl(apiClient: apiClient),
         tokenProvider: tokenProvider,
       ),
+      deviceApplicationsRepository: DeviceApplicationsRepositoryImpl(
+        remoteDataSource: DeviceApplicationsRemoteDataSourceImpl(
+          apiClient: apiClient,
+        ),
+        tokenProvider: tokenProvider,
+      ),
       deviceAdministrationRepository: DeviceAdministrationRepositoryImpl(
         remoteDataSource: DeviceAdministrationRemoteDataSourceImpl(
           apiClient: apiClient,
@@ -204,6 +216,9 @@ class AppDependencies {
   final AppConfig config;
   final AuthRepository authRepository;
   final DeviceRepository deviceRepository;
+
+  /// `GET /devices/:id/applications`, asked for only where it is shown.
+  final DeviceApplicationsRepository deviceApplicationsRepository;
 
   /// The writes on devices. Apart from [deviceRepository], which only reads, and
   /// used by nothing but the console of an `admin`.
@@ -262,6 +277,8 @@ class AppDependencies {
   late final LoadDevices loadDevices = LoadDevices(
     repository: deviceRepository,
   );
+  late final LoadDeviceApplications loadDeviceApplications =
+      LoadDeviceApplications(repository: deviceApplicationsRepository);
   late final CreateDevice createDevice = CreateDevice(
     repository: deviceAdministrationRepository,
   );
@@ -467,6 +484,14 @@ class AppDependencies {
       initial: remoteSessionBloc.state,
     ),
   );
+
+  /// The applications of one device, for whoever shows them. Nothing is read
+  /// here, and a late answer goes away with the cubit.
+  DeviceApplicationsCubit createDeviceApplicationsCubit(String deviceId) =>
+      DeviceApplicationsCubit(
+        deviceId: deviceId,
+        loadDeviceApplications: loadDeviceApplications,
+      );
 
   /// One administrative change of a device, for the dialog that asks for it.
   ///

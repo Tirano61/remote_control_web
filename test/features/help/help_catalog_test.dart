@@ -426,13 +426,15 @@ void main() {
       expect(allText(HelpCatalog.troubleshooting), contains('fue eliminado'));
     });
 
-    test('troubleshooting answers the eight problems, each of one kind', () {
+    test('troubleshooting answers the nine problems, each of one kind', () {
       final sections = HelpCatalog.troubleshooting.sections;
       expect(
         {for (final section in sections) section.title: section.category},
         {
           'La tablet no tiene Internet': HelpCategory.connection,
           'El dispositivo aparece Offline': HelpCategory.connection,
+          'Falta una aplicación, o la lista está desactualizada':
+              HelpCategory.connection,
           'El código de activación venció': HelpCategory.enrollment,
           'El código ya se usó o no es válido': HelpCategory.enrollment,
           'La aplicación sigue mostrando Activar dispositivo':
@@ -444,6 +446,17 @@ void main() {
         },
       );
     });
+
+    test(
+      'the applications: a dated report, and no information is not absence',
+      () {
+        final text = allText(HelpCatalog.troubleshooting);
+        expect(text, contains('No es información en tiempo real'));
+        expect(text, contains('puede haber cambiado desde entonces'));
+        expect(text, contains('No quiere decir que no estén instaladas'));
+        expect(text, contains('No hace que la tablet compruebe otra vez'));
+      },
+    );
 
     test('the help never suggests changing roles from the console', () {
       // The API cannot change the roles of an existing account

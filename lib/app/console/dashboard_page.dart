@@ -28,6 +28,7 @@ import '../composition_root.dart';
 import 'administration/administration_view.dart';
 import 'administration/device_administration_launcher.dart';
 import 'administration/widgets/device_admin_actions.dart';
+import 'device_applications_launcher.dart';
 import 'device_board/device_board_cubit.dart';
 import 'device_board/device_board_query.dart';
 import 'device_board/widgets/activity_summary_bar.dart';
@@ -129,6 +130,10 @@ class DashboardPage extends StatelessWidget {
           administration: user.isAdmin
               ? DeviceAdministrationLauncher(dependencies: dependencies)
               : null,
+          applications: DeviceApplicationsLauncher(
+            createCubit: dependencies.createDeviceApplicationsCubit,
+            calendar: dependencies.localCalendar,
+          ),
           // One history per opened device, scoped to it from its first read.
           createDeviceHistoryBloc: (context, device) =>
               dependencies.createDeviceHistoryBloc(
@@ -218,6 +223,7 @@ class _ConsoleScaffold extends StatefulWidget {
     required this.remoteVideoRendererFactory,
     required this.calendar,
     required this.administration,
+    required this.applications,
     required this.createDeviceHistoryBloc,
   });
 
@@ -228,6 +234,7 @@ class _ConsoleScaffold extends StatefulWidget {
 
   /// `null` for a user who is not an administrator.
   final DeviceAdministrationLauncher? administration;
+  final DeviceApplicationsLauncher applications;
   final DeviceHistoryBlocFactory createDeviceHistoryBloc;
 
   @override
@@ -507,6 +514,7 @@ class _ConsoleScaffoldState extends State<_ConsoleScaffold> {
                     maxContentWidth: maxContentWidth,
                     isVisible: showDetail,
                     createHistoryBloc: widget.createDeviceHistoryBloc,
+                    createApplicationsCubit: widget.applications.createCubit,
                     onBack: _closeDeviceDetail,
                     onViewAssistance: _backToAssistance,
                     onOpenFullHistory: _openFullHistoryOf,
@@ -576,6 +584,7 @@ class _ConsoleScaffoldState extends State<_ConsoleScaffold> {
                 key: _assistanceKey,
                 child: ActiveAssistanceSection(
                   remoteVideoRendererFactory: widget.remoteVideoRendererFactory,
+                  deviceDetailsBuilder: widget.applications.assistancePanel,
                 ),
               ),
               BlocBuilder<DeviceBoardCubit, DeviceBoardState>(
@@ -607,6 +616,7 @@ class _ConsoleScaffoldState extends State<_ConsoleScaffold> {
                     child: SupportRequestsSection(
                       technicianId: user.id,
                       now: DateTime.now(),
+                      deviceActionBuilder: widget.applications.requestAction,
                       // Only a request this technician owns and the
                       // tablet accepted can start an assistance. The
                       // button hides itself while a session is live,

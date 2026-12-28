@@ -1,9 +1,10 @@
 """Builds the screenshots of AYUDA, assets/help/*.webp, from raw captures.
 
-    python tool/help/make_help_images.py --tablet <dir> --web <dir> [--check]
+    python tool/help/make_help_images.py [--tablet <dir>] --web <dir> [--check]
 
 --tablet  PNG screenshots of the tablet (1200 x 1920, the T10A), taken with
           `adb exec-out screencap -p`; the names are those of TABLET below.
+          Without it, the images of the tablet are left as they are.
 --web     the output of tool/help/capture_web.js: web-*.png and boxes.json.
 --check   only says which outputs are missing or differ in size; writes nothing.
 
@@ -53,10 +54,11 @@ WEB = {
     "web-08-iniciar-asistencia": ((0, 170, 1440, 660), 1100),
     "web-09-asistencia": ((0, 60, 1440, 900), 1100),
     "web-10-reenrolar": ((420, 140, 1020, 860), 760),
+    "web-11-aplicaciones": ((420, 60, 1020, 860), 760),
 }
 
 
-DIALOGS = {"web-02-nuevo-dispositivo", "web-03-dispositivo-creado", "web-04-codigo", "web-10-reenrolar", "tablet-aviso"}
+DIALOGS = {"web-02-nuevo-dispositivo", "web-03-dispositivo-creado", "web-04-codigo", "web-10-reenrolar", "web-11-aplicaciones", "tablet-aviso"}
 
 
 def frame(draw, box, scale):
@@ -116,7 +118,7 @@ def build(source, crop, frames, hidden, width, trim=False):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--tablet", required=True)
+    parser.add_argument("--tablet")
     parser.add_argument("--web", required=True)
     parser.add_argument("--check", action="store_true")
     args = parser.parse_args()
@@ -125,7 +127,7 @@ def main():
         boxes = json.load(handle)
 
     jobs = {}
-    for name, (source, crop, frames, hidden, width) in TABLET.items():
+    for name, (source, crop, frames, hidden, width) in (TABLET if args.tablet else {}).items():
         jobs[name] = (os.path.join(args.tablet, source), crop, frames, hidden, width, name in DIALOGS)
     for name, (crop, width) in WEB.items():
         target = boxes[name].get("highlight")
