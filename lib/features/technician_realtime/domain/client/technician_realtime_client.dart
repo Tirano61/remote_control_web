@@ -1,4 +1,5 @@
 import '../entities/device_presence_updated_notice.dart';
+import '../entities/device_updated_notice.dart';
 import '../entities/join_remote_session_result.dart';
 import '../entities/remote_session_active_notice.dart';
 import '../entities/remote_session_closed_notice.dart';
@@ -15,7 +16,7 @@ import '../entities/technician_realtime_status.dart';
 ///
 /// It covers the `/technicians` namespace of `docs/backend/REALTIME.md` as far
 /// as this stage needs it — connection, the `device:presence-updated`,
-/// `support-request:queue-updated`, `support-request:updated`,
+/// `device:updated`, `support-request:queue-updated`, `support-request:updated`,
 /// `remote-session:active` and `remote-session:closed` domain notifications
 /// and `remote-session:join`.
 ///
@@ -61,6 +62,11 @@ abstract interface class TechnicianRealtimeClient {
   /// They reach every technician and admin, require no join, and carry no
   /// `isOnline`: an invalidation for `GET /devices` and `GET /support-requests`.
   Stream<DevicePresenceUpdatedNotice> get devicePresenceUpdated;
+
+  /// `device:updated` notifications: the stored data of one device changed.
+  ///
+  /// Same audience, and an invalidation as well. It never affects an assistance.
+  Stream<DeviceUpdatedNotice> get deviceUpdated;
 
   /// Opens the namespace with the User JWT that is valid right now.
   ///

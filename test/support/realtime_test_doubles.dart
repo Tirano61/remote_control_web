@@ -4,6 +4,7 @@ import 'package:remote_control_web/features/signaling/data/signaling_transport.d
 import 'package:remote_control_web/features/technician_realtime/data/gateway/realtime_socket_gateway.dart';
 import 'package:remote_control_web/features/technician_realtime/domain/client/technician_realtime_client.dart';
 import 'package:remote_control_web/features/technician_realtime/domain/entities/device_presence_updated_notice.dart';
+import 'package:remote_control_web/features/technician_realtime/domain/entities/device_updated_notice.dart';
 import 'package:remote_control_web/features/technician_realtime/domain/entities/join_remote_session_result.dart';
 import 'package:remote_control_web/features/technician_realtime/domain/entities/remote_session_active_notice.dart';
 import 'package:remote_control_web/features/technician_realtime/domain/entities/remote_session_closed_notice.dart';
@@ -38,6 +39,8 @@ class FakeTechnicianRealtimeClient
   final StreamController<DevicePresenceUpdatedNotice>
   _devicePresenceUpdatedController =
       StreamController<DevicePresenceUpdatedNotice>.broadcast();
+  final StreamController<DeviceUpdatedNotice> _deviceUpdatedController =
+      StreamController<DeviceUpdatedNotice>.broadcast();
 
   TechnicianRealtimeStatus _status = const TechnicianRealtimeDisconnected();
 
@@ -99,6 +102,10 @@ class FakeTechnicianRealtimeClient
       _devicePresenceUpdatedController.stream;
 
   @override
+  Stream<DeviceUpdatedNotice> get deviceUpdated =>
+      _deviceUpdatedController.stream;
+
+  @override
   Stream<RemoteSessionPeerJoinedNotice> get peerJoined =>
       _peerJoinedController.stream;
 
@@ -153,8 +160,7 @@ class FakeTechnicianRealtimeClient
   String? get joinedRemoteSessionId => _joinedRemoteSessionId;
 
   @override
-  Stream<SignalingWireEvent> get signalingEvents =>
-      _signalingController.stream;
+  Stream<SignalingWireEvent> get signalingEvents => _signalingController.stream;
 
   @override
   bool emitSignaling(
@@ -178,6 +184,7 @@ class FakeTechnicianRealtimeClient
     await _supportRequestUpdatedController.close();
     await _supportRequestQueueUpdatedController.close();
     await _devicePresenceUpdatedController.close();
+    await _deviceUpdatedController.close();
     await _signalingController.close();
   }
 
@@ -269,6 +276,13 @@ class FakeTechnicianRealtimeClient
     _devicePresenceUpdatedController.add(
       DevicePresenceUpdatedNotice(deviceId: deviceId),
     );
+  }
+
+  /// `device:updated`: the stored data of a device changed. What changed is
+  /// deliberately not said, exactly like the real payload.
+  void emitDeviceUpdated(String deviceId) {
+    if (_deviceUpdatedController.isClosed) return;
+    _deviceUpdatedController.add(DeviceUpdatedNotice(deviceId: deviceId));
   }
 
   void emitRemoteSessionClosed(

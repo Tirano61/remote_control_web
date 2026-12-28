@@ -1,4 +1,5 @@
 import '../../../../core/network/api_exception.dart';
+import '../../../devices/data/models/device_alias_json.dart';
 import '../../domain/entities/remote_session.dart';
 import '../../domain/entities/remote_session_device.dart';
 import '../../domain/entities/remote_session_ended_by.dart';
@@ -75,6 +76,7 @@ class RemoteSessionDto {
       publicId: publicId,
       isOnline: isOnline,
       name: _optionalString(value['name']),
+      alias: deviceAliasFromJson(value['alias']),
     );
   }
 

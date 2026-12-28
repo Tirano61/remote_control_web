@@ -7,6 +7,7 @@ import '../../signaling/data/signaling_contract.dart';
 import '../../signaling/data/signaling_transport.dart';
 import '../domain/client/technician_realtime_client.dart';
 import '../domain/entities/device_presence_updated_notice.dart';
+import '../domain/entities/device_updated_notice.dart';
 import '../domain/entities/join_remote_session_result.dart';
 import '../domain/entities/remote_session_active_notice.dart';
 import '../domain/entities/remote_session_closed_notice.dart';
@@ -19,6 +20,7 @@ import 'gateway/realtime_connect_error.dart';
 import 'gateway/realtime_socket_gateway.dart';
 import 'gateway/socket_io_realtime_socket_gateway.dart';
 import 'models/device_presence_updated_notice_dto.dart';
+import 'models/device_updated_notice_dto.dart';
 import 'models/join_remote_session_ack_dto.dart';
 import 'models/remote_session_active_notice_dto.dart';
 import 'models/remote_session_closed_notice_dto.dart';
@@ -93,6 +95,8 @@ class TechnicianRealtimeClientImpl
   final StreamController<DevicePresenceUpdatedNotice>
   _devicePresenceUpdatedController =
       StreamController<DevicePresenceUpdatedNotice>.broadcast();
+  final StreamController<DeviceUpdatedNotice> _deviceUpdatedController =
+      StreamController<DeviceUpdatedNotice>.broadcast();
 
   /// Relayed `webrtc:*` events, forwarded raw to the signaling client.
   final StreamController<SignalingWireEvent> _signalingController =
@@ -153,6 +157,10 @@ class TechnicianRealtimeClientImpl
   @override
   Stream<DevicePresenceUpdatedNotice> get devicePresenceUpdated =>
       _devicePresenceUpdatedController.stream;
+
+  @override
+  Stream<DeviceUpdatedNotice> get deviceUpdated =>
+      _deviceUpdatedController.stream;
 
   @override
   Stream<RemoteSessionPeerJoinedNotice> get peerJoined =>
@@ -319,6 +327,16 @@ class TechnicianRealtimeClientImpl
       }
     });
 
+    gateway.onEvent(TechnicianRealtimeContract.deviceUpdatedEvent, (data) {
+      if (!identical(_gateway, gateway)) return;
+      final notice = DeviceUpdatedNoticeDto.fromEvent(data);
+      if (notice == null) return;
+      logDebug('device:updated received ${notice.deviceId}');
+      if (!_deviceUpdatedController.isClosed) {
+        _deviceUpdatedController.add(notice);
+      }
+    });
+
     _emit(const TechnicianRealtimeConnecting());
     gateway.connect();
   }
@@ -414,6 +432,7 @@ class TechnicianRealtimeClientImpl
     await _supportRequestUpdatedController.close();
     await _supportRequestQueueUpdatedController.close();
     await _devicePresenceUpdatedController.close();
+    await _deviceUpdatedController.close();
     await _signalingController.close();
   }
 

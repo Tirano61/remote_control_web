@@ -1,5 +1,6 @@
 import '../../../../core/network/api_exception.dart';
 import '../../domain/entities/device.dart';
+import 'device_alias_json.dart';
 import 'device_diagnostics_dto.dart';
 
 /// Maps the device payload of `remote_control_backend` into [Device].
@@ -30,6 +31,7 @@ class DeviceDto {
       isActive: isActive,
       isOnline: isOnline,
       name: _optionalString(json['name']),
+      alias: deviceAliasFromJson(json['alias']),
       manufacturer: _optionalString(json['manufacturer']),
       model: _optionalString(json['model']),
       androidVersion: _optionalString(json['androidVersion']),
@@ -49,7 +51,8 @@ class DeviceDto {
   static List<Device> listFromJson(List<Map<String, dynamic>> json) =>
       json.map(fromJson).toList(growable: false);
 
-  static String? _optionalString(dynamic value) => value is String ? value : null;
+  static String? _optionalString(dynamic value) =>
+      value is String ? value : null;
 
   /// An ISO 8601 date, or `null` when it is absent, `null` or unreadable.
   ///

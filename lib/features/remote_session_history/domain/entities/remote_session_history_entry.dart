@@ -83,6 +83,7 @@ class RemoteSessionHistoryDevice extends Equatable {
     required this.id,
     required this.publicId,
     this.name,
+    this.alias,
   });
 
   /// Internal UUID: the value the `deviceId` filter takes.
@@ -91,7 +92,10 @@ class RemoteSessionHistoryDevice extends Equatable {
   /// Human friendly id, e.g. `132-491-092`. Never sent as a filter.
   final String publicId;
 
+  /// [name] and [alias] are the ones the device has **now**: the backend keeps no
+  /// record of the ones it had during the assistance.
   final String? name;
+  final String? alias;
 
   /// Name to show, falling back to the readable id.
   String get displayName {
@@ -100,7 +104,7 @@ class RemoteSessionHistoryDevice extends Equatable {
   }
 
   @override
-  List<Object?> get props => [id, publicId, name];
+  List<Object?> get props => [id, publicId, name, alias];
 }
 
 /// The technician of a history row: `id` and name only.

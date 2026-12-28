@@ -878,6 +878,34 @@ void main() {
     const otherDeviceId = '6ba7b810-9dad-11d1-80b4-00c04fd430c8';
     const event = TechnicianRealtimeContract.devicePresenceUpdatedEvent;
 
+    test('device:updated is published apart, with the same care', () async {
+      const updated = TechnicianRealtimeContract.deviceUpdatedEvent;
+      expect(updated, 'device:updated');
+      await client.connect();
+      final gateway = factory.last;
+      gateway.completeHandshake();
+      final received = <String>[];
+      var presences = 0;
+      client.deviceUpdated.listen((notice) => received.add(notice.deviceId));
+      client.devicePresenceUpdated.listen((_) => presences++);
+
+      for (final data in <Object?>[
+        null,
+        'x',
+        <String, Object?>{},
+        {'deviceId': 42},
+        {'deviceId': ''},
+        {'deviceId': deviceId},
+      ]) {
+        gateway.emitServerEvent(updated, data);
+      }
+      await Future<void>.delayed(Duration.zero);
+
+      expect(received, [deviceId]);
+      expect(presences, 0);
+      expect(gateway.emitted, isEmpty);
+    });
+
     test(
       'a valid payload is published as a typed notice, without a join',
       () async {
@@ -1106,6 +1134,7 @@ void main() {
         TechnicianRealtimeContract.supportRequestUpdatedEvent: 1,
         TechnicianRealtimeContract.supportRequestQueueUpdatedEvent: 1,
         TechnicianRealtimeContract.devicePresenceUpdatedEvent: 1,
+        TechnicianRealtimeContract.deviceUpdatedEvent: 1,
       });
       expect(
         gateway.eventRegistrations.keys.where(

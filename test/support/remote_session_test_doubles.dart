@@ -17,11 +17,13 @@ RemoteSessionDevice buildRemoteSessionDevice({
   String id = deviceId,
   String publicId = '132-491-092',
   String? name = 'Tablet Prueba',
+  String? alias,
   bool isOnline = true,
 }) => RemoteSessionDevice(
   id: id,
   publicId: publicId,
   name: name,
+  alias: alias,
   isOnline: isOnline,
 );
 

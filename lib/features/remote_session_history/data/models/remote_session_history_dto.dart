@@ -1,4 +1,5 @@
 import '../../../../core/network/api_exception.dart';
+import '../../../devices/data/models/device_alias_json.dart';
 import '../../../remote_session/domain/entities/remote_session_ended_by.dart';
 import '../../../remote_session/domain/entities/remote_session_status.dart';
 import '../../domain/entities/remote_session_history_entry.dart';
@@ -71,15 +72,18 @@ class RemoteSessionHistoryDto {
     final id = value['id'];
     final publicId = value['publicId'];
     final name = value['name'];
+    final alias = value['alias'];
     if (id is! String ||
         publicId is! String ||
-        (name != null && name is! String)) {
+        (name != null && name is! String) ||
+        (alias != null && alias is! String)) {
       throw const MalformedResponseApiException();
     }
     return RemoteSessionHistoryDevice(
       id: id,
       publicId: publicId,
       name: name as String?,
+      alias: deviceAliasFromJson(alias),
     );
   }
 
