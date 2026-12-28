@@ -503,6 +503,7 @@ class AppDependencies {
     createDevice: createDevice,
     updateDevice: updateDevice,
     setDeviceEnabled: setDeviceEnabled,
+    loadDevices: loadDevices,
     onDevicesChanged: onDevicesChanged,
   );
 

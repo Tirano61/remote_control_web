@@ -7,6 +7,7 @@ import '../../../../core/presentation/widgets/console_dialog_parts.dart';
 import '../../../../core/presentation/widgets/console_feedback.dart';
 import '../../../auth/presentation/widgets/session_dialog.dart';
 import '../../../devices/domain/entities/device.dart';
+import '../../../devices/presentation/widgets/device_alias_label.dart';
 
 /// Confirms deleting [device] for good, and says what it really does.
 ///
@@ -79,6 +80,8 @@ class DeviceDeleteDialog extends StatelessWidget {
               fontWeight: FontWeight.w700,
             ),
           ),
+          if (device.alias case final alias?)
+            DeviceAliasLabel(alias, key: const Key('device_delete_alias')),
           Text(
             'Identificador: ${device.publicId}',
             key: const Key('device_delete_public_id'),

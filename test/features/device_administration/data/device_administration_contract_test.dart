@@ -111,6 +111,20 @@ void main() {
       expect(jsonDecode(adapter.capturedBody!), {'name': 'Tablet Tolva 02'});
     });
 
+    test('an alias travels as such, and removing it is a null', () async {
+      for (final (alias, sent) in [('Galpón', 'Galpón'), ('', null)]) {
+        final (:source, :adapter) = build(deviceBody);
+
+        await source.updateDevice(
+          id: id,
+          changes: {DeviceField.alias: alias},
+          token: 't',
+        );
+
+        expect(jsonDecode(adapter.capturedBody!), {'alias': sent});
+      }
+    });
+
     for (final isActive in [true, false]) {
       test('isActive: $isActive travels alone', () async {
         final (:source, :adapter) = build(deviceBody);

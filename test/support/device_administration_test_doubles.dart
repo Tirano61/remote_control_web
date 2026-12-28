@@ -29,8 +29,8 @@ class FakeDeviceAdministrationRepository
   /// Keeps the operation in flight. The change is applied when it completes.
   Future<void>? gate;
 
-  /// A deletion is applied, but [failure] is answered all the same: the answer
-  /// was lost, or said that the revocation was left incomplete.
+  /// An edit or a deletion is applied, but [failure] is answered all the same:
+  /// the answer was lost, or said that the revocation was left incomplete.
   bool isAnswerLost = false;
 
   final List<DeviceFieldValues> created = [];
@@ -58,6 +58,7 @@ class FakeDeviceAdministrationRepository
         id: createdDeviceId,
         publicId: createdPublicId,
         name: fields[DeviceField.deviceName],
+        alias: fields[DeviceField.alias],
         manufacturer: fields[DeviceField.manufacturer],
         model: fields[DeviceField.model],
         androidVersion: fields[DeviceField.androidVersion],
@@ -132,8 +133,9 @@ class FakeDeviceAdministrationRepository
     final current = failure;
     final pending = gate;
     if (pending != null) await pending;
-    if (current != null) return Failed(current);
-    return Success(apply());
+    if (current != null && !isAnswerLost) return Failed(current);
+    final answer = apply();
+    return current == null ? Success(answer) : Failed(current);
   }
 
   Device _find(String id) => (devices?.devices ?? const <Device>[]).firstWhere(
@@ -163,6 +165,11 @@ class FakeDeviceAdministrationRepository
     isActive: isActive ?? device.isActive,
     isOnline: (isActive ?? device.isActive) && device.isOnline,
     name: changes[DeviceField.deviceName] ?? device.name,
+    alias: switch (changes[DeviceField.alias]) {
+      null => device.alias,
+      '' => null,
+      final alias => alias,
+    },
     manufacturer: changes[DeviceField.manufacturer] ?? device.manufacturer,
     model: changes[DeviceField.model] ?? device.model,
     androidVersion:

@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
 
 import '../../../devices/domain/entities/device.dart';
+import '../../../devices/presentation/widgets/device_alias_label.dart';
 
-/// Which device the dialog is about: name and public id, never editable.
+/// Which device the dialog is about: name, public id and alias, as they are now.
 class DialogDeviceIdentity extends StatelessWidget {
   const DialogDeviceIdentity({required this.device, super.key});
 
@@ -12,7 +13,7 @@ class DialogDeviceIdentity extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final hasName = device.name?.trim().isNotEmpty == true;
-    return Text.rich(
+    final identity = Text.rich(
       TextSpan(
         children: [
           if (hasName)
@@ -29,6 +30,12 @@ class DialogDeviceIdentity extends StatelessWidget {
         ],
       ),
       style: theme.textTheme.titleMedium,
+    );
+    final alias = device.alias;
+    if (alias == null) return identity;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [identity, DeviceAliasLabel(alias)],
     );
   }
 }

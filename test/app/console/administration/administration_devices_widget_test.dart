@@ -356,7 +356,14 @@ void main() {
             ),
           )
           .map((field) => field.controller!.text);
-      expect(fields, ['Tablet Tolva', 'SKY', 'SKY_PAD10MAX', '14', '1.0.0']);
+      expect(fields, [
+        'Tablet Tolva',
+        '',
+        'SKY',
+        'SKY_PAD10MAX',
+        '14',
+        '1.0.0',
+      ]);
       expect(isButtonEnabled(tester, 'device_form_submit'), isFalse);
 
       await console.type(tester, DeviceField.deviceName, 'Tolva Sur');
