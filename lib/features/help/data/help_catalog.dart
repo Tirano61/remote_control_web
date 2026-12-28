@@ -150,6 +150,12 @@ abstract final class HelpCatalog {
                   'por su identificador.',
             ),
             HelpDefinition(
+              'Alias',
+              'Cómo llama el cliente a la tablet. Opcional, hasta 60 '
+                  'caracteres en una sola línea. Se ve junto al nombre y al '
+                  'identificador, y no reemplaza a ninguno de los dos.',
+            ),
+            HelpDefinition(
               'Fabricante',
               'El de la tablet. Opcional, hasta 100 caracteres.',
             ),
@@ -170,14 +176,14 @@ abstract final class HelpCatalog {
             asset: 'assets/help/web-02-nuevo-dispositivo.webp',
             kind: HelpImageKind.webDialog,
             width: 572,
-            height: 476,
+            height: 566,
             caption:
-                'El formulario **Nuevo dispositivo** con un nombre de ejemplo y '
-                'los datos técnicos vacíos.',
+                'El formulario **Nuevo dispositivo** con un nombre de ejemplo, y el '
+                'alias y los datos técnicos vacíos.',
             description:
                 'Ventana Nuevo dispositivo: el campo Nombre con Cliente Demo - '
-                'Sucursal Sur - Balanza 3, los campos técnicos vacíos y el '
-                'botón CREAR DISPOSITIVO resaltado.',
+                'Sucursal Sur - Balanza 3, el Alias y los campos técnicos '
+                'vacíos y el botón CREAR DISPOSITIVO resaltado.',
           ),
           HelpParagraph(
             'Los datos técnicos (fabricante, modelo y versiones) pueden quedar '
@@ -512,8 +518,8 @@ abstract final class HelpCatalog {
         title: 'Comprobar desde la web',
         blocks: [
           HelpSteps([
-            'Abre **PANEL**. En **DISPOSITIVOS**, busca la balanza por su nombre '
-                'o su identificador.',
+            'Abre **PANEL**. En **DISPOSITIVOS**, busca la balanza por su nombre, '
+                'su alias o su identificador.',
             'Verifica que aparece **Online**. Si dice **Offline**, revisa '
                 '**CONEXIÓN** en la tablet (guía **Solución de problemas**).',
           ]),
@@ -532,7 +538,7 @@ abstract final class HelpCatalog {
           ),
           HelpSteps([
             'Abre su ficha, con la fila o con **VER FICHA**. En **DATOS DEL '
-                'DISPOSITIVO**, revisa el nombre, el **ID público** y el '
+                'DISPOSITIVO**, revisa el nombre, el alias, el **ID público** y el '
                 'fabricante y modelo que informó la tablet.',
             'En **DIAGNÓSTICO ANDROID**, revisa la **Versión instalada** de la '
                 'aplicación, la **Batería** y el **Estado de carga**. Si dice '
@@ -921,7 +927,7 @@ abstract final class HelpCatalog {
                 'asistencia primero.',
             'Sus solicitudes de asistencia abiertas se cancelan.',
             'Su historial se conserva: sus asistencias siguen en '
-                '**HISTORIAL**, con su nombre y su identificador.',
+                '**HISTORIAL**, con su nombre, su alias y su identificador.',
             'La tablet se desconecta en el momento. Se puede activar después '
                 'en otro dispositivo, con un código nuevo.',
           ]),
@@ -933,7 +939,7 @@ abstract final class HelpCatalog {
         blocks: [
           HelpSteps([
             'Abre **ADMINISTRACIÓN** > **Dispositivos** y busca la balanza por '
-                'su nombre o su identificador.',
+                'su nombre, su alias o su identificador.',
             'En su menú **ACCIONES**, elige **ELIMINAR DISPOSITIVO**. También '
                 'está en su ficha, **VER FICHA**, en el bloque '
                 '**ADMINISTRACIÓN**.',
@@ -1253,6 +1259,47 @@ abstract final class HelpCatalog {
             '**Conexión interrumpida** o **Transmisión no disponible** indican '
             'un problema de red, no de permisos. La consola no puede confirmar '
             'la causa exacta.',
+          ),
+        ],
+      ),
+      HelpSection(
+        title: 'El alias no es el que esperaba',
+        category: HelpCategory.permissions,
+        blocks: [
+          HelpParagraph(
+            'Una balanza se reconoce por tres datos distintos. La consola los '
+            'muestra juntos en el panel, la ficha, las solicitudes, la '
+            'asistencia y el historial:',
+          ),
+          HelpBullets([
+            '**Nombre**: el administrativo. Lo escribe un administrador.',
+            '**Alias**: cómo la llama el cliente. Lo puede cambiar quien usa la '
+                'tablet, en **Nombre de la tablet** (aplicación 1.2.0 o '
+                'posterior), o un administrador. Puede no tener.',
+            '**ID público**: el identificador que asignó el servidor. No cambia '
+                'nunca: ante la duda, es el que vale.',
+          ]),
+          HelpParagraph(
+            'Para cambiar el alias desde la consola hace falta el rol '
+            'Administrador: en **ADMINISTRACIÓN** > **Dispositivos**, menú '
+            '**ACCIONES** > **EDITAR DATOS**. Para quitarlo, deja el campo '
+            '**Alias** vacío y pulsa **GUARDAR CAMBIOS**. Un técnico puede '
+            'verlo, pero no editarlo.',
+          ),
+          HelpBullets([
+            'Un cambio del alias se ve en la consola sin recargar la página, '
+                'también durante una asistencia, que sigue como estaba.',
+            'El historial muestra el nombre y el alias que la balanza tiene '
+                'ahora, no los que tenía durante cada asistencia. Se ve la '
+                'próxima vez que se consulta.',
+            'Si la tablet y un administrador lo cambian a la vez, queda el '
+                'último que se guardó.',
+          ]),
+          HelpCallout.note(
+            'Si al guardar no llega la respuesta, la consola conserva lo que '
+            'escribiste y muestra el valor actual del servidor. Lo enviado '
+            'todavía podría llegar con demora y aplicarse después: revisa el '
+            'valor antes de guardar otra vez.',
           ),
         ],
       ),
