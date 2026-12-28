@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:remote_control_web/core/error/failure.dart';
 import 'package:remote_control_web/features/remote_session/data/repositories/remote_session_repository_impl.dart';
+import 'package:remote_control_web/features/remote_session/domain/entities/remote_session.dart';
 import 'package:remote_control_web/features/remote_session/domain/entities/remote_session_ended_by.dart';
 import 'package:remote_control_web/features/remote_session/domain/entities/remote_session_status.dart';
 import 'package:remote_control_web/features/remote_session/domain/usecases/activate_remote_session.dart';
@@ -34,6 +35,164 @@ void main() {
   setUp(() {
     repository = FakeRemoteSessionRepository();
     pendingCloses = InMemoryPendingRemoteSessionCloseStore();
+  });
+
+  group('the texts of the device', () {
+    late RemoteSessionBloc bloc;
+
+    RemoteSession session(String? alias, {bool isActive = true}) =>
+        buildRemoteSession(
+          status: isActive
+              ? RemoteSessionStatus.active
+              : RemoteSessionStatus.connecting,
+          connectedAt: isActive ? DateTime.utc(2026, 3, 11, 9, 34) : null,
+          device: buildRemoteSessionDevice(alias: alias),
+        );
+    void changed([String id = deviceId]) =>
+        bloc.add(RemoteSessionDeviceRefreshRequested(id));
+    String? shown() => bloc.state.session?.device?.alias;
+    bool isVerified() => (bloc.state as RemoteSessionLive).isVerified;
+
+    setUp(() async {
+      repository.current = session('Vieja');
+      bloc = buildBloc()..add(const RemoteSessionStarted());
+      await pumpEventQueue();
+      repository.current = session('Nueva');
+    });
+    tearDown(() => bloc.close());
+
+    test('are read again, and it is the same verified session', () async {
+      changed();
+      await pumpEventQueue();
+
+      expect(shown(), 'Nueva');
+      expect(isVerified(), isTrue);
+      expect(repository.currentCount, 2);
+    });
+
+    test('another device, or no assistance, asks for nothing', () async {
+      changed('another-device');
+      await pumpEventQueue();
+      expect(repository.currentCount, 1);
+
+      final idle = FakeRemoteSessionRepository();
+      repository = idle;
+      final other = buildBloc()..add(const RemoteSessionStarted());
+      await pumpEventQueue();
+      other.add(const RemoteSessionDeviceRefreshRequested(deviceId));
+      await pumpEventQueue();
+      expect(idle.currentCount, 1);
+      await other.close();
+    });
+
+    for (final failure in const [NetworkFailure(), ServerFailure()]) {
+      test(
+        '${failure.runtimeType}: nothing changes, control included',
+        () async {
+          final states = <RemoteSessionState>[];
+          final subscription = bloc.stream.listen(states.add);
+          repository.currentFailure = failure;
+
+          changed();
+          await pumpEventQueue();
+          await subscription.cancel();
+
+          expect(shown(), 'Vieja');
+          expect(isVerified(), isTrue);
+          expect(bloc.state.failure, isNull);
+          expect(
+            states.every((state) => (state as RemoteSessionLive).isVerified),
+            isTrue,
+          );
+        },
+      );
+    }
+
+    test('a rejected token is said as such', () async {
+      repository.currentFailure = const AuthFailure();
+      changed();
+      await pumpEventQueue();
+      expect(bloc.state.lastFailure, isA<AuthFailure>());
+    });
+
+    for (final failure in const [
+      ForbiddenFailure(),
+      NotFoundFailure('No existe.'),
+    ]) {
+      test('${failure.runtimeType} is not taken for a network cut', () async {
+        repository.currentFailure = failure;
+        changed();
+        await pumpEventQueue();
+        final state = bloc.state;
+        expect(state is RemoteSessionLive && state.isVerified, isFalse);
+        expect(state.lastFailure?.runtimeType, failure.runtimeType);
+      });
+    }
+
+    test('an assistance that is over is not kept', () async {
+      repository.current = null;
+      changed();
+      await pumpEventQueue();
+      expect(bloc.state.hasLiveSession, isFalse);
+    });
+
+    test('changed during a read: one more follows, however many', () async {
+      final gate = Completer<void>();
+      repository.currentGate = gate.future;
+      repository.current = session('Vieja');
+      changed();
+      await pumpEventQueue();
+      expect(repository.currentCount, 2);
+
+      repository
+        ..current = session('Nueva')
+        ..currentGate = null;
+      changed();
+      changed();
+      changed('another-device');
+      await pumpEventQueue();
+      expect(repository.currentCount, 2);
+
+      gate.complete();
+      await pumpEventQueue();
+      expect(repository.currentCount, 3);
+      expect(shown(), 'Nueva');
+    });
+
+    test('a check of the session folded into it keeps its own rule', () async {
+      final gate = Completer<void>();
+      repository
+        ..currentGate = gate.future
+        ..currentFailure = const NetworkFailure();
+      changed();
+      await pumpEventQueue();
+      bloc.add(const RemoteSessionRefreshRequested());
+      await pumpEventQueue();
+      gate.complete();
+      await pumpEventQueue();
+
+      expect(isVerified(), isFalse);
+    });
+
+    test('a failed activation does not bring the old alias back', () async {
+      repository.current = session('Vieja', isActive: false);
+      bloc.add(const RemoteSessionRefreshRequested());
+      await pumpEventQueue();
+      final gate = Completer<void>();
+      repository
+        ..activateGate = gate.future
+        ..activateFailure = const NetworkFailure();
+      bloc.add(const RemoteSessionActivationRequested(remoteSessionId));
+      await pumpEventQueue();
+
+      repository.current = session('Nueva', isActive: false);
+      changed();
+      await pumpEventQueue();
+      gate.complete();
+      await pumpEventQueue();
+
+      expect(shown(), 'Nueva');
+    });
   });
 
   group('startup', () {

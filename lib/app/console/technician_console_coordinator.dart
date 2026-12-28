@@ -13,6 +13,7 @@ import '../../features/signaling/domain/entities/signaling_relay_result.dart';
 import '../../features/support/presentation/bloc/support_requests/support_requests_bloc.dart';
 import '../../features/technician_realtime/domain/client/technician_realtime_client.dart';
 import '../../features/technician_realtime/domain/entities/device_presence_updated_notice.dart';
+import '../../features/technician_realtime/domain/entities/device_updated_notice.dart';
 import '../../features/technician_realtime/domain/entities/remote_session_active_notice.dart';
 import '../../features/technician_realtime/domain/entities/remote_session_closed_notice.dart';
 import '../../features/technician_realtime/domain/entities/signaling_error_code.dart';
@@ -121,6 +122,10 @@ const String kSignedOutPendingCloseNotice =
 /// support-request:updated            -> GET /support-requests (idem)
 /// support-request:queue-updated      -> GET /support-requests (idem)
 /// device:presence-updated            -> GET /devices + GET /support-requests
+/// device:updated                     -> the same, and GET current only if it is
+///                                       the device of the live session, only
+///                                       to paint its texts: the assistance is
+///                                       never touched
 /// live session disappeared          -> reload the support request queue
 /// socket handshake rejected          -> the user session is over
 /// relay refused NOT_JOINED           -> join the room again, once
@@ -374,6 +379,7 @@ class TechnicianConsoleCoordinator {
       ..add(
         _realtimeClient.devicePresenceUpdated.listen(_onDevicePresenceUpdated),
       )
+      ..add(_realtimeClient.deviceUpdated.listen(_onDeviceUpdated))
       ..add(_signalingClient.relayRefusals.listen(_onRelayRefused))
       ..add(_webRtcSessionBloc.connectionRetries.listen(_onConnectionRetry))
       ..add(
@@ -882,6 +888,20 @@ class TechnicianConsoleCoordinator {
   void _onDevicePresenceUpdated(DevicePresenceUpdatedNotice notice) {
     if (_userSessionBloc.state is! UserSessionAuthenticated) return;
     _reconcilePresenceAndQueue();
+  }
+
+  /// `device:updated` arrived over `/technicians`: the alias, the name or other
+  /// stored data of a device changed.
+  ///
+  /// Three places show them, each from its own GET. The assistance itself is not
+  /// affected: its room, its peer connection and remote control are left alone,
+  /// also when the read of the session fails on the way.
+  void _onDeviceUpdated(DeviceUpdatedNotice notice) {
+    if (_userSessionBloc.state is! UserSessionAuthenticated) return;
+    _reconcilePresenceAndQueue();
+    _remoteSessionBloc.add(
+      RemoteSessionDeviceRefreshRequested(notice.deviceId),
+    );
   }
 
   /// `GET /devices` and `GET /support-requests`.

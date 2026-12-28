@@ -168,6 +168,7 @@ final class RemoteSessionEnding extends RemoteSessionState {
   const RemoteSessionEnding({
     required this.remoteSessionId,
     this.deviceLabel,
+    this.deviceAlias,
     this.devicePublicId,
     this.isConfirming = true,
     this.failure,
@@ -179,6 +180,7 @@ final class RemoteSessionEnding extends RemoteSessionState {
   /// What the technician was assisting, for the message on screen. Absent when
   /// the session was finalized before a reload and only its id is known.
   final String? deviceLabel;
+  final String? deviceAlias;
   final String? devicePublicId;
 
   /// A close is in flight, or one more is planned.
@@ -204,6 +206,7 @@ final class RemoteSessionEnding extends RemoteSessionState {
   List<Object?> get props => [
     remoteSessionId,
     deviceLabel,
+    deviceAlias,
     devicePublicId,
     isConfirming,
     failure,

@@ -60,6 +60,9 @@ class SupportRequestsBloc
   /// arrive during one GET, they are all answered by a single GET after it.
   bool _isRefreshPending = false;
 
+  /// How many `GET /support-requests` answered so far.
+  int _answeredLoads = 0;
+
   Future<void> _onRequested(
     SupportRequestsRequested event,
     Emitter<SupportRequestsState> emit,
@@ -107,6 +110,7 @@ class SupportRequestsBloc
       ),
     );
 
+    final loadsBefore = _answeredLoads;
     final result = await _assignSupportRequest(requestId: event.requestId);
 
     switch (result) {
@@ -119,6 +123,12 @@ class SupportRequestsBloc
             notice: kAssignSucceededNotice,
           ),
         );
+        // The queue was read while this travelled, so the row just replaced
+        // may have been the newer one — its device renamed meanwhile, for
+        // instance. REST says which.
+        if (_answeredLoads != loadsBefore && !_deferIfLoading()) {
+          await _load(emit);
+        }
       case Failed<SupportRequest>(:final failure):
         emit(
           _loadedState().copyWith(
@@ -195,6 +205,7 @@ class SupportRequestsBloc
   }) async {
     final previous = state;
     final result = await _loadSupportRequests();
+    if (result is Success<List<SupportRequest>>) _answeredLoads++;
     // Another GET follows this one, so the section keeps showing that it is
     // refreshing instead of flickering in between.
     final isFollowedUp = _isRefreshPending && !isClosed;

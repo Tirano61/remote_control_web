@@ -32,14 +32,17 @@ void main() {
   });
 
   group('load', () {
-    test('starts in SupportRequestsInitial and loads nothing on its own', () async {
-      final bloc = buildBloc();
+    test(
+      'starts in SupportRequestsInitial and loads nothing on its own',
+      () async {
+        final bloc = buildBloc();
 
-      expect(bloc.state, const SupportRequestsInitial());
-      expect(repository.loadCount, 0);
+        expect(bloc.state, const SupportRequestsInitial());
+        expect(repository.loadCount, 0);
 
-      await bloc.close();
-    });
+        await bloc.close();
+      },
+    );
 
     test('a WAITING request is visible in the queue', () async {
       repository.requests = [buildSupportRequest()];
@@ -55,27 +58,30 @@ void main() {
       await bloc.close();
     });
 
-    test('the whole queue is asked for, so every bucket can be shown', () async {
-      repository.requests = [
-        buildSupportRequest(id: 'w'),
-        buildSupportRequest(
-          id: 'a',
-          status: SupportRequestStatus.assigned,
-          technician: technicianId,
-        ),
-        buildSupportRequest(id: 'r', status: SupportRequestStatus.rejected),
-      ];
-      final bloc = buildBloc();
+    test(
+      'the whole queue is asked for, so every bucket can be shown',
+      () async {
+        repository.requests = [
+          buildSupportRequest(id: 'w'),
+          buildSupportRequest(
+            id: 'a',
+            status: SupportRequestStatus.assigned,
+            technician: technicianId,
+          ),
+          buildSupportRequest(id: 'r', status: SupportRequestStatus.rejected),
+        ];
+        final bloc = buildBloc();
 
-      bloc.add(const SupportRequestsRequested());
-      final loaded = await loadedAfter(bloc, (state) => !state.isRefreshing);
+        bloc.add(const SupportRequestsRequested());
+        final loaded = await loadedAfter(bloc, (state) => !state.isRefreshing);
 
-      expect(loaded.waiting.map((r) => r.id), ['w']);
-      expect(loaded.assignedTo(technicianId).map((r) => r.id), ['a']);
-      expect(loaded.history.map((r) => r.id), ['r']);
+        expect(loaded.waiting.map((r) => r.id), ['w']);
+        expect(loaded.assignedTo(technicianId).map((r) => r.id), ['a']);
+        expect(loaded.history.map((r) => r.id), ['r']);
 
-      await bloc.close();
-    });
+        await bloc.close();
+      },
+    );
 
     test('a failed first load ends in SupportRequestsFailure', () async {
       repository.loadFailure = const NetworkFailure();
@@ -131,70 +137,105 @@ void main() {
       await bloc.close();
     });
 
-    test('the ASSIGNED row reads as waiting for the user of the tablet', () async {
-      repository.requests = [buildSupportRequest()];
-      final bloc = buildBloc();
+    test(
+      'the ASSIGNED row reads as waiting for the user of the tablet',
+      () async {
+        repository.requests = [buildSupportRequest()];
+        final bloc = buildBloc();
 
-      bloc.add(const SupportRequestsRequested());
-      await loadedAfter(bloc, (state) => state.requests.isNotEmpty);
-      bloc.add(const SupportRequestAssignRequested(requestId));
-      final loaded = await loadedAfter(bloc, (state) => state.notice != null);
+        bloc.add(const SupportRequestsRequested());
+        await loadedAfter(bloc, (state) => state.requests.isNotEmpty);
+        bloc.add(const SupportRequestAssignRequested(requestId));
+        final loaded = await loadedAfter(bloc, (state) => state.notice != null);
 
-      expect(
-        loaded.assignedTo(technicianId).single.status.description,
-        'Esperando autorización del usuario',
-      );
+        expect(
+          loaded.assignedTo(technicianId).single.status.description,
+          'Esperando autorización del usuario',
+        );
 
-      await bloc.close();
-    });
+        await bloc.close();
+      },
+    );
 
-    test('a second click while the first assign is in flight is ignored', () async {
-      repository.requests = [buildSupportRequest()];
-      final gate = Completer<void>();
-      repository.assignGate = gate.future;
-      final bloc = buildBloc();
+    test(
+      'a second click while the first assign is in flight is ignored',
+      () async {
+        repository.requests = [buildSupportRequest()];
+        final gate = Completer<void>();
+        repository.assignGate = gate.future;
+        final bloc = buildBloc();
 
-      bloc.add(const SupportRequestsRequested());
-      await loadedAfter(bloc, (state) => state.requests.isNotEmpty);
+        bloc.add(const SupportRequestsRequested());
+        await loadedAfter(bloc, (state) => state.requests.isNotEmpty);
 
-      bloc.add(const SupportRequestAssignRequested(requestId));
-      await loadedAfter(bloc, (state) => state.isAssigning);
+        bloc.add(const SupportRequestAssignRequested(requestId));
+        await loadedAfter(bloc, (state) => state.isAssigning);
 
-      // Double click, and a click on a different row, while in flight.
-      bloc.add(const SupportRequestAssignRequested(requestId));
-      bloc.add(const SupportRequestAssignRequested('another-id'));
-      await Future<void>.delayed(Duration.zero);
+        // Double click, and a click on a different row, while in flight.
+        bloc.add(const SupportRequestAssignRequested(requestId));
+        bloc.add(const SupportRequestAssignRequested('another-id'));
+        await Future<void>.delayed(Duration.zero);
 
-      gate.complete();
-      await loadedAfter(bloc, (state) => !state.isAssigning);
+        gate.complete();
+        await loadedAfter(bloc, (state) => !state.isAssigning);
 
-      expect(repository.assignedIds, [requestId]);
+        expect(repository.assignedIds, [requestId]);
 
-      await bloc.close();
-    });
+        await bloc.close();
+      },
+    );
 
-    test('the in-flight request is identified so only its button spins', () async {
+    test('an assign does not bring back what a newer read replaced', () async {
       repository.requests = [
-        buildSupportRequest(id: 'first'),
-        buildSupportRequest(id: 'second'),
+        buildSupportRequest(device: buildSupportDevice(alias: 'Vieja')),
       ];
       final gate = Completer<void>();
       repository.assignGate = gate.future;
-      final bloc = buildBloc();
-
-      bloc.add(const SupportRequestsRequested());
+      final bloc = buildBloc()..add(const SupportRequestsRequested());
       await loadedAfter(bloc, (state) => state.requests.isNotEmpty);
+      bloc.add(const SupportRequestAssignRequested(requestId));
+      await loadedAfter(bloc, (state) => state.isAssigning);
 
-      bloc.add(const SupportRequestAssignRequested('second'));
-      final busy = await loadedAfter(bloc, (state) => state.isAssigning);
-
-      expect(busy.isAssigningRequest('second'), isTrue);
-      expect(busy.isAssigningRequest('first'), isFalse);
-
+      repository.requests = [
+        buildSupportRequest(device: buildSupportDevice(alias: 'Nueva')),
+      ];
+      bloc.add(const SupportRequestsRefreshRequested());
+      await pumpEventQueue();
+      final loads = repository.loadCount;
       gate.complete();
-      await loadedAfter(bloc, (state) => !state.isAssigning);
+      await pumpEventQueue();
+
+      expect(repository.loadCount, loads + 1);
+      final loaded = bloc.state as SupportRequestsLoaded;
+      expect(loaded.requests.single.device!.alias, 'Nueva');
       await bloc.close();
     });
+
+    test(
+      'the in-flight request is identified so only its button spins',
+      () async {
+        repository.requests = [
+          buildSupportRequest(id: 'first'),
+          buildSupportRequest(id: 'second'),
+        ];
+        final gate = Completer<void>();
+        repository.assignGate = gate.future;
+        final bloc = buildBloc();
+
+        bloc.add(const SupportRequestsRequested());
+        await loadedAfter(bloc, (state) => state.requests.isNotEmpty);
+
+        bloc.add(const SupportRequestAssignRequested('second'));
+        final busy = await loadedAfter(bloc, (state) => state.isAssigning);
+
+        expect(busy.isAssigningRequest('second'), isTrue);
+        expect(busy.isAssigningRequest('first'), isFalse);
+
+        gate.complete();
+        await loadedAfter(bloc, (state) => !state.isAssigning);
+        await bloc.close();
+      },
+    );
 
     test('409 reports the conflict and reloads the queue', () async {
       repository.requests = [buildSupportRequest()];
@@ -275,7 +316,10 @@ void main() {
       final bloc = buildBloc();
 
       bloc.add(const SupportRequestsRequested());
-      final loaded = await loadedAfter(bloc, (state) => state.requests.isNotEmpty);
+      final loaded = await loadedAfter(
+        bloc,
+        (state) => state.requests.isNotEmpty,
+      );
 
       final request = loaded.waiting.single;
       expect(request.isDeviceOnline, isFalse);
@@ -307,7 +351,10 @@ void main() {
       final bloc = buildBloc();
 
       bloc.add(const SupportRequestsRequested());
-      final assigned = await loadedAfter(bloc, (state) => state.requests.isNotEmpty);
+      final assigned = await loadedAfter(
+        bloc,
+        (state) => state.requests.isNotEmpty,
+      );
       expect(
         assigned.assignedTo(technicianId).single.status,
         SupportRequestStatus.assigned,
@@ -377,7 +424,10 @@ void main() {
       final bloc = buildBloc();
 
       bloc.add(const SupportRequestsRequested());
-      final loaded = await loadedAfter(bloc, (state) => state.requests.isNotEmpty);
+      final loaded = await loadedAfter(
+        bloc,
+        (state) => state.requests.isNotEmpty,
+      );
 
       expect(loaded.history, hasLength(2));
       expect(loaded.waiting, isEmpty);
@@ -472,7 +522,10 @@ void main() {
 
       // GET #1 answered ASSIGNED; GET #2 is what brings ACCEPTED in.
       expect(repository.loadCount, 3);
-      expect(loaded(bloc).requests.single.status, SupportRequestStatus.accepted);
+      expect(
+        loaded(bloc).requests.single.status,
+        SupportRequestStatus.accepted,
+      );
       expect(loaded(bloc).isRefreshing, isFalse);
 
       await bloc.close();
@@ -543,7 +596,10 @@ void main() {
       await settle();
 
       expect(repository.loadCount, 4, reason: 'GET #3');
-      expect(loaded(bloc).requests.single.status, SupportRequestStatus.accepted);
+      expect(
+        loaded(bloc).requests.single.status,
+        SupportRequestStatus.accepted,
+      );
 
       await bloc.close();
     });
@@ -565,7 +621,10 @@ void main() {
       await settle();
 
       expect(repository.loadCount, 2);
-      expect(loaded(bloc).requests.single.status, SupportRequestStatus.accepted);
+      expect(
+        loaded(bloc).requests.single.status,
+        SupportRequestStatus.accepted,
+      );
 
       await bloc.close();
     });
@@ -585,7 +644,10 @@ void main() {
       // GET #1 failed, the pending GET #2 was tried and failed too, and
       // nothing tries again on its own: no retry loop, no backoff.
       expect(repository.loadCount, 3);
-      expect(loaded(bloc).requests.single.status, SupportRequestStatus.assigned);
+      expect(
+        loaded(bloc).requests.single.status,
+        SupportRequestStatus.assigned,
+      );
       expect(loaded(bloc).failure, isA<NetworkFailure>());
       expect(loaded(bloc).isRefreshing, isFalse);
 
@@ -606,32 +668,35 @@ void main() {
       await bloc.close();
     });
 
-    test('a failed first load with a pending refresh shows the retry', () async {
-      repository
-        ..requests = [assigned]
-        ..loadFailure = const NetworkFailure();
-      final gate = Completer<void>();
-      repository.loadGate = gate.future;
-      final bloc = buildBloc();
-      bloc.add(const SupportRequestsRequested());
-      await settle();
-      bloc.add(const SupportRequestsRefreshRequested());
-      await settle();
+    test(
+      'a failed first load with a pending refresh shows the retry',
+      () async {
+        repository
+          ..requests = [assigned]
+          ..loadFailure = const NetworkFailure();
+        final gate = Completer<void>();
+        repository.loadGate = gate.future;
+        final bloc = buildBloc();
+        bloc.add(const SupportRequestsRequested());
+        await settle();
+        bloc.add(const SupportRequestsRefreshRequested());
+        await settle();
 
-      final states = <SupportRequestsState>[];
-      final subscription = bloc.stream.listen(states.add);
-      repository.loadFailure = null;
-      gate.complete();
-      await settle();
+        final states = <SupportRequestsState>[];
+        final subscription = bloc.stream.listen(states.add);
+        repository.loadFailure = null;
+        gate.complete();
+        await settle();
 
-      // The first failure is not flashed while the retry is already running.
-      expect(states.whereType<SupportRequestsFailure>(), isEmpty);
-      expect(repository.loadCount, 2);
-      expect(loaded(bloc).requests, hasLength(1));
+        // The first failure is not flashed while the retry is already running.
+        expect(states.whereType<SupportRequestsFailure>(), isEmpty);
+        expect(repository.loadCount, 2);
+        expect(loaded(bloc).requests, hasLength(1));
 
-      await subscription.cancel();
-      await bloc.close();
-    });
+        await subscription.cancel();
+        await bloc.close();
+      },
+    );
 
     test('a 401 drops the pending refresh: the session is ending', () async {
       final (bloc, gate) = await loadedBloc();
