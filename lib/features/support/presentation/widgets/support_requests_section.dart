@@ -17,6 +17,7 @@ class SupportRequestsSection extends StatelessWidget {
     required this.technicianId,
     required this.now,
     this.ownRequestActionBuilder,
+    this.deviceActionBuilder,
     super.key,
   });
 
@@ -33,6 +34,11 @@ class SupportRequestsSection extends StatelessWidget {
   /// remote sessions; returning `null` renders no action at all.
   final Widget? Function(SupportRequest request)? ownRequestActionBuilder;
 
+  /// Action about the device, on every request still open. Injected like the one
+  /// above, and for the same reason.
+  final Widget Function(BuildContext context, SupportRequest request)?
+  deviceActionBuilder;
+
   @override
   Widget build(BuildContext context) {
     return BlocBuilder<SupportRequestsBloc, SupportRequestsState>(
@@ -42,9 +48,10 @@ class SupportRequestsSection extends StatelessWidget {
         return ConsoleSection(
           title: 'SOLICITUDES DE ASISTENCIA',
           subtitle: switch (state) {
-            SupportRequestsLoaded(:final waiting) => waiting.isEmpty
-                ? 'Sin solicitudes en espera'
-                : '${waiting.length} en espera',
+            SupportRequestsLoaded(:final waiting) =>
+              waiting.isEmpty
+                  ? 'Sin solicitudes en espera'
+                  : '${waiting.length} en espera',
             _ => null,
           },
           trailing: _RefreshButton(
@@ -66,6 +73,7 @@ class SupportRequestsSection extends StatelessWidget {
               technicianId: technicianId,
               now: now,
               ownRequestActionBuilder: ownRequestActionBuilder,
+              deviceActionBuilder: deviceActionBuilder,
             ),
           },
         );
@@ -80,12 +88,15 @@ class _Queue extends StatelessWidget {
     required this.technicianId,
     required this.now,
     this.ownRequestActionBuilder,
+    this.deviceActionBuilder,
   });
 
   final SupportRequestsLoaded state;
   final String technicianId;
   final DateTime now;
   final Widget? Function(SupportRequest request)? ownRequestActionBuilder;
+  final Widget Function(BuildContext context, SupportRequest request)?
+  deviceActionBuilder;
 
   @override
   Widget build(BuildContext context) {
@@ -138,6 +149,7 @@ class _Queue extends StatelessWidget {
               isAssigning: state.isAssigningRequest(request.id),
               isAssignBlocked:
                   state.isAssigning && !state.isAssigningRequest(request.id),
+              deviceAction: deviceActionBuilder?.call(context, request),
             ),
         if (mine.isNotEmpty) ...[
           const SizedBox(height: 8),
@@ -148,6 +160,7 @@ class _Queue extends StatelessWidget {
               now: now,
               isMine: true,
               extraAction: ownRequestActionBuilder?.call(request),
+              deviceAction: deviceActionBuilder?.call(context, request),
             ),
         ],
         if (others.isNotEmpty) ...[
@@ -157,7 +170,11 @@ class _Queue extends StatelessWidget {
             count: others.length,
           ),
           for (final request in others)
-            SupportRequestCard(request: request, now: now),
+            SupportRequestCard(
+              request: request,
+              now: now,
+              deviceAction: deviceActionBuilder?.call(context, request),
+            ),
         ],
         if (history.isNotEmpty) ...[
           const SizedBox(height: 8),
