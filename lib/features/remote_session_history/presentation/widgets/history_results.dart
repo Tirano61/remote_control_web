@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../devices/presentation/widgets/device_alias_label.dart';
 import '../../../remote_session/domain/entities/remote_session_status.dart';
 import '../../domain/entities/remote_session_history_entry.dart';
 import '../../domain/time/local_calendar.dart';
@@ -182,11 +183,18 @@ class _TableRow extends StatelessWidget {
             if (showDevice) ...[
               cell(
                 _Columns.device,
-                text(
-                  entry.device.displayName,
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    fontWeight: FontWeight.w600,
-                  ),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    text(
+                      entry.device.displayName,
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    if (entry.device.alias case final alias?)
+                      DeviceAliasLabel(alias, style: theme.textTheme.bodySmall),
+                  ],
                 ),
               ),
               cell(
@@ -281,6 +289,7 @@ class _EntryCard extends StatelessWidget {
               ],
             ),
             if (showDevice) ...[
+              if (entry.device.alias case final alias?) DeviceAliasLabel(alias),
               const SizedBox(height: 4),
               Text(
                 '${entry.device.publicId} · '

@@ -204,7 +204,9 @@ class _DeviceFilter extends StatelessWidget {
       width: 280,
       child: Autocomplete<Device>(
         displayStringForOption: (device) =>
-            '${device.displayName} · ${device.publicId}',
+            '${device.displayName} · '
+            '${device.alias == null ? '' : 'Alias: ${device.alias} · '}'
+            '${device.publicId}',
         optionsBuilder: (value) {
           if (normalizeDeviceSearchText(value.text).isEmpty) {
             return const Iterable<Device>.empty();

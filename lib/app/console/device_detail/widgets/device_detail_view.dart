@@ -13,6 +13,7 @@ import '../../../../features/device_applications/presentation/widgets/device_app
 import '../../../../features/device_applications/presentation/widgets/device_applications_section.dart';
 import '../../../../features/devices/domain/entities/device.dart';
 import '../../../../features/devices/presentation/bloc/devices/devices_bloc.dart';
+import '../../../../features/devices/presentation/widgets/device_alias_label.dart';
 import '../../../../features/remote_session_history/domain/entities/remote_session_history_filters.dart';
 import '../../../../features/remote_session_history/domain/time/local_calendar.dart';
 import '../../../../features/remote_session_history/presentation/bloc/remote_session_history_bloc.dart';
@@ -412,6 +413,13 @@ class _Header extends StatelessWidget {
                           color: hasName ? null : scheme.onSurfaceVariant,
                         ),
                       ),
+                      if (device.alias case final alias?)
+                        DeviceAliasLabel(
+                          alias,
+                          key: const Key('device_detail_alias'),
+                          style: theme.textTheme.titleMedium,
+                          maxLines: 3,
+                        ),
                       const SizedBox(height: 2),
                       Row(
                         mainAxisSize: MainAxisSize.min,
@@ -910,6 +918,15 @@ class _DataSection extends StatelessWidget {
             label: 'Nombre',
             value: or(device.name, 'Sin nombre asignado'),
             isMissing: device.name?.trim().isNotEmpty != true,
+          ),
+          _DataField(
+            fieldKey: 'alias',
+            label: 'Alias',
+            value: device.alias ?? 'Sin alias',
+            note:
+                'El nombre que usa el cliente. Se cambia desde la tablet o lo '
+                'cambia un administrador.',
+            isMissing: device.alias == null,
           ),
           _DataField(
             fieldKey: 'public_id',

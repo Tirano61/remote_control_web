@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../../core/presentation/format/elapsed_label.dart';
 import '../../../../core/presentation/widgets/presence_indicator.dart';
+import '../../../devices/presentation/widgets/device_alias_label.dart';
 import '../../domain/entities/support_request.dart';
 import '../../domain/entities/support_request_status.dart';
 
@@ -84,6 +85,12 @@ class SupportRequestCard extends StatelessWidget {
                         fontWeight: FontWeight.w700,
                       ),
                     ),
+                    if (device?.alias case final alias?)
+                      DeviceAliasLabel(
+                        alias,
+                        key: ValueKey('support_request_alias_${request.id}'),
+                        style: theme.textTheme.bodyMedium,
+                      ),
                     const SizedBox(height: 2),
                     Text(
                       device?.publicId ?? request.deviceId,

@@ -120,6 +120,14 @@ class HistoryDetailDialog extends StatelessWidget {
                               : 'Sin nombre',
                         ),
                         _Field(
+                          'Alias actual',
+                          entry.device.alias ?? 'Sin alias',
+                          note:
+                              'El nombre y el alias son los que el dispositivo '
+                              'tiene ahora, no los que tenía durante la '
+                              'asistencia.',
+                        ),
+                        _Field(
                           'ID público',
                           entry.device.publicId,
                           copyable: true,

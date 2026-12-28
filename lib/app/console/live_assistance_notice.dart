@@ -39,7 +39,9 @@ class LiveAssistanceNotice extends StatelessWidget {
           previous.hasLiveSession != current.hasLiveSession ||
           previous.session?.device?.id != current.session?.device?.id ||
           previous.session?.device?.publicId !=
-              current.session?.device?.publicId,
+              current.session?.device?.publicId ||
+          previous.session?.device?.name != current.session?.device?.name ||
+          previous.session?.device?.alias != current.session?.device?.alias,
       builder: (context, state) {
         final session = state.session;
         if (session == null || !state.hasLiveSession) {
@@ -52,7 +54,8 @@ class LiveAssistanceNotice extends StatelessWidget {
         final scheme = Theme.of(context).colorScheme;
         final deviceLabel = device == null
             ? ''
-            : ' con ${device.name?.trim().isNotEmpty == true ? device.name : device.publicId}';
+            : ' con ${device.name?.trim().isNotEmpty == true ? device.name : device.publicId}'
+                  '${device.alias == null ? '' : ' (alias ${device.alias})'}';
         return Padding(
           padding: const EdgeInsets.only(bottom: 16),
           child: Container(

@@ -239,6 +239,8 @@ class _History extends StatelessWidget {
               dense: true,
               title: Text(request.deviceLabel),
               subtitle: Text(
+                '${request.device == null ? '' : '${request.device!.publicId} · '}'
+                '${request.device?.alias == null ? '' : 'Alias: ${request.device!.alias} · '}'
                 '${request.status.description} · '
                 '${elapsedLabel(request.createdAt, now)}',
               ),

@@ -214,6 +214,19 @@ class _Body extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        // Once for the page: what identifies a past assistance for good is the
+        // public id, and the backend keeps no earlier name nor alias.
+        Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: Text(
+            'El nombre y el alias son los que cada dispositivo tiene ahora, no '
+            'los que tenía durante la asistencia.',
+            key: const Key('history_current_names_note'),
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
+          ),
+        ),
         HistoryResults(
           entries: result.items,
           calendar: calendar,
